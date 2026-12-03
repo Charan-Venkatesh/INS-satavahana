@@ -16,8 +16,8 @@ import {loadPump, PUMP_REV_PER_S, PUMP_SPIN_UP_S, PUMP_COAST_S} from './pump-mod
 const host = document.querySelector('#viewport'), labelsRoot = document.querySelector('#labels'), circuit = document.querySelector('#circuit');
 // client: fill the wide screen and give the crowded C/R plant room. Plan x is spread piecewise: M/R..III and F/E
 // a little, C/R (920-1435 on the drawing) much more. Parts keep their shape; only positions spread.
-// client: "elaborate the screen, scroll to the side" — the whole plan is spread a further WIDE x and the screen scrolls sideways
-const WIDE = 1.7, XA = 1.16 * WIDE, XB = 1.70 * WIDE, XC = 1.18 * WIDE, SX = 1.32 * WIDE, X0 = -105.6 * WIDE;
+// client: single page — the whole circuit fits the screen (no sideways scroll); zoom in for detail
+const WIDE = 1, XA = 1.16 * WIDE, XB = 1.70 * WIDE, XC = 1.18 * WIDE, SX = 1.32 * WIDE, X0 = -105.6 * WIDE;
 const WX = x => x <= 920 ? X0 + (x - 920) * XA : x <= 1435 ? X0 + (x - 920) * XB : X0 + 515 * XB + (x - 1435) * XC;
 const WXinv = w => w <= X0 ? 920 + (w - X0) / XA : w <= X0 + 515 * XB ? 920 + (w - X0) / XB : 1435 + (w - X0 - 515 * XB) / XC;
 const P = (x, y, h = 0) => new T.Vector3(WX(x), h, y - 786);
@@ -732,7 +732,7 @@ header #start{background:linear-gradient(180deg,#2bd06a,#16a34a)!important;borde
 header #start[aria-pressed="true"]{background:linear-gradient(180deg,#f5b544,#d98a14)!important}
 header #reset{background:#ffffff14!important;border:1px solid #ffffff38!important;color:#e6f1f8!important;border-radius:12px!important;font-weight:700}
 @media(max-width:1399px){header .header-title{display:none!important}}`; document.head.append(st); }
-{ const st = document.createElement('style'); st.textContent = `#circuit{overflow-x:auto!important;overflow-y:hidden!important;touch-action:pan-x!important;scrollbar-width:thin;scrollbar-color:#1d4f6e #dcebf4}
+{ const st = document.createElement('style'); st.textContent = `#circuit{overflow:hidden!important}
 #circuit::-webkit-scrollbar{height:12px}#circuit::-webkit-scrollbar-thumb{background:#1d4f6e;border-radius:6px}#circuit::-webkit-scrollbar-track{background:#dcebf4}
 #viewport{inset:0 auto 0 0!important;height:100%}#labels{inset:0 auto 0 0!important}
 #next-step,#vent-warning{position:fixed!important}#vent-warning{top:120px!important}`; document.head.append(st); }
@@ -740,7 +740,7 @@ header #reset{background:#ffffff14!important;border:1px solid #ffffff38!importan
   /* drag-to-scroll at 100% is handled by the zoom control (baseDrag) */
   addEventListener('pointermove', e => { if (drag) circuit.scrollLeft = drag.s - (e.clientX - drag.x); });
   addEventListener('pointerup', () => { drag = null; });
-  circuit.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { circuit.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); }
+}
 // ---------------------------------------------------------------- DOM overlay: touch areas, banners
 {
   const st = document.createElement('style');
@@ -774,7 +774,7 @@ function guide() {
 }
 const NUM = id => /^v\d+$/.test(id) ? id.slice(1) : { p1: '40/15', p2: '5/17' }[id] || '';
 // which side of its valve each number tag sits on (u/d/l/r and corners); default upper right
-const TAG_SIDE = { v92: 'r', v91: 'l', v89: 'r', v98: 'ul', v34: 'r', v36: 'r', v39: 'ur', v76: 'l', v77: 'r', v81: 'dr', v83: 'r', v84: 'r', v17: 'r', v26: 'r', v56: 'r', v60: 'r', v47: 'l', v51: 'r', v53: 'ur', v116: 'l', v41: 'u', v49: 'u', v35: 'u', v40: 'u', v50: 'u', v54: 'u', v46: 'r' };
+const TAG_SIDE = { v92: 'r', v91: 'l', v89: 'r', v98: 'ul', v34: 'r', v36: 'r', v39: 'l', v76: 'l', v77: 'r', v81: 'dr', v83: 'r', v84: 'r', v17: 'r', v26: 'r', v56: 'r', v60: 'r', v47: 'l', v51: 'r', v53: 'r', v116: 'l', v41: 'u', v49: 'u', v35: 'u', v40: 'u', v50: 'u', v54: 'u', v46: 'u' };
 const numEls = [...parts.values()].filter(p => NUM(p.id)).map(p => { const e = document.createElement('div'); e.className = 'vnum' + (p.type === 'pump' ? ' pump' : ''); e.textContent = NUM(p.id); labelsRoot.append(e); return { p, e }; });
 const runEls = ['p1', 'p2'].map(id => { const e = document.createElement('div'); e.className = 'vrun'; labelsRoot.append(e); return { p: parts.get(id), e }; });
 { const st = document.createElement('style'); st.textContent = `.vnum{position:absolute;transform:translate(-50%,-50%);font:800 var(--num,13px)/1 Arial,sans-serif;color:#123a52;background:#ffffffee;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.45em;padding:.2em .42em .2em .36em;box-shadow:0 .15em .5em #12405e22;pointer-events:none;white-space:nowrap}
@@ -862,7 +862,7 @@ const DTEXT = [
   ['M/R', 280, 372, 'zone'], ['E/R', 495, 372, 'zone'], ['III', 740, 372, 'zone'], ['C/R', 945, 372, 'zone'], ['F/E', 1580, 372, 'zone'],
   ['Main motor panel', 180, 792, 'rot'], ['Grouper switch', 334, 760, 'rot'], ['Port', 432, 905, 'rot'], ['Stbd', 485, 905, 'rot'],
   ['Battery Breaker', 745, 800, 'big'], ['Battery Breaker', 1580, 1132, 'big'], ['Battery Pit', 760, 1158, 'big'], ['Battery Pit', 1610, 1252, 'big'],
-  ['Cooler', 1060, 502, ''], ['Cooler', 1300, 502, ''], ['Expansion tank', 1401, 590, ''], ['For blowing', 1342, 624, ''],
+  ['Cooler', 1060, 502, ''], ['Cooler', 1300, 502, ''], ['Expansion tank', 1401, 590, ''], ['For blowing', 1350, 655, ''],
   ['Ion-Exchange filter', 1002, 1236, 'rot'], ['90', 1101, 1290, 'b'], ['86', 1185, 1065, 'b'],
   ['t = thermocouple<br>P = pressure sensor<br>CM = salinometer<br>M = motor', 1262, 1325, 'legend']
 ].map(([t, x, y, k]) => { const e = document.createElement('div'); e.className = 'dtext ' + k; e.innerHTML = t; labelsRoot.append(e); return { e, x, y }; });
@@ -947,7 +947,7 @@ const coolerCard = (n, a, b, key) => () => infoCard('Cooler ' + n, 'Sea-water co
 const breakerCard = (where, inV, outV, key, coil, pit) => () => infoCard(where + ' battery breaker', 'Water-cooled battery breaker: cooling water passes up two columns and through the exchanger between them (flexible hoses either side), then on to cool the ' + where + ' battery pit.', () => [
   ['Inlet valve', OC(inV)], ['Outlet valve', OC(outV)], ['Breaker water', flowing(key)], ['Battery pit water', coil.flow ? 'Flowing' : 'No flow'], ['Battery pit temperature (t)', tOf(pit)]]);
 SPOTS.push(...[
-  ['ca', 1085, 482, coolerCard(1, 'v35', 'v40', 'ca')], ['cb', 1318, 482, coolerCard(2, 'v54', 'v50', 'cb')],
+  ['ca', 1000, 502, coolerCard(1, 'v35', 'v40', 'ca')], ['cb', 1352, 502, coolerCard(2, 'v54', 'v50', 'cb')],
   ['hx3', 745, 1066, breakerCard('III', 'b3i', 'b3o', 'hx3', coil3, 'III battery pit')], ['hxf', 1568, 1045, breakerCard('F/E', 'bfi', 'v60', 'hxf', coilF, 'F/E battery pit')],
   ['ix', 968, 1048, () => infoCard('Ion-exchange filter', 'Takes dissolved salts out of the cooling water. Open 39, 34 and 91 to pass water from the pump discharge through the filter and the salinometer (CM) back to the suction; 98 bypasses the filter, 36 feeds the salinometer directly.', () => [
     ['Valves 39 / 34 / 91', OC('v39') + ' / ' + OC('v34') + ' / ' + OC('v91')], ['Bypass 98', OC('v98')], ['Water through filter', flowing('ix')], ['Salinity (CM)', INST.sal.toFixed(1) + ' ppm']])]
@@ -961,12 +961,12 @@ const v3 = new T.Vector3();
 function screenPoint(x, y, h = PIPE_Y) { v3.copy(P(x, y, h)).project(camera); return [(v3.x + 1) / 2 * host.clientWidth, (1 - v3.y) / 2 * host.clientHeight]; }
 let pxPerUnit = 1;
 function layout() {
-  { const ch = circuit.clientHeight, need = Math.max(circuit.clientWidth, Math.round((WX(1813) - WX(123)) / 1150 * ch));   // full height, as wide as the plan needs
+  { const ch = circuit.clientHeight, need = circuit.clientWidth;   // single page: the plan is fitted inside the screen
     if (host.style.width !== need + 'px') { host.style.width = need + 'px'; labelsRoot.style.width = need + 'px'; } }
   const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
   const pr = Math.min(sharpRatio(), 8192 / Math.max(1, w)); if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);   // wide canvas: keep it within the GPU's size limit
   renderer.setSize(w, h);
-  const PW = WX(1813) - WX(123), PH = 1150, cx = (WX(1813) + WX(123)) / 2, cz = 905 - 786, aspect = w / h;
+  const PW = (WX(1813) - WX(123)) * 1.035, PH = 1150 * 1.035, cx = (WX(1813) + WX(123)) / 2, cz = 905 - 786, aspect = w / h;
   let hw, hh; if (aspect > PW / PH) { hh = PH / 2; hw = hh * aspect; } else { hw = PW / 2; hh = hw / aspect; }
   const hw0 = hw, hh0 = hh; hw /= Z.z; hh /= Z.z; Z.px = Math.max(-hw0 * (1 - 1 / Z.z), Math.min(hw0 * (1 - 1 / Z.z), Z.px)); Z.py = Math.max(-hh0 * (1 - 1 / Z.z), Math.min(hh0 * (1 - 1 / Z.z), Z.py));   // zoom / pan
   Object.assign(camera, { left: cx + Z.px - hw, right: cx + Z.px + hw, top: -(cz + Z.py) + hh, bottom: -(cz + Z.py) - hh }); camera.updateProjectionMatrix();
@@ -975,7 +975,7 @@ function layout() {
     const [sx, sy] = screenPoint(p.x, p.y), s = Math.max(44, p.size * pxPerUnit);
     Object.assign(p.button.style, { left: sx + 'px', top: sy + 'px', width: s + 'px', height: s + 'px', minWidth: '44px', minHeight: '44px' });
   }
-  labelsRoot.style.setProperty('--num', Math.min(34, Math.max(13, 21 * pxPerUnit)).toFixed(1) + 'px');   // client: labels readable on the big screen
+  labelsRoot.style.setProperty('--num', Math.min(34, Math.max(11, 18 * pxPerUnit)).toFixed(1) + 'px');   // client: labels readable on the big screen
   for (const { p, e } of numEls) {
     if (p.type === 'pump') { const [sx, sy] = screenPoint(p.x, p.y - 56, 80); Object.assign(e.style, { left: sx + 'px', top: sy + 'px' }); continue; }
     const [sx, sy] = screenPoint(p.x, p.y, 80), r = Math.max(14, p.size * pxPerUnit * .42), side = TAG_SIDE[p.id] || 'ur';
@@ -984,7 +984,7 @@ function layout() {
   }
   for (const { p, e } of runEls) { const [sx, sy] = screenPoint(p.x, p.y + 52, 80); Object.assign(e.style, { left: sx + 'px', top: sy + 'px' }); }
   for (const s of SPOTS) { const [sx, sy] = screenPoint(s.x, s.y, 80); Object.assign(s.button.style, { left: sx + 'px', top: sy + 'px' }); }
-  for (const g of gauges) { const [sx, sy] = screenPoint(g.at[0], g.at[1] + (g.up ? -30 : 24), 80); Object.assign(g.chip.style, { left: sx + 'px', top: sy + 'px', transform: g.up ? 'translate(-50%,-100%)' : '' }); }
+  for (const g of gauges) { const [sx, sy] = screenPoint(g.at[0], g.at[1] + (g.up ? -30 : 24), 80); Object.assign(g.chip.style, { left: sx + 'px', top: sy + 'px', transform: g.up ? 'translate(-50%,-100%)' : '', display: Z.z >= 1.6 ? '' : 'none' }); }   // single page: the dial shows the reading; the value box appears once zoomed in
   for (const k in INST_EL) { const d = INST_EL[k], [sx, sy] = screenPoint(d.x, d.y, 80); Object.assign(d.e.style, { left: sx + 'px', top: sy + 'px' }); }
   for (const t of TSENS) { const [sx, sy] = screenPoint(t.x, t.y, 80); Object.assign(t.e.style, { left: sx + 'px', top: sy + 'px' }); }
   for (const d of DTEXT) { const [sx, sy] = screenPoint(d.x, d.y, 80); Object.assign(d.e.style, { left: sx + 'px', top: sy + 'px' }); }
@@ -992,7 +992,7 @@ function layout() {
 new ResizeObserver(layout).observe(circuit);
 window.visualViewport?.addEventListener('resize', layout);
 layout();
-Z = attachZoom(renderer.domElement, { worldPerPx: () => 1 / pxPerUnit, apply: layout, baseDrag: dx => { circuit.scrollLeft -= dx; } });   // client: zoom + pan
+Z = attachZoom(renderer.domElement, { worldPerPx: () => 1 / pxPerUnit, apply: layout });   // client: zoom + pan
 
 // ---------------------------------------------------------------- loop
 const tint = (d, flowing) => { d.col.lerp(!S.running ? LAMP_IDLE : flowing ? LAMP_ON : LAMP_OFF, .12); d.face.color.copy(d.col); d.side.color.copy(d.col).multiplyScalar(.7); };

@@ -139,13 +139,13 @@ function addWaves(pts) {
   }
   return out;
 }
-function pipe(from, to, key, pts, air, { r = 13, curve = null } = {}) {
+function pipe(from, to, key, pts, air, { r = 13, curve = null, ghost = false } = {}) {   // ghost: water only, inside a glass pipe drawn by another entry (a line that runs both ways)
   if (!curve) pts = addWaves(pts);
   if (!curve) pts = trimEnds(pts, FACE[from] || 0, FACE[to] || 0);
   const path = curve || roundedPath(pts), len = path.getLength();
   const geo = new T.TubeGeometry(path, Math.max(16, Math.round(len / 6)), r, 16, false);
-  if (curve) { const h = new T.Mesh(geo, hoseMat); h.renderOrder = 6; scene.add(h); } else glassTube(geo);
-  if (!curve && r > 4) {
+  if (curve) { const h = new T.Mesh(geo, hoseMat); h.renderOrder = 6; scene.add(h); } else if (!ghost) glassTube(geo);
+  if (!curve && !ghost && r > 4) {
     for (const [node, u, sgn] of [[from, 0, 1], [to, 1, -1]]) {
       const at = path.getPointAt(u), t = path.getTangentAt(u).multiplyScalar(sgn);   // t points from the end into the pipe
       if (BLOWERS.has(node) || (/^M[LR]\d/.test(node) && !JUNCTIONS.has(node))) continue;   // blower ports and manifold tees have their own
@@ -476,10 +476,10 @@ function pump(id, cx, cy, mirror, title, connect) {
 // ---------------------------------------------------------------- the valves (positions from the schematic)
 const UPL = 440, LOW = 530;                                   // upper (return) and lower (supply) main lines
 const gv = (id, x, y, t, o) => gate(id, x, y, t, o), cv = (id, x, y, t, o = {}) => gate(id, x, y, t, { ...o, check: true });
-// C/R coolers, bypass and outlets
+// C/R coolers, the 46 return cross-connection and outlets
 gv('v35', 1005, UPL, 'Valve 35 · cooler inlet'); gv('v40', 1110, UPL, 'Valve 40 · cooler outlet');
 gv('v50', 1225, UPL, 'Valve 50 · cooler outlet'); gv('v54', 1330, UPL, 'Valve 54 · cooler inlet');
-gv('v46', 1180, 380, 'Valve 46 · cooler bypass', { s: .8 });
+gv('v46', 1180, 380, 'Valve 46 · return cross-connection (one cooler serves both returns)', { s: .8 });
 gv('v41', 1108, LOW, 'Valve 41 · supply to III, E/R, M/R'); gv('v49', 1232, LOW, 'Valve 49 · supply to F/E');
 // M/R: main motor panel (A) and grouper switch (B); E/R: Port and Stbd panels
 cv('ma1', 222, 617, 'Main motor panel · inlet valve', { vertical: true, down: true, s: .48 }); cv('ma2', 222, 1150, 'Main motor panel · outlet valve', { vertical: true, down: true, s: .48 });
@@ -593,8 +593,13 @@ pipe('U4', 'v35', 'warm', [[985, UPL], [1005, UPL]], 'warm', { r: RM });
 pipe('v35', 'ca', 'warm', [[1005, UPL], [1060, UPL]], 'warm', { r: RM });
 pipe('ca', 'v40', 'cold', [[1060, UPL], [1110, UPL]], 'cold', { r: RM });
 pipe('v40', 'J', 'cold', [[1110, UPL], [1170, UPL]], 'cold', { r: RM });
-pipe('U4', 'v46', 'warm', [[985, UPL], [985, 380], [1180, 380]], 'warm', { r: RM });
-pipe('v46', 'U5', 'warm', [[1180, 380], [1360, 380], [1360, UPL]], 'warm', { r: RM });
+// 46 cross-connects the two warm returns (shut in normal running). With cooler 1 (35/40) shut the aft return crosses
+// to cooler 2; with cooler 2 (54/50) shut the F/E return crosses back to cooler 1. The second pair carries the water
+// the other way through the same glass.
+pipe('U4', 'v46', 'warm', [[985, UPL], [985, 380], [1180, 380]], 'warm', { r: RM }).x46 = 'af';
+pipe('v46', 'U5', 'warm', [[1180, 380], [1360, 380], [1360, UPL]], 'warm', { r: RM }).x46 = 'af';
+pipe('U5', 'v46', 'warm', [[1360, UPL], [1360, 380], [1180, 380]], 'warm', { r: RM, ghost: true }).x46 = 'fa';
+pipe('v46', 'U4', 'warm', [[1180, 380], [985, 380], [985, UPL]], 'warm', { r: RM, ghost: true }).x46 = 'fa';
 pipe('UF', 'U5', 'warm', [[1697, UPL], [1360, UPL]], 'warm', { r: RM });
 pipe('U5', 'v54', 'warm', [[1360, UPL], [1330, UPL]], 'warm', { r: RM });
 pipe('v54', 'cb', 'warm', [[1330, UPL], [1280, UPL]], 'warm', { r: RM });
@@ -698,13 +703,16 @@ const passes = n => n in S.open ? S.open[n] : PUMPS.has(n) ? S.on[n] && parts.ge
 // a running pump's suction (or out of an open drain); elsewhere it stands still against the closed valve.
 function solve() {
   const got = new Set([...PUMPS].filter(passes)), back = new Set([...PUMPS].filter(passes));
+  // valve 46: water crosses F/E → aft only when cooler 1 is the one open; otherwise aft → F/E (it moves only if cooler 1 is shut)
+  const c1 = S.open.v35 && S.open.v40, c2 = S.open.v54 && S.open.v50, rev46 = c1 && !c2;
+  const ok = p => !p.x46 || (p.x46 === 'fa') === rev46;
   for (const p of pipes) p.reached = false;
-  for (let changed = true; changed;) { changed = false; for (const p of pipes) if (!p.reached && !p.static && got.has(p.from) && passes(p.from)) { p.reached = true; changed = true; got.add(p.to); } }
-  for (let changed = true; changed;) { changed = false; for (const p of pipes) if (!back.has(p.from) && (back.has(p.to) || isSink(p.to)) && (passes(p.to) || isSink(p.to))) { back.add(p.from); changed = true; } }
+  for (let changed = true; changed;) { changed = false; for (const p of pipes) if (!p.reached && !p.static && ok(p) && got.has(p.from) && passes(p.from)) { p.reached = true; changed = true; got.add(p.to); } }
+  for (let changed = true; changed;) { changed = false; for (const p of pipes) if (ok(p) && !back.has(p.from) && (back.has(p.to) || isSink(p.to)) && (passes(p.to) || isSink(p.to))) { back.add(p.from); changed = true; } }
   for (const p of pipes) {
     if (p.follow) { p.reached = p.follow.reached; p.flow = p.follow.flow; continue; }
     if (p.static) { p.reached = S.running; p.flow = false; continue; }
-    p.flow = p.reached && (back.has(p.to) || isSink(p.to)) && (passes(p.to) || isSink(p.to));
+    p.flow = p.reached && (back.has(p.to) || isSink(p.to)) && (passes(p.to) || isSink(p.to)) && !(p.x46 === 'af' && c1);   // both coolers open: 46 stands still
   }
 }
 const pipeInto = to => pipes.filter(p => p.to === to);
@@ -756,7 +764,9 @@ function guide() {
   else if (!o('v41') && !o('v49') && (next = ['v41'])) t = 'Step 2 · Open supply valve 41 (to III, E/R, M/R) or 49 (to F/E).';
   else if (!o('v84') && !(o('v83') && o('v81')) && (next = ['v84'])) t = 'Step 3 · Open pump discharge valve 84 (above pump 40/15).';
   else if (!S.on.p1 && !S.on.p2 && (next = [o('v84') ? 'p1' : 'p2'])) t = 'Step 4 · Tap pump ' + (o('v84') ? '40/15' : '5/17') + ' to start it — the water starts flowing.';
-  else if (!pipes.some(p => p.flow && /^(ma|mb|ep|es|b3|v17|bf|v56)/.test(p.to)) && (next = shut(['ma1', 'ma2']))) t = 'Pump running · Open the branch valves (M/R, E/R, III, F/E) to send cooling water to them.';
+  else if (!o('v46') && o('v49') && coolerOnly() === 1 && (next = ['v46'])) t = 'Cooler 2 (54 / 50) is shut · Open cross-connection 46 so the F/E return passes through cooler 1.';
+  else if (!o('v46') && o('v41') && coolerOnly() === 2 && (next = ['v46'])) t = 'Cooler 1 (35 / 40) is shut · Open cross-connection 46 so the III, E/R and M/R return passes through cooler 2.';
+  else if (!pipes.some(p => p.flow && /^(ma|mb|ep|es|b3|v17|bf|v56)/.test(p.to)) && (next = shut(['ma1', 'ma2']))) t = S.on.p2 ? 'Pump 5/17 running · Open the panel valves (M/R, E/R) and the breaker valves — battery pits 17 / 56 stay shut on this pump.' : 'Pump running · Open the branch valves (M/R, E/R, III, F/E) to send cooling water to them.';
   else { t = '✓ Water is flowing — dark blue shows where it travels; coolers turn green.'; ok = true; }
   if (guideEl.textContent !== t) guideEl.textContent = t;
   guideEl.classList.toggle('ok', ok);
@@ -789,6 +799,13 @@ const warn = msg => notify(msg);
 // ---------------------------------------------------------------- operating rules
 const o = k => S.open[k];
 const coolerPath = () => (o('v35') && o('v40')) || (o('v54') && o('v50'));
+const coolerOnly = () => { const a = o('v35') && o('v40'), b = o('v54') && o('v50'); return a && !b ? 1 : b && !a ? 2 : 0; };   // the one cooler in service, if only one is
+// pump 5/17 is the smaller pump: panels only, so the battery pit inlets 17 and 56 stay shut while it runs (requirements v2)
+const PIT_VALVES = ['v17', 'v56'];
+function blockedFor(k) {                                         // what must be shut before pump k starts
+  if (k === 'p2') { const open = PIT_VALVES.filter(o).map(v => v.slice(1)); if (o('v84')) open.unshift('84 (pump 40/15 discharge)'); return open; }
+  return o('v83') ? ['83 (pump 5/17 discharge)'] : [];
+}
 function missingFor(k) {
   const m = [];
   if (k === 'p1' && !o('v84')) m.push('84'); if (k === 'p2' && !o('v83')) m.push('83'); if (k === 'p2' && !o('v81')) m.push('81');
@@ -811,10 +828,12 @@ function tap(id) {
   if (!S.running) { warn('⚠ Circuit is OFF — press Start first.'); return; }
   if (p.type === 'valve') {
     if (S.open[id]) { const b = closeBlocker(p); if (b) { warn('⚠ ' + b); return; } }
+    else if (S.on.p2 && PIT_VALVES.includes(id)) { warn('⚠ Pump 5/17 cools the panels only — the battery pits need pump 40/15. Change over pumps before opening ' + id.slice(1) + '.'); return; }
     S.open[id] = !S.open[id]; p.wheelTarget = S.open[id] ? p.openAngle : p.closedAngle;
   } else if (p.type === 'pump') {
     if (!S.on[id]) {
       const m = missingFor(id); if (m.length) { warn('⚠ ' + p.title + ' cannot start — open ' + m.join(', ') + ' first.'); return; }
+      const sh = blockedFor(id); if (sh.length) { warn('⚠ ' + p.title + ' cannot start — shut ' + sh.join(', ') + ' first' + (id === 'p2' ? ' (5/17 cools the panels only).' : '.')); return; }
       const other = id === 'p1' ? 'p2' : 'p1'; if (S.on[other]) { warn('⚠ ' + parts.get(other).title + ' is running — one pump at a time; stop it first.'); return; }
     }
     S.on[id] = !S.on[id];
@@ -922,8 +941,8 @@ function infoCard(title, text, rows) {
   w.addEventListener('click', e => { if (e.target === w || e.target.tagName === 'BUTTON') { clearInterval(t); w.remove(); } });
 }
 const OC = k => S.open[k] ? 'OPEN' : 'CLOSED', tOf = name => TSENS.find(t => t.name === name).T.toFixed(0) + ' °C', flowing = n => flowsAt(n) ? 'Flowing' : 'No flow';
-const coolerCard = (n, a, b, key) => () => infoCard('Cooler ' + n, 'Sea-water cooled heat exchanger on the warm return line. Water coming back from the panels and battery pits gives up its heat here before the pumps send it out again. Valve 46 bypasses both coolers.', () => [
-  ['Inlet valve ' + a.slice(1), OC(a)], ['Outlet valve ' + b.slice(1), OC(b)], ['Bypass 46', OC('v46')], ['Water', flowing(key)],
+const coolerCard = (n, a, b, key) => () => infoCard('Cooler ' + n, 'Sea-water cooled heat exchanger on the warm return line. Water coming back from the panels and battery pits gives up its heat here before the pumps send it out again. Valve 46 cross-connects the two warm returns: shut in normal running, opened so one cooler takes both returns while the other is shut for maintenance.', () => [
+  ['Inlet valve ' + a.slice(1), OC(a)], ['Outlet valve ' + b.slice(1), OC(b)], ['Cross-connection 46', OC('v46')], ['Water', flowing(key)],
   ['Water in (warm)', (supplyTemp() + (flowsAt(key) ? 7 : 0)).toFixed(0) + ' °C'], ['Water out (cooled)', supplyTemp().toFixed(0) + ' °C']]);
 const breakerCard = (where, inV, outV, key, coil, pit) => () => infoCard(where + ' battery breaker', 'Water-cooled battery breaker: cooling water passes up two columns and through the exchanger between them (flexible hoses either side), then on to cool the ' + where + ' battery pit.', () => [
   ['Inlet valve', OC(inV)], ['Outlet valve', OC(outV)], ['Breaker water', flowing(key)], ['Battery pit water', coil.flow ? 'Flowing' : 'No flow'], ['Battery pit temperature (t)', tOf(pit)]]);

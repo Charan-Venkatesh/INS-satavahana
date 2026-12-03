@@ -327,6 +327,9 @@ function clearPipes(list,oldMaterial,components){
   .filter(root=>/-(shutoff|auto|hand|filter|pg|safety)$/.test(root.userData.touch_id))
   .map(root=>new T.Box3().setFromObject(root,true));
  model3d.traverse(n=>{if(n.isMesh&&n.material===oldMaterial)n.visible=false});
+ // plan footprint of each filter diamond (a square turned 45°): pipe ends inside it are hidden under the symbol
+ const filterDiamonds=[];model3d.traverse(n=>{if(/diamond[ _]filter[ _]top/i.test(n.name)){const b=new T.Box3().setFromObject(n,true);filterDiamonds.push({c:b.getCenter(new T.Vector3()),h:b.getSize(new T.Vector3()).multiplyScalar(.5)})}});
+ const underFilter=q=>filterDiamonds.some(({c,h})=>Math.abs(q.x-c.x)/h.x+Math.abs(q.z-c.z)/h.z<=1.05);
  // Glass: a faint clear body plus an additive reflection layer, so highlights and bright rims stay at full
  // strength instead of being dimmed by the body's transparency. Front faces with depth writes: where tubes and
  // joint spheres overlap, the wall is drawn once, not stacked.
@@ -378,7 +381,7 @@ function clearPipes(list,oldMaterial,components){
   const flowPoints=pts.map(p=>p.clone());
   for(const i of terminal){
    const next=pts[i===0?1:i-1],end=pts[i];
-   flange(end,next,rad);
+   if(!underFilter(end))flange(end,next,rad);   // as drawn, the pipe runs straight into the filter diamond's corner: no flange poking out beside it
    flowPoints[i].lerp(next,Math.min(.33,rad*.18/end.distanceTo(next)));
   }
   buildPipeFlow(section,pipePath(flowPoints,rad),group,componentBounds);
@@ -792,6 +795,9 @@ function anchor(el,x,z){labelsRoot.append(el);const node={el,x:x+900,z:z+750};la
 function visibleBox(root,filter){const box=new T.Box3(),tmp=new T.Box3();root.updateMatrixWorld(true);root.traverse(n=>{if(!n.isMesh||n.userData.noFit)return;for(let p=n;p;p=p.parent)if(!p.visible)return;if(!n.geometry)return;n.geometry.computeBoundingBox?.();if(!n.geometry.boundingBox)return;tmp.copy(n.geometry.boundingBox).applyMatrix4(n.matrixWorld);if(filter&&!filter(tmp))return;box.union(tmp)});return box}
 
 function clientAdditions(){
+ // Filter as drawn: only the diamond symbol, the pipe entering at its top and bottom corners. The 3D filter housing
+ // under it (bowl, port flanges, unions) stuck out around the diamond's edges, so it is hidden (top view only).
+ model3d.traverse(n=>{if(/^(Port|STBD) filter \| original rendered model$/.test(n.name)||/^Seated union (Port|STBD) filter/.test(n.name))n.visible=false});
  {const st=document.createElement('style');st.textContent=`
 #circuit .pit-tag{position:absolute;transform:translate(0,-50%);font:700 clamp(10px,calc(var(--k,1)*24px),44px)/1 Arial,sans-serif;letter-spacing:.18em;color:#1f7a70;pointer-events:none;white-space:nowrap;text-shadow:0 0 6px #fff}
 .pit-meter{position:absolute;transform:translate(-50%,-50%);font-size:clamp(4.6px,calc(var(--k,1)*17px),40px);width:12.5em;padding:.7em .8em .8em;border-radius:1em;background:linear-gradient(180deg,#ffffffee,#eef5faee);border:1.5px solid #9dbcd2;box-shadow:0 .5em 1.6em #12405e26;pointer-events:auto;text-align:center;color:#173f57;font-family:Arial,sans-serif;touch-action:manipulation}

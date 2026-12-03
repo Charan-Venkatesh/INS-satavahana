@@ -68,7 +68,7 @@ const mat = {
 // Each pipe runs from one node to the next in the direction air moves. Nodes are the valves, flaps, blowers, junctions,
 // air sources and outlets of the drawing. Air "reaches" a pipe when everything upstream of it is open (it then fills
 // the pipe and rests against the closed part at its end); it "flows" only where the model gives it a flow rate.
-const AIR = { warm: new T.Color('#d93025'), cold: new T.Color('#2457d6'), side: new T.Color('#1f86d1'), air: new T.Color('#f08c00') };   // air (blowing line) in amber, apart from the water   // circuit 1's blues: warm return, cooled supply, side loop   // air in cool blue-greys (pit air greyer, treated air bluer), dark enough for the light backdrop
+const AIR = { warm: new T.Color('#d93025'), cold: new T.Color('#f2b200'), side: new T.Color('#1f86d1'), air: new T.Color('#8e44ad') };   // drawing's colours: gold supply, red return; air (blowing line) in purple, apart from the water   // circuit 1's blues: warm return, cooled supply, side loop   // air in cool blue-greys (pit air greyer, treated air bluer), dark enough for the light backdrop
 const pipes = [];
 function roundedPath(pts, r = 26) {
   const v = pts.map(([x, y, h]) => P(x, y, h ?? PIPE_Y)), path = new T.CurvePath(); let cur = v[0];
@@ -122,6 +122,7 @@ function trimEnds(pts, a, b) {
   mv(0, 1, a); mv(q.length - 1, q.length - 2, b); return q;
 }
 const chevronShape = new T.Shape([new T.Vector2(-9, -11), new T.Vector2(3, 0), new T.Vector2(-9, 11), new T.Vector2(-3, 0)]);
+const CHEV_GEO = new T.ShapeGeometry(chevronShape), CHEV_MAT = new T.MeshBasicMaterial({ color: '#0f2a44', transparent: true, opacity: .95, depthWrite: false, depthTest: false });
 // from / to: node names; key: which flow (m³/h) it carries; air: 'dirty' (pit air with H₂), 'clean' (treated) or 'room'
 const hoseMat = new T.MeshPhysicalMaterial({ color: '#efe4b8', roughness: .12, transmission: PHONE ? 0 : .35, thickness: 3, transparent: true, opacity: .85, side: T.DoubleSide });   // no transmission pass on phones   // screen 1 battery hose
 // flexible joints ~ (drawing): [x, y, vertical, bore] — the pipe passing through each one is bent into the wave
@@ -175,14 +176,13 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null, ghost = false } =
   }
   const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.Float32BufferAttribute(sPos, 3)); sg.setAttribute('aU', new T.Float32BufferAttribute(sU, 1)); sg.setAttribute('aSeed', new T.Float32BufferAttribute(sSeed, 1));
   const lines = new T.LineSegments(sg, m); lines.renderOrder = 4; lines.frustumCulled = false; streams.add(lines);
-  let chevron = null;                                                // direction arrow in the middle of the pipe
-  if (len > 70) {
-    chevron = new T.Mesh(new T.ShapeGeometry(chevronShape), new T.MeshBasicMaterial({ color: AIR[air], transparent: true, opacity: 0, depthWrite: false }));
-    const mid = path.getPointAt(.5), t = path.getTangentAt(.5);
-    chevron.rotation.order = 'YXZ'; chevron.rotation.set(-Math.PI / 2, Math.atan2(-t.z, t.x), 0); chevron.position.copy(mid).add(new T.Vector3(0, r + 4, 0)); chevron.renderOrder = 7; scene.add(chevron);
+  let chevron = null;                                                // flow arrows: dark chevrons that travel along the pipe while water flows
+  const chevs = [], nChev = Math.max(1, Math.round(len / 100)), cs = Math.max(.7, Math.min(1.4, r / 8.5));
+  for (let i = 0; i < nChev; i++) {
+    const c = new T.Mesh(CHEV_GEO, CHEV_MAT); c.scale.setScalar(cs); c.rotation.order = 'YXZ'; c.renderOrder = 8; c.visible = false; scene.add(c); chevs.push(c);
   }
   const coreMat = new T.ShaderMaterial({ transparent: true, depthWrite: false,
-    uniforms: { uColor: { value: AIR[air].clone() }, uDeep: { value: air === 'air' ? new T.Color('#e07b00') : air === 'warm' ? new T.Color('#c62828') : new T.Color(.03, .16, .55) }, uAlpha: { value: 0 }, uReach: { value: 0 }, uPhase: { value: Math.random() }, uLen: { value: len } },
+    uniforms: { uColor: { value: AIR[air].clone() }, uDeep: { value: air === 'air' ? new T.Color('#7b2d9b') : air === 'warm' ? new T.Color('#c62828') : air === 'cold' ? new T.Color('#f2b200') : new T.Color(.03, .16, .55) }, uAlpha: { value: 0 }, uReach: { value: 0 }, uPhase: { value: Math.random() }, uLen: { value: len } },
     vertexShader: 'varying float vU;void main(){vU=uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: 'uniform vec3 uColor;uniform vec3 uDeep;uniform float uAlpha;uniform float uReach;uniform float uPhase;uniform float uLen;varying float vU;void main(){if(vU>uReach)discard;float x=fract(vU*uLen/60.-uPhase);float band=smoothstep(0.,.25,x)*(1.-smoothstep(.45,.75,x));vec3 deep=uDeep;gl_FragColor=vec4(mix(deep,deep*.45,band),uAlpha*(.62+.3*band));}' });
   const core = new T.Mesh(new T.TubeGeometry(path, Math.max(16, Math.round(len / 6)), r * .72, 12, false), coreMat); core.renderOrder = 3; scene.add(core); core.visible = false;   // dark-blue flow band
@@ -201,7 +201,7 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null, ghost = false } =
     vertexShader: 'attribute float aAlpha;attribute float aSize;uniform float uScale;varying float vA;void main(){vA=aAlpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=aSize*uScale;}',
     fragmentShader: 'uniform float uAlpha;varying float vA;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;vec3 col=mix(vec3(1.),vec3(.55,.62,.68),smoothstep(.55,1.,d));float a=(1.-smoothstep(.75,1.,d))*vA*uAlpha;if(a<.01)discard;gl_FragColor=vec4(col,a);}' });
   const spts = new T.Points(sgeo, smat); spts.frustumCulled = false; spts.renderOrder = 5; scene.add(spts);
-  const p = { from, to, key, air, path, len, mat: m, streams, chevron, fill: 0, show: 0, reached: false, lut, N, bubbles, bpos, bal, bgeo, bmat, bpts, snow, spos, sal, sgeo, smat, spts, core, coreMat };
+  const p = { from, to, key, air, path, len, r, mat: m, streams, chevron, chevs, chevPhase: Math.random(), fill: 0, show: 0, reached: false, lut, N, bubbles, bpos, bal, bgeo, bmat, bpts, snow, spos, sal, sgeo, smat, spts, core, coreMat };
   pipes.push(p); return p;
 }
 function pipeUpdate(p, dt, q, color, px, now) {
@@ -237,6 +237,16 @@ function pipeUpdate(p, dt, q, color, px, now) {
     p.sgeo.attributes.position.needsUpdate = p.sgeo.attributes.aAlpha.needsUpdate = true;
   }
   p.spts.visible = false;
+  { const on = flowing && p.fill > .98 && p.show > .5;            // arrows run in the flow direction, only where water is moving
+    if (on) p.chevPhase = (p.chevPhase + dt * (70 + 90 * Math.min(1.5, q / 600)) / p.len) % 1;
+    for (let i = 0; i < p.chevs.length; i++) {
+      const c = p.chevs[i]; c.visible = on; if (!on) continue;
+      const u = ((i + p.chevPhase * p.chevs.length) / p.chevs.length) % 1, f = u * (p.N - 1), k = Math.min(p.N - 2, Math.floor(f)), w = f - k, a = p.lut[k], b = p.lut[k + 1];
+      c.position.set(a.x + (b.x - a.x) * w, Math.max(a.y, b.y) + p.r + 3, a.z + (b.z - a.z) * w);
+      c.rotation.set(-Math.PI / 2, Math.atan2(-(b.z - a.z), b.x - a.x), 0);
+      c.material.opacity = 1;
+    }
+  }
   if (p.chevron) { p.chevron.visible = false; p.chevron.material.color.copy(color); p.chevron.material.opacity = p.fill > .5 ? (flowing ? .55 + .4 * Math.sin(now / 200 + p.len) : .3) : 0; }
 }
 // plumes: where air leaves the circuit (overboard past 58, TO COMPT louvre, galley discharge) a thick blue-white snowy
@@ -635,7 +645,7 @@ pipe('C1', 'v92', 'side', [[1067, 1028], [1067, 1190]], 'side', { r: RS });
 pipe('v92', 'v89', 'side', [[1067, 1190], [1067, 1262], [1138, 1262]], 'side', { r: RS });
 pipe('v89', 'out89', 'side', [[1138, 1262], [1138, 1296]], 'side', { r: RS });
 // air blowing (optional): compressed air in at 53, through 47 into the supply main to clear a blocked line; 51 vents
-// the blowing line. Drawn in amber, apart from the water.
+// the blowing line. Drawn in purple, apart from the water.
 for (const [a, b, pts] of [['in53', 'v53', [[1298, 606], [1298, 575]]], ['v53', 'BH', [[1298, 575], [1272, 575]]], ['BH', 'BG', [[1272, 575], [1228, 575]]], ['BG', 'v47', [[1228, 575], [1198, 575]]], ['v47', 'BW', [[1198, 575], [1198, LOW]]],
   ['BH', 'v51', [[1272, 575], [1272, 610]]], ['v51', 'out51', [[1272, 610], [1272, 640]]]]) pipe(a, b, 'air', pts, 'air', { r: RS }).isAir = true;
 // expansion tank connections: the first three carry make-up water from the tank through 76 to the pump suction side
@@ -777,9 +787,10 @@ function guide() {
   else if (!S.on.p1 && !S.on.p2 && (next = [o('v84') ? 'p1' : 'p2'])) t = 'Step 4 · Tap pump ' + (o('v84') ? '40/15' : '5/17') + ' to start it — the water starts flowing.';
   else if (!o('v46') && o('v49') && coolerOnly() === 1 && (next = ['v46'])) t = 'Cooler 2 (54 / 50) is shut · Open cross-connection 46 so the F/E return passes through cooler 1.';
   else if (!o('v46') && o('v41') && coolerOnly() === 2 && (next = ['v46'])) t = 'Cooler 1 (35 / 40) is shut · Open cross-connection 46 so the III, E/R and M/R return passes through cooler 2.';
-  else if (!pipes.some(p => p.flow && /^(ma|mb|ep|es|b3|v17|bf|v56)/.test(p.to)) && (next = shut(['ma1', 'ma2']))) t = S.on.p2 ? 'Pump 5/17 running · Open the panel valves (M/R, E/R) and the breaker valves — battery pits 17 / 56 stay shut on this pump.' : 'Pump running · Open the branch valves (M/R, E/R, III, F/E) to send cooling water to them.';
+  else if (!pipes.some(p => p.flow && /^(ma|mb|ep|es|b3|v17|bf|v56)/.test(p.to)) && (next = shut(['ma1', 'ma2']))) t = S.on.p2 ? 'Pump 5/17 running · Open the panel valves (M/R, E/R) — 5/17 cools the panels only; battery breakers and cells (17 / 56) stay shut.' : 'Pump running · Open the branch valves (M/R, E/R, III, F/E) to send cooling water to them.';
+  else if (S.on.p1 && (next = shut([...(o('v41') ? ['v17', 'v26'] : []), ...(o('v49') ? ['v56', 'v60', 'vfp'] : [])])).length) t = 'Pump 40/15 cools the panels, the battery breakers and the cells · open ' + next.map(k => k === 'vfp' ? 'the F/E pit outlet' : k.slice(1)).join(', ') + '.';
   else if (!o('v76') && (next = ['v76'])) t = 'Open 76 so the 40 L expansion tank can feed the pump side when the circuit loses water.';
-  else { t = '✓ Water is flowing — blue is the cooled supply, red the warm return; coolers turn green.'; ok = true; }
+  else { t = '✓ Water is flowing — gold is the cooled supply, red the warm return; arrows show the direction.'; ok = true; }
   if (guideEl.textContent !== t) guideEl.textContent = t;
   guideEl.classList.toggle('ok', ok);
   for (const p of parts.values()) p.button.classList.toggle('next', next.includes(p.id));
@@ -884,7 +895,7 @@ const DTEXT = [
 .dtext.b{font:800 calc(var(--num,13px)*.95)/1 Arial,sans-serif;padding:.2em .42em .2em .36em;border-radius:.45em}
 .dtext.zone{font:700 calc(var(--num,13px)*1.05)/1 Arial,sans-serif;letter-spacing:.12em;color:#fff;background:#1d4f6e;border-radius:999px;padding:.35em 1em;text-shadow:none}
 .dtext.dlegend>div{display:block;text-align:left}.dtext.dlegend .lg-h{font-weight:700;margin-bottom:.15em}
-.dtext.dlegend .lg-sw{display:inline-block;width:1.6em;height:.45em;border-radius:.3em;vertical-align:middle;margin-right:.3em}.dtext.dlegend .lg-air{background:#f08c00}.dtext.dlegend .lg-sup{background:#2457d6}.dtext.dlegend .lg-ret{background:#d93025}
+.dtext.dlegend .lg-sw{display:inline-block;width:1.6em;height:.45em;border-radius:.3em;vertical-align:middle;margin-right:.3em}.dtext.dlegend .lg-air{background:#8e44ad}.dtext.dlegend .lg-sup{background:#f2b200}.dtext.dlegend .lg-ret{background:#d93025}
 .dtext.dlegend{width:max-content;font:400 calc(var(--num,13px)*.9)/1.55 Arial,sans-serif;text-align:left;border-left-color:#8aa0ad;padding:.6em .9em}`; document.head.append(st); }
 for (const g of gauges) { const e = document.createElement('div'); e.className = 'gval' + (g.tag.endsWith(' ') ? ' compact' : ''); e.innerHTML = '<span>PG</span><small><b>0.00</b></small>'; /* as circuit 1: name and value (unit is on the dial) */ labelsRoot.append(e); g.chip = e; }
 { const st = document.createElement('style'); st.textContent = `.gval{position:absolute;transform:translate(-50%,0);pointer-events:none;white-space:nowrap;text-align:center;font:700 calc(var(--num,13px)*.9)/1.15 Arial,sans-serif;color:#123a52;background:#ffffffec;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.55em;padding:.25em .55em .3em;box-shadow:0 .25em .7em #12405e22}

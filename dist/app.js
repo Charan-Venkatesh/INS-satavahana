@@ -42,10 +42,10 @@ function circuitWarning(side,valve=false,lock=''){const B=side==='port'?'PORT':'
   el.style.cssText='position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:20;padding:10px 18px;border-radius:10px;border:1.5px solid #e74c3c;background:#1d2224ee;color:#ff5a4d;font:700 15px/1.3 system-ui;box-shadow:0 6px 24px #0008;pointer-events:none;transition:opacity .3s;max-width:90%;text-align:center';
   document.querySelector('#circuit').append(el)}
  el.textContent=msg;el.style.opacity='1';clearTimeout(warnTimer);warnTimer=setTimeout(()=>{el.style.opacity='0'},4000)}
-const SUPPLY=45,passes=side=>branches[side].open,autoOut=side=>branches[side].auto?AUTO_SET:SUPPLY,handActive=side=>branches[side].auto;
+const SUPPLY=45,passes=side=>branches[side].open,autoOut=side=>branches[side].auto?AUTO_SET:SUPPLY,handActive=side=>branches[side].hand;
 // PG reading: hand reducer ON gives its setting (0.13–0.16), OFF leaves the auto reducer's 0.45 kg/cm².
 const AUTO_SET=.45,DIAL_MAX=.6,pgLabels={};
-const pgValue=side=>{const b=branches[side];return flowing&&passes(side)?(handActive(side)?b.value:autoOut(side)):0};
+const pgValue=side=>{const b=branches[side];const supply=flowing&&passes(side)?(handActive(side)?b.value:autoOut(side)):0;return Math.max(supply,pitReturnPressure)};
 // Render density for crisp dials: the screen's pixel density × any pinch zoom, capped at 4×.
 const PHONE=matchMedia('(pointer: coarse)').matches;   // phones render at most 2× so the scene fits in their graphics memory
 function sharpRatio(){return Math.min(PHONE?2:4,(devicePixelRatio||1)*(window.visualViewport?.scale||1))}
@@ -55,7 +55,7 @@ function dialFace(c,size,value=null){const k0=size/256;c.clearRect(0,0,size,size
  c.restore()}
 const dialCanvases={};
 let viewMode='top';
-let fitBox=null,pitPressure=0;
+let fitBox=null,pitPressure=0,pitReturnPressure=0;
 // Interactive backdrop: a live shader floor under the circuit. Soft sea-blue light drifts slowly over a faint
 // engineering grid; a touch sends out a ripple and a soft light follows the pointer. The whole floor reacts to the
 // circuit: cool blue wash after Start, green glow while a hand reducer is in range, red pulse while the safety
@@ -143,7 +143,7 @@ network.finalize();
 const notes={pipe:'Transparent pipe walls reveal the internal air passage and moving air particles. The pipe route stays fixed. Shared junctions have continuous hollow bores and the tube ends meet the component ports.',shutoff:'Isolates this branch. The top cross is the shut-off symbol from your drawing.',auto:'Square top with the V symbol only. The component body and symbol stay fixed.',hand:'Square top with an X symbol. Only the outboard side adjustment handle rotates when adjusted.',filter:'A solid, shallow diamond body reproduces the exact filter symbol in plan.',pg:'The dial faces straight up so the reading stays visible in the locked top view.',safety:'Uses the perforated circular part you supplied for the safety-valve position. The yellow cap belongs on the battery lid.',battery:'The lid follows your battery photo: two rows of six terminal positions, red and yellow caps, a clear cap, and the air connection in the existing lid opening.'};
 const titles={pipe:'Transparent air pipe',shutoff:'Shut-off valve',auto:'Automatic reducer',hand:'Hand reducer',filter:'Air filter',pg:'Pressure gauge',safety:'Safety valve',battery:'Battery cell'};
 const num={pipe:'08',shutoff:'01',auto:'02',hand:'03',filter:'04',pg:'05',safety:'06',battery:'07'};
-function details(){const el=document.querySelector('#detail');if(!selected){el.innerHTML='<div class="welcome-number">02<span style="font-size:18px"> branches</span></div><span class="selected-badge">FIXED TOP VIEW</span><h2>One supply.<br>Two branches.</h2><p class="desc">Touch any component to see its purpose and controls. The drawing stays in place.</p><div class="feature-list"><div><span>Supply, per drawing</span><b>45 kg/cm²</b></div><div><span>Automatic reducer</span><b>0.45 kg/cm²</b></div><div><span>Hand reducer range</span><b>0.13–0.16 kg/cm²</b></div><div><span>Safety setting</span><b>0.2 kg/cm²</b></div></div><div class="eyebrow" style="margin-top:14px">CALCULATED AIRFLOW (LIVE)</div><div class="feature-list" id="airflow-readout"></div><p class="tiny">Air enters at the MP air inlet and moves only inside the pipes. Particle speed follows the calculated velocity (log scale); colour shows pressure: dark blue 45, blue 0.45, cyan-blue 0.13–0.16 kg/cm². Gauge lines and stubs are dead ends: pressurised, no flow. Pipe and orifice sizes are estimates.</p>';readoutAt=0;return}
+function details(){const el=document.querySelector('#detail');if(!selected){el.innerHTML='<div class="welcome-number">02<span style="font-size:18px"> branches</span></div><span class="selected-badge">FIXED TOP VIEW</span><h2>One supply.<br>Two branches.</h2><p class="desc">Touch any component to see its purpose and controls. The drawing stays in place.</p><div class="feature-list"><div><span>Supply, per drawing</span><b>45 kg/cm²</b></div><div><span>Automatic reducer</span><b>0.45 kg/cm²</b></div><div><span>Hand reducer range</span><b>0.13–0.16 kg/cm²</b></div><div><span>Safety setting</span><b>0.2 kg/cm²</b></div></div><div class="eyebrow" style="margin-top:14px">CALCULATED AIRFLOW (LIVE)</div><div class="feature-list" id="airflow-readout"></div><p class="tiny">Air enters at the MP air inlet and moves only inside the pipes. Particle speed follows the calculated velocity (log scale); blue bands show movement along the pipe. Gauge lines and stubs are dead ends: pressurised, no flow. Pipe and orifice sizes are estimates.</p>';readoutAt=0;return}
  const p=parts.get(selected),b=branches[p.side],side=p.side==='port'?'PORT':p.side==='stbd'?'STBD':'COMMON';let controls='',rows='';
  if(p.type==='pipe'){rows='<div><span>Pipe walls</span><b>Transparent</b></div><div><span>Visible air</span><b>Calculated flow, see below</b></div><div><span>Main pipe display size</span><b>50 mm · estimated</b></div>';controls='<div class="feature-list" id="airflow-readout"></div><img class="detail-image" src="assets/transparent-straight-pipe.png" alt="Transparent pipe with visible air"><div class="control-row"><button data-action="toggleair" class="primary">Pause / resume air</button></div>'}
  if(p.type==='shutoff'){rows='<div><span>Demonstration state</span><b'+(flowing?'>'+(b.open?'Open':'Closed'):' style="color:#e74c3c">OFF · circuit is off — press Start first')+'</b></div>';controls='<div class="control-row"><button data-action="open" class="'+(b.open?'primary':'')+'">ON · Open</button><button data-action="close" class="'+(!b.open?'primary':'')+'">OFF · Close</button></div>'}
@@ -151,10 +151,11 @@ function details(){const el=document.querySelector('#detail');if(!selected){el.i
  if(p.type==='hand'){controls='<div class="control-row"><button data-action="handon" class="'+(b.hand?'primary':'')+'">ON · In line</button><button data-action="handoff" class="'+(!b.hand?'primary':'')+'">OFF · Bypassed</button></div><div class="value-readout"><span>Selected setting</span><strong>'+b.value.toFixed(3)+'</strong></div><div class="control-row"><button data-action="decrease" '+(!b.hand||b.value<=.130?'disabled':'')+'>− Decrease</button><button data-action="increase" '+(!b.hand||b.value>=.160?'disabled':'')+'>+ Increase</button></div><p class="tiny">Tap the hand reducer to switch it ON (green, handle straight) or OFF (red, handle across).</p>';rows='<div><span>State</span><b>'+(!b.auto?'Passing 45 kg/cm² (auto reducer OFF)':b.hand?'ON · PG reads 0.13–0.16':'OFF · PG reads 0.45')+'</b></div><div><span>Drawing range</span><b>0.13–0.16 kg/cm²</b></div><div><span>Moving part</span><b>Side handle only</b></div>'}
  if(p.type==='pg'){rows='<div><span>Reading</span><b>'+pgValue(p.side).toFixed(3)+' kg/cm²</b></div><div><span>Set by</span><b>'+(b.hand?'Hand reducer ON (0.13–0.16)':'Auto reducer, hand OFF (0.45)')+'</b></div><div><span>Dial scale</span><b>0–0.6 kg/cm²</b></div><div><span>Dial orientation</span><b>Face up / top view</b></div>';controls='<p class="tiny">Reading follows the demonstration controls. It is not a measured pressure or a validated plant calculation.</p>'}
  if(p.type==='filter'){rows='<div><span>State</span><b'+(circuitOn(p.side)?'>'+(b.filter?'ON · green':'OFF · red'):' style="color:#e74c3c">OFF · circuit is off')+'</b></div><div><span>Top geometry</span><b>Diamond symbol</b></div><div><span>Connection</span><b>Hand reducer → cells</b></div>';controls='<div class="control-row"><button data-action="filteron" class="'+(b.filter?'primary':'')+'">ON</button><button data-action="filteroff" class="'+(!b.filter?'primary':'')+'">OFF</button></div><p class="tiny">Tap the filter to switch it ON or OFF.</p>'}
- if(p.type==='safety'){const manual=performance.now()<(releasing[p.side]||0),lift=pgValue(p.side)>SAFETY_SET,on=venting(p.side);rows='<div><span>Drawing setpoint</span><b>0.2 kg/cm²</b></div><div><span>Line pressure</span><b>'+pgValue(p.side).toFixed(3)+' kg/cm²</b></div><div><span>Valve state</span><b'+(on?'>Open · venting through the holes':' style="color:#e74c3c">OFF · circuit is off')+'</b></div><div><span>Relief flow (calculated)</span><b>'+(air[p.side]?.mRelief?(air[p.side].mRelief*60000).toFixed(1)+' g/min':'0')+'</b></div><div><span>Outlet</span><b>Bell-shaped perforated head · air leaves through the holes</b></div>';controls='<p class="tiny">Both safety valves vent whenever their branch has air. Higher line pressure (hand reducer OFF, 0.45 kg/cm²) gives a stronger release.</p><img class="detail-image" src="assets/safety-release-detail.jpg" alt="User-supplied perforated circular safety part"><p class="tiny">The yellow battery cap is kept on the battery. This position uses the separate perforated part you supplied; visible air exits through its actual perforations when the release effect is on and this branch is open. Hidden valve internals are not modeled.</p>'}
- if(p.type==='battery'){rows='<div><span>Terminals</span><b>2 rows × 6</b></div><div><span>Air connection</span><b>Separate lid inlet</b></div><div><span>Selected inlet setting</span><b>'+b.value.toFixed(3)+' kg/cm²</b></div><div><span>Bubble calibration</span><b>Awaiting flow / diffuser data</b></div>';controls='<div class="control-row"><button data-action="battery3d" class="primary">ⓘ Open battery 3D view</button></div><img class="detail-image" src="assets/battery-photo-top.jpg" alt="Battery top matching photo 31844"><p class="tiny">The yellow cap stays on the battery lid. One representative battery per branch shows the air connection; actual bank quantity and physical routing remain unverified.</p>'}
+ if(p.type==='safety'){rows='<div><span>Drawing setpoint</span><b>0.20 kg/cm²</b></div><div><span>Pit pressure</span><b id="safety-pit-pressure"></b></div><div><span>Pit relief</span><b id="safety-pit-state"></b></div>';controls='<p class="tiny">Above 0.20 kg/cm², the safety valve routes excess pit pressure into the pipeline until the pit returns to the setpoint.</p><img class="detail-image" src="assets/safety-release-detail.jpg" alt="Perforated safety valve head">'}
+ if(p.type==='battery'){rows='<div><span>Terminals</span><b>2 rows × 6</b></div><div><span>Air connection</span><b>Lid inlet with internal downpipe</b></div><div><span>Selected inlet setting</span><b>'+b.value.toFixed(3)+' kg/cm²</b></div><div><span>Bubble calibration</span><b>Awaiting flow / diffuser data</b></div>';controls='<div class="control-row"><button data-action="battery3d" class="primary">ⓘ Open battery 3D view</button></div><img class="detail-image" src="assets/battery-photo-top.jpg" alt="Battery top matching photo 31844"><p class="tiny">The yellow cap stays on the battery lid. One representative battery per branch shows the air connection; actual bank quantity and physical routing remain unverified.</p>'}
  el.innerHTML='<div class="part-index">'+num[p.type]+' / '+side+' BRANCH</div><h2>'+titles[p.type]+'</h2><p class="desc">'+notes[p.type]+'</p><div class="feature-list">'+rows+'</div>'+controls;
  el.querySelectorAll('[data-action]').forEach(button=>button.onclick=()=>action(button.dataset.action));
+ if(p.type==='safety')renderPit();
 }
 function select(id){selected=id;
  // On narrow screens the panel floats over the circuit: dock it left for STBD parts so the right side stays visible.
@@ -164,6 +165,7 @@ const releasing={port:0,stbd:0},SAFETY_SET=.2;
 // the wheel eases to its target instead of jumping. Touching the valve toggles it.
 // hand reducer T-bar: straight along the shaft (ON) or across it (OFF), eased; rad/s
 const TEE_ON=Math.PI/2,TEE_SPEED=2.6*Math.PI,teeHandles={};
+const shutoffPaint={port:[],stbd:[]};
 const WHEEL_SHUT=Math.PI/4,WHEEL_OPEN=-4*Math.PI,WHEEL_SPEED=3*Math.PI;   // shut rests as ×, open as + (≈2 turns apart); rad/s
 const turnWheel=side=>{const w=bodyGroups[side+'-shutoff']?.userData.shutoffWheel;if(w)w.userData.target=branches[side].open?WHEEL_OPEN:WHEEL_SHUT};
 // Auto reducer status colour: its square V cap is green while the auto reducer is ON (reducing) and red when it is
@@ -181,12 +183,15 @@ function lampUpdate(dt){const t=performance.now()/1000,k=Math.min(1,dt*5),target
   l.col.lerp(key==='hand'?(branches[side].value<=0?LAMP_IDLE:on?LAMP_ON:LAMP_OFF):target(on,ready),k);l.mesh.material.color.copy(l.col);
   if(l.mesh.material.emissive){l.mesh.material.emissive.copy(l.col);l.mesh.material.emissiveIntensity=key==='hand'?(on?.3+.35*(.5+.5*Math.sin(t*4)):branches[side].value>0?.3:.05):!flowing?.05:.25+(on&&ready?.35*(.5+.5*Math.sin(t*4)):0)}}
  }
-function wheelUpdate(dt){lampUpdate(dt);for(const side in teeHandles){const t=teeHandles[side],d=handAngle(side)-t.rotation.y,s=TEE_SPEED*dt;t.rotation.y+=Math.abs(d)<=s?d:Math.sign(d)*s}for(const side of ['port','stbd']){const w=bodyGroups[side+'-shutoff']?.userData.shutoffWheel;if(!w||w.userData.target==null)continue;
+function wheelUpdate(dt){lampUpdate(dt);
+ for(const side of ['port','stbd'])for(const {material,closed} of shutoffPaint[side]){
+  material.color.lerp(circuitOn(side)?LAMP_ON:closed,Math.min(1,dt*8));
+ }
+for(const side in teeHandles){const t=teeHandles[side],d=handAngle(side)-t.rotation.y,s=TEE_SPEED*dt;t.rotation.y+=Math.abs(d)<=s?d:Math.sign(d)*s}for(const side of ['port','stbd']){const w=bodyGroups[side+'-shutoff']?.userData.shutoffWheel;if(!w||w.userData.target==null)continue;
  const d=w.userData.target-w.rotation.y,step=WHEEL_SPEED*dt;w.rotation.y+=Math.abs(d)<=step?d:Math.sign(d)*step}}
 // Battery detail starts at this branch's PG reading, or the hand reducer setting when no air is flowing.
 const openBattery=side=>openBatteryDetail({side,pressure:pgValue(side)||(branches[side].hand?branches[side].value:AUTO_SET)});
-// As requested, both safety valves vent whenever their branch has air (Start + shut-off open), at any line pressure.
-const venting=side=>flowing&&passes(side)&&pgValue(side)>SAFETY_SET,pitVenting=()=>pitPressure>SAFETY_SET;   // relief lifts above 0.2: hand reducer OFF (0.45) or auto bypass (45) vents, hand ON (0.13–0.16) stays shut
+const venting=side=>flowing&&passes(side)&&pgValue(side)>SAFETY_SET,pitVenting=()=>pitPressure>SAFETY_SET;
 function action(a){if(a==='toggleair'){document.querySelector('#air').click();return}if(!selected)return;const p=parts.get(selected),b=branches[p.side];if(a==='battery3d'){openBattery(p.side);return}if(a==='open'&&!flowing){circuitWarning(p.side,true);details();return}   // FR-SI-01: no opening while the circuit is OFF
  if(a==='open'||a==='close'){b.open=a==='open';b.auto=b.filter=b.open;turnWheel(p.side);showRunState()}if(a==='handon'||a==='handoff'){if(!circuitOn(p.side)){circuitWarning(p.side);details();return}b.hand=a==='handon'}if(a==='autoon'||a==='autooff'){if(!circuitOn(p.side)){circuitWarning(p.side);details();return}if(a==='autooff'&&b.open){circuitWarning(p.side,false,'auto reducer');details();return}b.auto=a==='autoon'}if(a==='filteron'||a==='filteroff'){if(!circuitOn(p.side)){circuitWarning(p.side);details();return}if(a==='filteroff'&&b.open){circuitWarning(p.side,false,'filter');details();return}b.filter=a==='filteron'}if(a==='increase'||a==='decrease'){setHand(p.side,b.value+(a==='increase'?HAND_STEP:-HAND_STEP))}if(a==='release')releasing[p.side]=performance.now()<(releasing[p.side]||0)?0:Infinity;details()}
 function updateFlow(){for(const p of pipes){const b=branches[p.branch];const open=!b||passes(p.branch);const isSafety=p.kind==='safety';const active=flowing&&(p.kind==='header'||open)&&(!isSafety||venting(p.branch));p.flow=active?1:0;p.intensity=active?.85:0;p.state=active?'flowing':'empty'}for(const side of ['port','stbd']){const v=pgValue(side),over=v>DIAL_MAX,t=v.toFixed(3)+(over?' OVER':'');{const d=dialCanvases[side],s=v.toFixed(3);if(d&&d.shown!==s){d.shown=s;dialFace(d.cv.getContext('2d'),2048,v);d.tex.needsUpdate=true}}if(pgLabels[side]&&pgLabels[side].textContent!==t){pgLabels[side].textContent=t;pgLabels[side].style.color=over?'#c0392b':''}needles[side].rotation.y=-(Math.min(v,DIAL_MAX*1.04)/DIAL_MAX)*Math.PI*1.5+Math.PI*.75-(needles[side].userData.nativeBaseline||0);const w=wheels[side],axis=w.userData.nativeAxis||'x',target=(w.userData.restAngle||0)+branches[side].wheel;w.rotation[axis]+=(target-w.rotation[axis])*.16}}
@@ -246,80 +251,159 @@ function glassEnvironment(){
  for(const [w,d,x,z] of [[14,.5,0,-2],[.5,14,-2.5,0],[14,.25,0,3],[.25,14,3,0]]){const m=new T.Mesh(new T.PlaneGeometry(w,d),lit);m.rotation.x=Math.PI/2;m.position.set(x,6,z);s.add(m)}
  const env=pm.fromScene(s,.02).texture;pm.dispose();return env;
 }
-// Streamlines: bright blue light trails running through each glass pipe (as in the reference rendering). Each
-// section gets a bundle of filaments spread across the bore with a gentle twist; a moving bright head with a fading
-// tail travels along each one at the section's calculated speed. They appear only where released air has reached.
-const pipeSections=[],STREAMS_PER=22;
-function buildStreamlines(){
- const group=new T.Group();group.name='AIR STREAMLINES';group.renderOrder=6;   /* after the glass pipes (5) so the saffron is not washed out */scene.add(group);
- for(const sec of pipeSections){
-  const [branch]=sec.key.split(':'),mat=new T.ShaderMaterial({transparent:true,depthWrite:false,
-   uniforms:{uPhase:{value:0},uAlpha:{value:0},uReach:{value:0},uLen:{value:1},uColor:{value:new T.Color('#bfe2f6')}},
-   vertexShader:'attribute float aU;attribute float aSeed;varying float vU;varying float vS;void main(){vU=aU;vS=aSeed;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:'uniform float uPhase;uniform float uAlpha;uniform float uReach;uniform float uLen;uniform vec3 uColor;varying float vU;varying float vS;void main(){if(vU/uLen>uReach)discard;float x=fract(uPhase*(.8+.4*vS)-vU/90.+vS*7.);float head=pow(1.-x,4.);float a=uAlpha*(.14+.86*head);if(a<.01)discard;gl_FragColor=vec4(mix(uColor,uColor*.55,head*.6),a);}'});
-  // polyline length and a perpendicular frame per segment
-  const P=sec.pts;let total=0;for(let i=1;i<P.length;i++)total+=P[i].distanceTo(P[i-1]);mat.uniforms.uLen.value=total;
-  for(let k=0;k<STREAMS_PER;k++){
-   const seed=(k*37%STREAMS_PER)/STREAMS_PER,ang0=k/STREAMS_PER*Math.PI*2,rr=sec.rad*(.25+.55*((k*53%97)/97)),pos=[],us=[],seeds=[];let u=0;
-   for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],d=b.clone().sub(a),L=d.length();d.normalize();
-    const n1=new T.Vector3(0,1,0).cross(d);if(n1.lengthSq()<1e-6)n1.set(1,0,0);n1.normalize();const n2=d.clone().cross(n1).normalize();
-    const steps=Math.max(2,Math.ceil(L/5));for(let j=(i===1?0:1);j<=steps;j++){const t=j/steps,uu=u+L*t,ang=ang0+uu*.02;
-     const p=a.clone().addScaledVector(d,L*t).addScaledVector(n1,Math.cos(ang)*rr).addScaledVector(n2,Math.sin(ang)*rr);pos.push(p.x,p.y,p.z);us.push(uu);seeds.push(seed)}
-    u+=L}
-   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('aU',new T.Float32BufferAttribute(us,1));g.setAttribute('aSeed',new T.Float32BufferAttribute(seeds,1));
-   group.add(new T.Line(g,mat))}
-  // air (pale mist) inside the bore (as on screens 2 and 3): reads clearly on large displays where 1-px trails vanish
-  const band=new T.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,uniforms:mat.uniforms,
-   vertexShader:'varying float vU;varying vec3 vN;uniform float uLen;void main(){vU=uv.x*uLen;vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   // realistic air (client): compressed air is invisible, so it is drawn as a translucent pale-blue mist with white wisps
-   // drifting along the pipe, densest at the centre of the bore and fading towards the glass wall
-   fragmentShader:'uniform float uPhase;uniform float uAlpha;uniform float uReach;uniform float uLen;varying float vU;varying vec3 vN;void main(){if(vU/uLen>uReach)discard;float a0=min(1.,uAlpha);if(a0<.01)discard;float f=clamp(vN.z,0.,1.);float t=uPhase;float w=.5+.5*sin(vU/41.-t*2.1+f*2.6)*sin(vU/19.+t*1.3+f*4.);float w2=smoothstep(.62,1.,.5+.5*sin(vU/13.-t*3.4));vec3 c=mix(vec3(.36,.60,.82),vec3(.95,.98,1.),clamp(w*.6+w2*.45,0.,1.));float a=a0*(.88+.08*w+.04*w2);gl_FragColor=vec4(c,a);}'});
-  const curve=new T.CurvePath();for(let i=1;i<P.length;i++)if(P[i].distanceTo(P[i-1])>.01)curve.add(new T.LineCurve3(P[i-1],P[i]));
-  if(curve.curves.length){const tube=new T.Mesh(new T.TubeGeometry(curve,Math.max(16,Math.ceil(curve.getLength()/4)),sec.rad*.92,12,false),band);tube.renderOrder=6;tube.frustumCulled=false;group.add(tube)}
-  sec.branch=branch;sec.mat=mat;
+// The moving blue core uses the same travelling bands as Circuits 2 and 3.
+const pipeSections=[];
+// All pipe layers share the same component cutouts. Masking only the blue core
+// leaves the enlarged glass wall and its reflection painted over the symbols.
+function maskPipeMaterial(material,bounds){
+ if(!bounds.length)return material;
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.uPartMin={value:bounds.map(box=>box.min)};
+  shader.uniforms.uPartMax={value:bounds.map(box=>box.max)};
+  shader.vertexShader='varying vec3 vPipeWorld;\n'+shader.vertexShader;
+  shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
+   '#include <project_vertex>\nvPipeWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+  shader.fragmentShader=`varying vec3 vPipeWorld;uniform vec3 uPartMin[${bounds.length}],uPartMax[${bounds.length}];\n`+shader.fragmentShader;
+  shader.fragmentShader=shader.fragmentShader.replace('void main() {',`void main() {
+   for(int i=0;i<${bounds.length};++i){
+    if(all(greaterThan(vPipeWorld.xz,uPartMin[i].xz))&&all(lessThan(vPipeWorld.xz,uPartMax[i].xz)))discard;
+   }`);
+ };
+ material.customProgramCacheKey=()=>`circuit1-pipe-cutouts-${bounds.length}`;
+ return material;
+}
+function buildPipeFlow(section, path, group, componentBounds){
+ const {rad}=section;
+ const mask=componentBounds.length;
+ const material=new T.ShaderMaterial({
+  transparent:true,depthWrite:true,
+  uniforms:{uPartMin:{value:componentBounds.map(box=>box.min)},uPartMax:{value:componentBounds.map(box=>box.max)},uPhase:{value:0},uReach:{value:0},uReverse:{value:0},uLen:{value:path.getLength()}},
+  vertexShader:`varying float vAlong; varying vec3 vNormal,vWorld;
+   void main(){vAlong=uv.x;vNormal=normalize(normalMatrix*normal);vWorld=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform float uPhase,uReach,uReverse,uLen; varying float vAlong; varying vec3 vNormal,vWorld;
+   ${mask?`uniform vec3 uPartMin[${mask}],uPartMax[${mask}];`:''}
+   void main(){
+    ${mask?`for(int i=0;i<${mask};++i){
+     if(all(greaterThan(vWorld.xz,uPartMin[i].xz))&&all(lessThan(vWorld.xz,uPartMax[i].xz)))discard;
+    }`:''}
+    float along=mix(vAlong,1.-vAlong,uReverse);
+    if(along>uReach)discard;
+    float pulse=fract(along*uLen/60.-uPhase);
+    float band=smoothstep(0.,.25,pulse)*(1.-smoothstep(.45,.75,pulse));
+    float center=clamp(vNormal.z,0.,1.);
+    vec3 blue=mix(vec3(.08,.32,.61),vec3(.35,.68,.90),.36*center);
+    gl_FragColor=vec4(mix(blue,vec3(.73,.89,.98),band*.60),.58+.26*center);
+   }`
+ });
+ const core=new T.Mesh(new T.TubeGeometry(path,Math.max(16,Math.ceil(path.getLength()/4)),rad*.65,16,false),material);
+ core.visible=false;core.renderOrder=4;group.add(core);section.core=core;
+}
+function pipeFlowUpdate(dt){
+ const hi=density(45),pitRelief=pitVenting();
+ for(const {branch,stage,core} of pipeSections){
+  const b=branches[branch],a=air[branch];
+  const returning=stage==='safety'&&pitRelief;
+  const sensing=stage==='gauge'&&pgValue(branch)>0;
+  const on=returning||sensing||flowing&&!['gauge','stub','safety'].includes(stage)&&(stage==='common'||stage==='header'||b?.open);
+  const idx=STAGE_ORDER[stage]??7;
+  const front=idx<2?fill.common-idx:Math.min(fill.common-idx,fill[branch]-(idx-2));
+  const reach=returning||sensing&&pitReturnPressure>0?1:Math.max(0,Math.min(1,front));
+  core.visible=!!on&&reach>0;
+  if(!core.visible)continue;
+  // A gauge line fills to sense pressure; it is not a through-flow outlet.
+  const velocity=sensing?(pitRelief||reach<1?.15:0):returning?.35:stage==='common'?Math.max(HEADER_SHOW,air.mTotal/(hi*1.96e-4)):
+   stage==='header'?Math.max(HEADER_SHOW,b.open?a.v.header:0):a.v[stage]||0;
+  const u=core.material.uniforms;
+  u.uReverse.value=returning?1:0;
+  u.uReach.value=reach;
+  // Half-speed visual bands make the direction easier to follow on the touchscreen.
+  if(velocity>0)u.uPhase.value=(u.uPhase.value+dt*.5*(.5+.9*Math.min(1.5,visSpeed(velocity))))%1;
  }
 }
-function streamlineUpdate(dt){const hi=density(45);
- for(const sec of pipeSections){if(!sec.mat)continue;const b=branches[sec.branch],a=air[sec.branch],st=sec.stage;
-  const on=flowing&&(st==='common'||st==='header'||(!!b&&b.open))&&(st!=='safety'||venting(sec.branch));
-  const vel=!on?0:st==='common'?Math.max(HEADER_SHOW,air.mTotal/(hi*1.96e-4)):st==='header'?Math.max(HEADER_SHOW,b.open?a.v.header:0):(['gauge','stub'].includes(st)?0:(a.v[st]||0));
-  const idx=STAGE_ORDER[st]??7,front=idx<2?fill.common-idx:Math.min(fill.common-idx,fill[sec.branch]-(idx-2)),reach=Math.max(0,Math.min(1,front));
-  const u=sec.mat.uniforms;u.uPhase.value+=dt*visSpeed(vel)*.9*FLOW_SLOW;u.uReach.value=on?reach:0;u.uAlpha.value=on?1:0;
-  const sp=['common','header','hp'].includes(st)?SUPPLY:st==='auto'?autoOut(sec.branch):b&&handActive(sec.branch)?b.value:autoOut(sec.branch);
-  u.uColor.value.set(AIR_SAFFRON)}
-}
-function clearPipes(list,oldMaterial){
+function clearPipes(list,oldMaterial,components){
+ // The enlarged display bores can extend above a component body. Clip the blue
+ // overlay across its footprint so bands stop at the fittings in either view.
+ const componentBounds=components
+  .filter(root=>/-(shutoff|auto|hand|filter|pg|safety)$/.test(root.userData.touch_id))
+  .map(root=>new T.Box3().setFromObject(root,true));
  model3d.traverse(n=>{if(n.isMesh&&n.material===oldMaterial)n.visible=false});
  // Glass: a faint clear body plus an additive reflection layer, so highlights and bright rims stay at full
  // strength instead of being dimmed by the body's transparency. Front faces with depth writes: where tubes and
  // joint spheres overlap, the wall is drawn once, not stacked.
  const env=glassEnvironment(),steel=new T.MeshStandardMaterial({color:'#c4cbd0',metalness:.95,roughness:.28,envMap:env,envMapIntensity:1.2}),bolt=new T.MeshStandardMaterial({color:'#8f979c',metalness:.9,roughness:.35,envMap:env});
- const mat=new T.MeshPhysicalMaterial({color:'#7aa6c0',transparent:true,opacity:.38,roughness:.02,metalness:0,side:T.FrontSide,depthWrite:true});
+ const mat=new T.MeshPhysicalMaterial({color:'#7aa6c0',transparent:true,opacity:.23,roughness:.02,metalness:0,side:T.FrontSide,depthWrite:true});
  const shine=new T.MeshPhysicalMaterial({color:'#000000',roughness:.02,metalness:0,envMap:env,envMapIntensity:1.1,transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.FrontSide});
+ for(const material of [mat,shine,steel,bolt])maskPipeMaterial(material,componentBounds);
  const best={};
  for(const p of list){if(['release','battery'].includes(p.kind))continue;const key=p.branch+':'+p.stage;
   let run=[p.frames[0]],runs=[run];for(let i=1;i<p.frames.length;i++){const a=p.frames[i-1],b=p.frames[i];if(Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])<25)run.push(b);else runs.push(run=[b])}
   for(const r of runs){const len=r.reduce((s,q,i)=>i?s+Math.hypot(q[0]-r[i-1][0],q[1]-r[i-1][1],q[2]-r[i-1][2]):0,0);if(!best[key]||len>best[key].len)best[key]={len,r,stage:p.stage}}}
  const group=new T.Group();group.name='CLEAR LARGE PIPES';group.renderOrder=5;scene.add(group);
- for(const {r,stage} of Object.values(best)){if(r.length<2)continue;
+ for(const [key,{r,stage}] of Object.entries(best)){if(r.length<2)continue;
   const rad=(stage==='gauge'?PIPE_R.gauge:stage==='stub'?PIPE_R.stub:PIPE_R.main)*PIPE_SCALE;
-  // keep corners, drop points that continue straight on
-  const pts=[new T.Vector3(...r[0])];for(let i=1;i<r.length-1;i++){const a=new T.Vector3(...r[i-1]),b=new T.Vector3(...r[i]),c=new T.Vector3(...r[i+1]);if(b.clone().sub(a).normalize().dot(c.clone().sub(b).normalize())<.995)pts.push(b)}pts.push(new T.Vector3(...r[r.length-1]));
-  const path=new T.CurvePath();for(let i=1;i<pts.length;i++)path.add(new T.LineCurve3(pts[i-1],pts[i]));
-  pipeSections.push({key:Object.keys(best).find(k=>best[k].r===r),stage,pts,rad});
-  const tube=new T.TubeGeometry(path,Math.max(8,pts.length*6),rad,32,false),ball=new T.SphereGeometry(rad,32,16);
-  group.add(new T.Mesh(tube,mat),new T.Mesh(tube,shine));
-  for(const q of pts)for(const m of [mat,shine]){const j=new T.Mesh(ball,m);j.position.copy(q);group.add(j)}
-  for(const [q,o] of [[pts[0],pts[1]],[pts[pts.length-1],pts[pts.length-2]]])flange(q,o,rad);
+  const pts=[new T.Vector3(...r[0])];
+  for(let i=1;i<r.length-1;i++){
+   const a=new T.Vector3(...r[i-1]),b=new T.Vector3(...r[i]),c=new T.Vector3(...r[i+1]);
+   if(b.clone().sub(a).normalize().dot(c.clone().sub(b).normalize())<.995)pts.push(b);
+  }
+  pts.push(new T.Vector3(...r[r.length-1]));
+  pipeSections.push({branch:key.split(':')[0],stage,pts,rad});
  }
- buildStreamlines();
- // Bolted steel flange at a pipe end q (o: the next point inward), set back slightly into the pipe; one per joint.
- function flange(q,o,rad){if(flangesAt.some(p=>p.distanceTo(q)<rad))return;flangesAt.push(q.clone());
-  const d=o.clone().sub(q).normalize(),f=new T.Group();f.position.copy(q).addScaledVector(d,rad*.35);f.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d);group.add(f);
-  const ring=new T.Mesh(new T.CylinderGeometry(rad*1.5,rad*1.5,rad*.32,40),steel);f.add(ring);
+ // Extend short sampled ends to the centre of the receiving tube at tees.
+ for(const section of pipeSections){
+  const {pts}=section;
+  const terminal=[];
+  for(const i of [0,pts.length-1]){
+   const end=pts[i],nearest=new T.Vector3(),candidate=new T.Vector3();
+   let gap=10;
+   for(const other of pipeSections){
+    if(other===section)continue;
+    for(let j=1;j<other.pts.length;j++){
+     new T.Line3(other.pts[j-1],other.pts[j]).closestPointToPoint(end,true,candidate);
+     const distance=end.distanceTo(candidate);
+     if(distance<gap){gap=distance;nearest.copy(candidate)}
+    }
+   }
+   if(gap<10){end.copy(nearest);continue}
+   terminal.push(i);
+  }
+  section.terminal=terminal;
+ }
+ for(const section of pipeSections){
+  const {pts,rad,terminal}=section, path=pipePath(pts,rad);
+  const tube=new T.TubeGeometry(path,Math.max(12,Math.ceil(path.getLength()/4)),rad,32,false);
+  for(const material of [mat,shine]){
+   const mesh=new T.Mesh(tube,material);mesh.renderOrder=5;group.add(mesh);
+  }
+  const flowPoints=pts.map(p=>p.clone());
+  for(const i of terminal){
+   const next=pts[i===0?1:i-1],end=pts[i];
+   flange(end,next,rad);
+   flowPoints[i].lerp(next,Math.min(.33,rad*.18/end.distanceTo(next)));
+  }
+  buildPipeFlow(section,pipePath(flowPoints,rad),group,componentBounds);
+ }
+ function pipePath(points,radius){
+  const path=new T.CurvePath();let from=points[0];
+  const lineTo=to=>{if(from.distanceToSquared(to)>.0001)path.add(new T.LineCurve3(from,to));from=to};
+  for(let i=1;i<points.length-1;i++){
+   const corner=points[i],next=points[i+1];
+   const trim=Math.min(radius,corner.distanceTo(points[i-1])*.45,corner.distanceTo(next)*.45);
+   if(trim<.01)continue;
+   lineTo(corner.clone().lerp(points[i-1],trim/corner.distanceTo(points[i-1])));
+   const to=corner.clone().lerp(next,trim/corner.distanceTo(next));
+   path.add(new T.QuadraticBezierCurve3(from,corner,to));from=to;
+  }
+  lineTo(points[points.length-1]);
+  return path;
+ }
+ function flange(q,o,rad){
+  const d=o.clone().sub(q).normalize(),f=new T.Group();
+  f.position.copy(q);f.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d);group.add(f);
+  const profile=[[.86,0],[1.5,0],[1.5,.32],[.86,.32],[.86,0]].map(([x,y])=>new T.Vector2(x*rad,y*rad));
+  f.add(new T.Mesh(new T.LatheGeometry(profile,40),steel));
   for(let k=0;k<6;k++){const a=k/6*Math.PI*2,b=new T.Mesh(new T.CylinderGeometry(rad*.13,rad*.13,rad*.5,12),bolt);b.position.set(Math.cos(a)*rad*1.24,0,Math.sin(a)*rad*1.24);f.add(b)}}
 }
-const flangesAt=[];
 // Air inside the pipes is drawn as white vapour: overlapping translucent puffs that fill the glass tubes and drift
 // at the section's calculated speed, faintly tinted by pressure. Released air fills the pipes as a travelling front:
 // the shared header first, then each open branch section by section (inlet → reducers → filter → manifold →
@@ -327,7 +411,7 @@ const flangesAt=[];
 // After Start the supply header always shows air moving in from the inlet up to the shut-off valves, even while
 // they are closed (display speed only; the panel still reports the calculated flow).
 const HEADER_SHOW=.05;
-const FLOW_SLOW=.08,FILL_RATE=.5,STAGE_ORDER={common:0,header:1,hp:2,auto:3,hand:4,filter:5,gauge:6,manifold:6,safety:6.5,stub:7,hose:7};
+const FLOW_SLOW=.08,FILL_RATE=1.5,STAGE_ORDER={common:0,header:1,hp:2,auto:3,hand:4,filter:5,gauge:6,manifold:6,safety:6.5,stub:7,hose:7};
 const fill={common:0,port:0,stbd:0};
 function createPipeFog(count){
  const geo=new T.BufferGeometry(),pos=new Float32Array(count*3),col=new Float32Array(count*3),size=new Float32Array(count),alpha=new Float32Array(count);
@@ -340,7 +424,7 @@ function createPipeFog(count){
 }
 function nativeAirUpdate(dt){if(!nativeAir)return;computeAir();const v=new T.Vector3(),w=new T.Vector3(),c=new T.Color(),hi=density(45),F=nativeAir;
  // fill fronts: advance while air is admitted, drain twice as fast when it is shut off
- const step=(k,on)=>{fill[k]=on?fill[k]+dt*FILL_RATE:Math.max(0,fill[k]-dt*FILL_RATE*2)};
+ const step=(k,on)=>{fill[k]=on?Math.min(8,fill[k]+dt*FILL_RATE):Math.max(0,fill[k]-dt*FILL_RATE*2)};
  step('common',flowing);for(const side of ['port','stbd']){step(side,flowing&&branches[side].open&&fill.common>=2);if(branches[side].value<=0)fill[side]=Math.min(fill[side],2)}   // client: air stops at the hand reducer until it is tapped
  F.mat.uniforms.uScale.value=renderer.domElement.height/(camera.top-camera.bottom);
  for(let i=0;i<nativeAirFrames.length;i++){const p=nativeAirFrames[i],b=branches[p.branch],a=air[p.branch];
@@ -350,11 +434,11 @@ function nativeAirUpdate(dt){if(!nativeAir)return;computeAir();const v=new T.Vec
   // how far the released air has reached this section, and whether this puff is behind the front
   const idx=STAGE_ORDER[p.stage]??7,front=idx<2?fill.common-idx:Math.min(fill.common-idx,fill[p.branch]-(idx-2)),reach=Math.max(0,Math.min(1,front)),filled=reach>=1||(f/n)<=reach;
   F.pos[i*3]=v.x;F.pos[i*3+1]=v.y;F.pos[i*3+2]=v.z;
-  F.size[i]=(p.stage==='gauge'?2.2:p.stage==='stub'?2.6:1)*Math.max(p.radius,2.4)*(11+3*Math.sin(i*1.7+p.ph*.9));   // overlapping, gently breathing puffs
-  F.alpha[i]=pressurised&&filled?(p.stage==='safety'?.5:.26)*Math.min(1,reach*1.5+.2):0;
+  F.size[i]=4+Math.sin(i*1.7+p.ph*.9);
+  F.alpha[i]=p.kind==='battery'&&pressurised&&filled?.48*Math.min(1,reach*1.5+.2):0;
   const sp=!b||['common','header','hp'].includes(p.stage)?SUPPLY:p.stage==='auto'?autoOut(p.branch):handActive(p.branch)?b.value:autoOut(p.branch);
   c.copy(p.stage==='safety'?STAGE_COLOR.relief:sp>=10?STAGE_COLOR.hi:sp>=.3?STAGE_COLOR.mid:STAGE_COLOR.lo);F.col[i*3]=c.r;F.col[i*3+1]=c.g;F.col[i*3+2]=c.b}
- for(const k of ['position','color','aSize','aAlpha'])F.geo.attributes[k].needsUpdate=true;streamlineUpdate(dt);plumeUpdate(dt);lidVapourUpdate(dt);airReadout()}
+ for(const k of ['position','color','aSize','aAlpha'])F.geo.attributes[k].needsUpdate=true;pipeFlowUpdate(dt);plumeUpdate(dt);lidVapourUpdate(dt);airReadout()}
 // Live airflow numbers for the panel (system overview and pipes), refreshed a few times a second.
 let readoutAt=0;
 const gpm=kgs=>(kgs*60000).toFixed(kgs*60000<10?3:1)+' g/min';
@@ -374,7 +458,17 @@ if(webglAvailable)Promise.all([new GLTFLoader().loadAsync('assets/assembled-batt
  const pipeMaterial=new T.MeshPhysicalMaterial({color:'#76b8b7',transparent:true,opacity:.20,roughness:.17,metalness:.02,clearcoat:1,side:T.DoubleSide,depthWrite:false});
  const rootNodes=[],handNodes=[],needleNodes=[];model.traverse(n=>{if(n.userData.release_branch){nativeReleaseStreaks.push(n);n.visible=false}if(n.userData.touch_id)rootNodes.push(n);if(n.userData.touch_handle)handNodes.push(n);if(n.userData.touch_needle)needleNodes.push(n);if(n.isMesh){let parent=n,pipe=false;while(parent){if(parent.userData.pipe_material||String(parent.userData.asset_source||'').includes(': duct-'))pipe=true;parent=parent.parent}if(pipe)n.material=pipeMaterial;n.castShadow=true;n.receiveShadow=true}});
  for(const root of rootNodes)if(root.userData.touch_id.endsWith('-battery'))integratedBatteries.push(createBatteryBubbles({scene,root,side:root.userData.touch_id.split('-')[0],branches,isFlowing:()=>flowing,isFront:()=>viewMode==='front'}));
- for(const root of rootNodes){const id=root.userData.touch_id;if(id.endsWith('-shutoff')){const pivot=new T.Group();pivot.position.set(0,.079,0);root.add(pivot);scene.updateMatrixWorld(true);for(const child of [...root.children])if(child!==pivot&&child.name.toLowerCase().includes('handwheel'))pivot.attach(child);bodyGroups[id].userData.shutoffWheel=pivot;pivot.rotation.y=branches[id.split('-')[0]].open?WHEEL_OPEN:WHEEL_SHUT;pivot.userData.target=pivot.rotation.y}}
+ for(const root of rootNodes){const id=root.userData.touch_id;if(id.endsWith('-shutoff')){const pivot=new T.Group();pivot.position.set(0,.079,0);root.add(pivot);scene.updateMatrixWorld(true);for(const child of [...root.children])if(child!==pivot&&child.name.toLowerCase().includes('handwheel'))pivot.attach(child);
+  const side=id.split('-')[0];
+  root.traverse(mesh=>{
+   if(!mesh.isMesh||!mesh.material.color)return;
+   const wheelPaint=mesh.name.toLowerCase().includes('handwheel')&&mesh.material.color.r>mesh.material.color.g*2;
+   const portFitting=/\/ body(?:\.001)?$/.test(mesh.name);
+   if(!wheelPaint&&!portFitting)return;
+   mesh.material=mesh.material.clone();
+   shutoffPaint[side].push({material:mesh.material,closed:mesh.material.color.clone()});
+  });
+  bodyGroups[id].userData.shutoffWheel=pivot;pivot.rotation.y=branches[id.split('-')[0]].open?WHEEL_OPEN:WHEEL_SHUT;pivot.userData.target=pivot.rotation.y}}
  for(const node of handNodes){const side=node.userData.touch_handle;node.userData.nativeAxis='y';node.userData.restAngle=node.rotation.y;wheels[side]=node;
   // Hand reducer T-bar: lies straight along the shaft when ON, stands across it (vertical on screen) when OFF.
   // The crossbar and knobs are the parts that reach away from the hub along the pipe direction (world z).
@@ -386,7 +480,7 @@ if(webglAvailable)Promise.all([new GLTFLoader().loadAsync('assets/assembled-batt
  for(const node of needleNodes){const side=node.userData.touch_needle,c=node.userData.touch_center,pivot=new T.Group();pivot.position.set(c[0],c[2],-c[1]);model.add(pivot);scene.updateMatrixWorld(true);pivot.attach(node);pivot.userData.nativeBaseline=-(.145/.4)*Math.PI*1.5+Math.PI*.75;needles[side]=pivot;const cv=document.createElement('canvas');cv.width=cv.height=2048;dialFace(cv.getContext('2d'),2048,0);const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=renderer.capabilities?.getMaxAnisotropy?.()||8;dialCanvases[side]={cv,tex,shown:'0.000'};const face=new T.Mesh(new T.PlaneGeometry(.154,.154),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));face.rotation.x=-Math.PI/2;face.position.set(c[0],c[2]+.0028,-c[1]);face.renderOrder=2;model.add(face)}
  model.traverse(n=>{if(/gauge.?number|dial.?tick/i.test(n.name))n.visible=false});
  scene.updateMatrixWorld(true);model3d=model;buildPlume();rerouteBatteryHoses(air);autoReducerLamps();
- classifyAir(air);clearPipes(air.filter(p=>!p.src),pipeMaterial);nativeAirFrames=air;nativeAir=createPipeFog(air.length);scene.add(nativeAir.points);nativeAirUpdate(0);ground.visible=false;actualModelReady=true;clientAdditions();loading.remove();renderer.render(scene,camera);
+ classifyAir(air);clearPipes(air.filter(p=>!p.src),pipeMaterial,rootNodes);nativeAirFrames=air;nativeAir=createPipeFog(air.length);scene.add(nativeAir.points);nativeAirUpdate(0);ground.visible=false;actualModelReady=true;clientAdditions();loading.remove();renderer.render(scene,camera);
 }).catch(error=>{loading.remove();const e=document.querySelector('#error');e.hidden=false;e.textContent='The assembled 3D model could not load. Please reload.';console.error(error)});
 
 // Wide screens (the 90-inch landscape display): the drawing is taller than it is wide, so PORT and STBD are
@@ -428,6 +522,11 @@ function rerouteBatteryHoses(air){
   // black rubber nipple: washer, body, spout
   const nip=new T.Group();nip.position.set(c.x,lid,c.z);scene.add(nip);(flatBattery[side]??=[]).push(nip);
   [[9,3,0],[6,9,3],[3.6,10,12]].forEach(([r,h,y])=>{const m=new T.Mesh(new T.CylinderGeometry(r*.92,r,h,24),rubber);m.position.y=y+h/2;m.castShadow=true;nip.add(m)});
+  const depth=140;
+  const downpipe=new T.Mesh(new T.CylinderGeometry(3,3,depth,20),new T.MeshStandardMaterial({color:0x287b9f,roughness:.35}));
+  downpipe.name='Internal air inlet downpipe';
+  downpipe.position.y=-depth/2;
+  nip.add(downpipe);
   const curve=frontHoseCurve(S,c,lid);frontHose[side]={S:S.clone(),c:c.clone(),lid,hose:null};
   const hose=new T.Mesh(new T.TubeGeometry(curve,96,3.4,14,false),hoseMat);hose.castShadow=true;scene.add(hose);flatBattery[side].push(hose);hoseMaterial=hoseMat;frontHose[side].hose=hose;
   const parts=air.filter(p=>p.kind==='battery'&&p.branch===side);hoseAir[side]=parts;parts.forEach((p,k)=>{const n=p.frames.length;p.frames=p.framesFront=Array.from({length:n},(_,f)=>curve.getPointAt(((f/n)+k/parts.length)%1).toArray())})}
@@ -501,7 +600,7 @@ function topBattery(side,box,centre,S,parts){
  b.group.scale.setScalar(sc);b.group.quaternion.copy(q);
  const mid=new T.Vector3(0,b.size.H/2*sc,0).applyQuaternion(q);b.group.position.set(c.x,190,c.z+20).sub(mid);scene.add(b.group);b.group.updateMatrixWorld(true);
  const N=b.group.localToWorld(b.nipple.clone()),up=new T.Vector3(0,1,0).applyQuaternion(q);
- const curve=new T.CatmullRomCurve3([S.clone(),new T.Vector3(S.x,S.y+25,S.z+25),S.clone().lerp(N,.5).add(new T.Vector3(0,40,0)),N.clone().addScaledVector(up,42),N.clone().addScaledVector(up,6)]);
+ const curve=new T.CatmullRomCurve3([S.clone(),new T.Vector3(S.x,S.y+25,S.z+25),S.clone().lerp(N,.5).add(new T.Vector3(0,40,0)),N.clone().addScaledVector(up,42),N.clone()]);
  const hose=new T.Mesh(new T.TubeGeometry(curve,96,3.4,14,false),hoseMaterial);scene.add(hose);
  parts.forEach((p,k)=>{const n=p.frames.length;p.framesTop=Array.from({length:n},(_,f)=>curve.getPointAt(((f/n)+k/parts.length)%1).toArray())});
  topBatteries.push({side,b,hose,sc});
@@ -526,8 +625,7 @@ function lidVapourUpdate(dt){
  for(const l of lidVapours)l.vap.update(dt,lv(l.side),l.vent,px*l.scale,false);
  for(const t of topBatteries)t.b.update(dt,lv(t.side),px*t.sc);
 }
-// Safety discharge: soft mist plumes leave each hole of the perforated face along the model's exit directions,
-// narrow at the hole, slowing and spreading as they mix with room air. Appearance only, not a CFD result.
+// Pit intake converges onto the perforations. Appearance only, not a CFD result.
 let plume=null,model3d=null;const PLUME_PER=64;
 function buildPlume(){
  const holes=[],v=new T.Vector3();
@@ -543,6 +641,16 @@ function buildPlume(){
  const state=[];for(let i=0;i<count;i++)state.push({h:holes[Math.floor(i/PLUME_PER)],age:Math.random(),life:.8+Math.random()*.6,a:Math.random()*6.283,r:Math.random(),live:false});
  // Each perforated face stands as the base of the bell symbol in every view. Top view keeps the installed, face-up model unchanged.
  const valves={};model3d.traverse(n=>{const id=n.userData.touch_id;if(id==='port-safety'||id==='stbd-safety'){const side=id.split('-')[0],parts=[n];model3d.traverse(m=>{if(/safety[ _]mounting[ _]plenum/i.test(m.name)&&m.name.toLowerCase().startsWith(side))m.visible=false});const pivot=n.getWorldPosition(new T.Vector3());scene.add(safetyBell(pivot));const face=safetyFace(holes.filter(h=>h.side===side),pivot);model3d.add(face);parts.push(face);valves[side]={pivot,parts:parts.map(m=>({m,q:m.quaternion.clone(),p:m.position.clone()}))}}});
+ for(const valve of Object.values(valves)){
+  const intake=new T.Group();intake.name='Pit air intake direction';intake.visible=false;
+  const material=new T.MeshBasicMaterial({color:'#087fc1'});
+  for(let i=0;i<9;i++){
+   const arrow=new T.Mesh(new T.ConeGeometry(4,13,12),material);
+   arrow.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(0,0,-1));
+   intake.add(arrow);
+  }
+  scene.add(intake);valve.intake=intake;
+ }
  plume={pts,geo,state,level:{port:0,stbd:0},holes,valves};poseSafety();
 }
 // Safety valve drawn as the drawing's bell symbol: the pipe enters the narrow end and the perforated
@@ -575,15 +683,30 @@ function poseSafety(){
 }
 function plumeUpdate(dt){
  if(!plume)return;const {geo,state,level}=plume,pos=geo.attributes.position.array,alpha=geo.attributes.aAlpha.array,size=geo.attributes.aSize.array,t0=performance.now()/1000;
- for(const side of ['port','stbd']){const target=Math.max(venting(side)?Math.min(1,.55+Math.max(0,pgValue(side)-SAFETY_SET)/.25*.45):0,pitVenting()?Math.min(1,.55+(pitPressure-SAFETY_SET)/.8*.45):0);level[side]+=(target-level[side])*Math.min(1,dt*(target>level[side]?6:3))}
+ const active=pitVenting();
+ for(const {pivot,intake} of Object.values(plume.valves)){
+  intake.visible=active;
+  intake.children.forEach((arrow,i)=>{
+   const progress=(t0*.4+Math.floor(i/3)/3)%1,distance=12+72*(1-progress);
+   arrow.position.set(pivot.x+(i%3-1)*(10+18*(1-progress)),pivot.y+18,pivot.z+distance);
+  });
+ }
+ if(active&&!plume.wasActive){
+  // A single + click must show intake immediately, without waiting for respawn.
+  for(const q of state)q.live=true;
+  level.port=level.stbd=1;
+ }
+ plume.wasActive=active;
+ for(const side of ['port','stbd']){const target=pitVenting()?1:0;level[side]+=(target-level[side])*Math.min(1,dt*(target>level[side]?6:3))}
  plume.pts.material.uniforms.uScale.value=renderer.domElement.height/(camera.top-camera.bottom);
  for(let i=0;i<state.length;i++){const q=state[i],h=q.h,L=level[h.side];
   q.age+=dt/q.life;if(q.age>=1){q.age%=1;q.live=L>.02&&Math.random()<L;q.a=Math.random()*6.283;q.r=Math.random();q.life=.8+Math.random()*.6}
-  if(!q.live||!(flowing||pitVenting())){alpha[i]=0;continue}
-  const t=q.age,k=2.4,s=h.len*2.3*(1-Math.exp(-k*t))/(1-Math.exp(-k)),spread=s*(.03+.16*t)*Math.sqrt(q.r),wob=Math.sin(t0*7+i)*s*.035;
+  if(!q.live||!pitVenting()){alpha[i]=0;continue}
+  // Converge from the pit onto the perforations, then continue inside the bell.
+  const t=q.age,s=h.len*2.3*(1-t)-46*t,spread=Math.max(0,s)*(.03+.16*(1-t))*Math.sqrt(q.r),wob=Math.sin(t0*7+i)*Math.max(0,s)*.035;
   const ox=Math.cos(q.a)*spread+wob,oy=Math.sin(q.a)*spread;
   pos[i*3]=h.o.x+h.d.x*s+h.u.x*ox+h.w.x*oy;pos[i*3+1]=h.o.y+h.d.y*s+h.u.y*ox+h.w.y*oy;pos[i*3+2]=h.o.z+h.d.z*s+h.u.z*ox+h.w.z*oy;
-  size[i]=5+t*44;alpha[i]=L*.55*Math.min(1,t/.05)*Math.pow(1-t,1.3)}
+  size[i]=5+(1-t)*18;alpha[i]=L*.8*Math.min(1,t/.08)*Math.min(1,(1-t)/.12)}
  geo.attributes.position.needsUpdate=geo.attributes.aAlpha.needsUpdate=geo.attributes.aSize.needsUpdate=true;
 }
 function setView(mode){
@@ -622,12 +745,45 @@ function handPressable(el,side){el.addEventListener('pointerdown',e=>{if(e.butto
 function handStop(side){if(handHold[side]){clearInterval(handHold[side]);handHold[side]=null}}
 function handReadout(side){const r=hand2[side];if(!r)return;const v=branches[side].value,ok=handInBand(side);popText(r.val,v.toFixed(2));r.el.classList.toggle('ok',ok);r.el.classList.toggle('off',v>0&&!ok);r.state.textContent=handHold[side]?'Rising…':v<=0?'Tap reducer to start':ok?'✓ In working range':v>=HAND_MAX?'At 0.50 – press Reset':v<HAND_LO?'Tap again to increase':'Above 0.16 – press Reset';r.bar.style.width=(v/HAND_MAX*100)+'%'}
 
-// Battery pit pressure: the user picks 0–1 kg/cm² on the meter inside the pit box. Above 0.2 kg/cm² both
-// safety valves release the excess (the perforated-face plume shows the release, with or without Start).
+// The pit control injects a simulated pressure. Relief lowers it back to the valve setpoint.
 let pitUI=null;
-function setPit(v){pitPressure=Math.round(Math.min(1,Math.max(0,v))*100)/100;if(!pitUI)return;const {val,needle,slider,status,root}=pitUI,vent=pitVenting();
- popText(val,pitPressure.toFixed(2));slider.value=String(pitPressure);needle.style.transform='rotate('+(-135+pitPressure*270)+'deg)';
- root.classList.toggle('venting',vent);status.textContent=vent?'⚠ Above 0.2 – releasing through safety valves':'Safety valves closed (opens above 0.2)'}
+const PIT_RELIEF_RATE=.005;   // illustrative: one +0.01 step shows intake for two seconds
+function setPit(value){
+ pitPressure=Math.round(Math.min(1,Math.max(0,value))*100)/100;
+ if(pitPressure>SAFETY_SET)pitReturnPressure=pitPressure;
+ else pitReturnPressure=0;
+ renderPit();
+}
+function renderPit(){
+ if(!pitUI)return;
+ const {val,needle,slider,status,root}=pitUI,vent=pitVenting();
+ const reading=pitPressure.toFixed(3);
+ const detailPressure=document.querySelector('#safety-pit-pressure');
+ if(detailPressure){
+  popText(detailPressure,reading+' kg/cm²');
+  const state=document.querySelector('#safety-pit-state');
+  const text=vent?'Open · returning to pipeline':'Seated';
+  if(state.textContent!==text)state.textContent=text;
+ }
+ popText(val,reading);
+ if(slider.value!==reading)slider.value=reading;
+ needle.style.transform='rotate('+(-135+pitPressure*270)+'deg)';
+ root.classList.toggle('venting',vent);
+ const message=vent?'Safety valves open · excess pressure routed into the pipe line':
+  'Pit relief seated · opens above 0.20 kg/cm²';
+ if(status.textContent!==message)status.textContent=message;
+}
+function updatePitRelief(dt){
+ if(!pitVenting()){
+  // Residual line pressure settles after the intake seats; avoid a jumping dial.
+  pitReturnPressure*=Math.exp(-dt*2);
+  if(pitReturnPressure<.0005)pitReturnPressure=0;
+  return;
+ }
+ pitPressure=Math.max(SAFETY_SET,pitPressure-dt*PIT_RELIEF_RATE);
+ pitReturnPressure=pitPressure;
+ renderPit();
+}
 
 const anchors=[];
 function popText(el,t){if(el.textContent===t)return;el.textContent=t;el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop')}   // HTML widgets pinned to world points; their size follows the drawing scale (--k)
@@ -786,11 +942,11 @@ header #start[aria-pressed="true"]{background:linear-gradient(180deg,#f5b544,#d9
  layout();
 }
 
-let last=performance.now();function animate(now){const dt=Math.min(.05,(now-last)/1000);last=now;updateFlow();wheelUpdate(dt);backdropUpdate(dt);for(const battery of integratedBatteries)battery.update(dt);if(webglAvailable){if(actualModelReady)nativeAirUpdate(flowing?dt:0);else network.update(flowing?dt:0)}renderer.render(scene,camera);requestAnimationFrame(animate)}
+let last=performance.now();function animate(now){const dt=Math.min(.05,(now-last)/1000);last=now;updatePitRelief(dt);updateFlow();wheelUpdate(dt);backdropUpdate(dt);for(const battery of integratedBatteries)battery.update(dt);if(webglAvailable){if(actualModelReady)nativeAirUpdate(dt);else network.update(flowing?dt:0)}renderer.render(scene,camera);requestAnimationFrame(animate)}
 const chooser=document.querySelector('#component-select');for(const p of parts.values()){const option=document.createElement('option');option.value=p.id;option.textContent=p.title;chooser.append(option)}chooser.onchange=()=>{if(chooser.value)select(chooser.value);else clearSelection()};
 details();layout();requestAnimationFrame(animate);
 // Read-only state for touch-display verification and integrations.
-window.batteryAgitation={getState:()=>({selected,flowing,viewMode,labels:labelVisible,branches:JSON.parse(JSON.stringify(branches)),camera:{position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),zoom:camera.zoom},parts:parts.size,pipes:pipes.length,actualBlenderModel:actualModelReady}),select,reset:()=>document.querySelector('#reset').click()};
+window.batteryAgitation={getState:()=>({selected,flowing,pitPressure,pitRelief:pitVenting(),viewMode,labels:labelVisible,branches:JSON.parse(JSON.stringify(branches)),camera:{position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),zoom:camera.zoom},parts:parts.size,pipes:pipes.length,actualBlenderModel:actualModelReady}),select,reset:()=>document.querySelector('#reset').click()};
 // leaving the screen frees its graphics memory at once (phones keep the previous page alive otherwise)
 if(webglAvailable)addEventListener('pagehide',()=>{renderer.dispose();renderer.forceContextLoss()});
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});   // coming back to it: rebuild

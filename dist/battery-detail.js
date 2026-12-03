@@ -118,6 +118,18 @@ const DRAWING_DIR = (() => { const th = 3.927, ph = 1.02; return new THREE.Vecto
 // Transparent case, electrolyte, 12 plates, photo lid with nipple, rising bubbles and white vent vapour, in
 // battery units (W 1 × L 1.9 × H 2.8, base at y 0). `facing(up, back)` returns the rotation that shows it
 // at the drawing's angle to a camera looking along -back with screen-up `up` (the main circuit's top view).
+function inletDownpipe(lid, width, height) {
+  const { x, z } = lid.nipple;
+  const depth = height * 0.86;
+  const pipe = new THREE.Mesh(
+    new THREE.CylinderGeometry(width * 0.028, width * 0.028, depth, 20),
+    new THREE.MeshStandardMaterial({ color: 0x287b9f, metalness: 0.15, roughness: 0.35 })
+  );
+  pipe.name = 'Internal air inlet downpipe';
+  pipe.position.set(x, -depth / 2 + 0.015, z);
+  lid.group.add(pipe);
+}
+
 export function battery3D({ centre } = {}) {
   const W = 1, L = 1.9, H = 2.8, k = lidKit(), group = new THREE.Group();
   const add = (geo, mat, y, order) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; if (order) m.renderOrder = order; group.add(m); return m; };
@@ -132,6 +144,7 @@ export function battery3D({ centre } = {}) {
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: 0x3d4a45 })); edges.position.y = H / 2; group.add(edges);
   add(new THREE.BoxGeometry(W * 1.02, 0.06, L * 1.02), k.lidM, H - 0.03);
   const lid = photoLid({ W, L, hose: false, centre }); lid.group.position.y = H; group.add(lid.group);
+  inletDownpipe(lid, W, H);
   // bubbles rising off each plate's diffuser to the electrolyte surface
   const per = 14, n = plates.length * per, liqTop = H * 0.82;
   const bub = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }), n);
@@ -456,6 +469,7 @@ function scene3d(root) {
 
     // lid fittings as on the real cell (shared with the main circuit's batteries)
     const lid = photoLid({ W, L }); lid.group.position.y = H; g.add(lid.group);
+    inletDownpipe(lid, W, H);
     vent = { ...lid.vent, y: lid.vent.y + H };
     base0 = Math.max(L, H, W) * 6.9;
   }

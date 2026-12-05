@@ -290,17 +290,35 @@ function buildPipeFlow(section, path, group, componentBounds){
     if(along>uReach)discard;
     float pulse=fract(along*uLen/60.-uPhase);
     float band=smoothstep(0.,.25,pulse)*(1.-smoothstep(.45,.75,pulse));
-    float center=clamp(vNormal.z,0.,1.);
-    vec3 blue=mix(vec3(.08,.32,.61),vec3(.35,.68,.90),.36*center);
-    gl_FragColor=vec4(mix(blue,vec3(.73,.89,.98),band*.60),.58+.26*center);
+    vec3 deep=vec3(.03,.16,.55);   // as Circuits 2 and 3: deep-blue flow, darker bands travelling with it
+    gl_FragColor=vec4(mix(deep,deep*.45,band),.62+.3*band);
    }`
  });
  const core=new T.Mesh(new T.TubeGeometry(path,Math.max(16,Math.ceil(path.getLength()/4)),rad*.65,16,false),material);
  core.visible=false;core.renderOrder=4;group.add(core);section.core=core;
+ // flow arrows as in Circuits 2 and 3: dark chevrons riding on top of the pipe in the flow direction (through-flow lines only)
+ const len=path.getLength(),cs=rad/12;section.len=len;section.chevs=[];section.chevPhase=Math.random();section.bounds=componentBounds;
+ if(['gauge','stub'].includes(section.stage))return;
+ section.lut=path.getSpacedPoints(Math.max(8,Math.round(len/4))-1);
+ for(let i=0,n=Math.max(1,Math.round(len/(100*cs)));i<n;i++){const c=new T.Mesh(CHEV_GEO,CHEV_MAT);c.scale.setScalar(cs);c.rotation.order='YXZ';c.renderOrder=8;c.visible=false;group.add(c);section.chevs.push(c)}
+}
+const CHEV_GEO=new T.ShapeGeometry(new T.Shape([new T.Vector2(-9,-11),new T.Vector2(3,0),new T.Vector2(-9,11),new T.Vector2(-3,0)])),CHEV_MAT=new T.MeshBasicMaterial({color:'#0f2a44',transparent:true,opacity:.95,depthWrite:false,depthTest:false});
+const hiddenUnder=(bounds,v)=>bounds.some(b=>v.x>b.min.x&&v.x<b.max.x&&v.z>b.min.z&&v.z<b.max.z);   // no arrow on top of a valve, reducer or filter
+function chevronUpdate(section,dt,on,velocity,reverse){
+ const {chevs,lut,len,rad}=section;if(!chevs.length)return;
+ if(on)section.chevPhase=(section.chevPhase+dt*(60+70*Math.min(1.5,visSpeed(velocity)))*(rad/12)/len)%1;
+ const N=lut.length;
+ for(let i=0;i<chevs.length;i++){const c=chevs[i];c.visible=on;if(!on)continue;
+  let u=((i+section.chevPhase*chevs.length)/chevs.length)%1;if(reverse)u=1-u;
+  const f=u*(N-1),k=Math.min(N-2,Math.floor(f)),w=f-k;let a=lut[k],b=lut[k+1];
+  c.position.set(a.x+(b.x-a.x)*w,Math.max(a.y,b.y)+rad+3,a.z+(b.z-a.z)*w);
+  if(reverse)[a,b]=[b,a];
+  c.rotation.set(-Math.PI/2,Math.atan2(-(b.z-a.z),b.x-a.x),0);
+  if(hiddenUnder(section.bounds,c.position))c.visible=false}
 }
 function pipeFlowUpdate(dt){
  const hi=density(45),pitRelief=pitVenting();
- for(const {branch,stage,core} of pipeSections){
+ for(const section of pipeSections){const {branch,stage,core}=section;
   const b=branches[branch],a=air[branch];
   const returning=stage==='safety'&&pitRelief;
   const sensing=stage==='gauge'&&pgValue(branch)>0;
@@ -309,7 +327,7 @@ function pipeFlowUpdate(dt){
   const front=idx<2?fill.common-idx:Math.min(fill.common-idx,fill[branch]-(idx-2));
   const reach=returning||sensing&&pitReturnPressure>0?1:Math.max(0,Math.min(1,front));
   core.visible=!!on&&reach>0;
-  if(!core.visible)continue;
+  if(!core.visible){chevronUpdate(section,dt,false);continue}
   // A gauge line fills to sense pressure; it is not a through-flow outlet.
   const velocity=sensing?(pitRelief||reach<1?.15:0):returning?.35:stage==='common'?Math.max(HEADER_SHOW,air.mTotal/(hi*1.96e-4)):
    stage==='header'?Math.max(HEADER_SHOW,b.open?a.v.header:0):a.v[stage]||0;
@@ -318,6 +336,7 @@ function pipeFlowUpdate(dt){
   u.uReach.value=reach;
   // Half-speed visual bands make the direction easier to follow on the touchscreen.
   if(velocity>0)u.uPhase.value=(u.uPhase.value+dt*.5*(.5+.9*Math.min(1.5,visSpeed(velocity))))%1;
+  chevronUpdate(section,dt,reach>=.98&&velocity>0,velocity,returning);
  }
 }
 function clearPipes(list,oldMaterial,components){
@@ -599,7 +618,7 @@ function secondBattery(side,dx,box,centre,S,air){
  hoseAir[side].push(...parts);
 }
 function topBattery(side,box,centre,S,parts){
- const b=battery3D({centre}),sc=60,q=facing(new T.Vector3(0,0,-1),new T.Vector3(0,1,0)),c=box.getCenter(new T.Vector3());
+ const b=battery3D({centre,opaque:true}),sc=60,q=facing(new T.Vector3(0,0,-1),new T.Vector3(0,1,0)),c=box.getCenter(new T.Vector3());
  b.group.scale.setScalar(sc);b.group.quaternion.copy(q);
  const mid=new T.Vector3(0,b.size.H/2*sc,0).applyQuaternion(q);b.group.position.set(c.x,190,c.z+20).sub(mid);scene.add(b.group);b.group.updateMatrixWorld(true);
  const N=b.group.localToWorld(b.nipple.clone()),up=new T.Vector3(0,1,0).applyQuaternion(q);

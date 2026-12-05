@@ -1274,3 +1274,195 @@ requestAnimationFrame(frame);
 // leaving the screen frees its graphics memory at once (phones keep the previous page alive otherwise)
 addEventListener('pagehide', () => { renderer.dispose(); renderer.forceContextLoss(); });
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   // coming back to it: rebuild
+
+// ---------------------------------------------------------------- opening screen: pick a mode, see where its air goes
+// Client: "when they click on circuit 2, a screen to click which mode … animated circuit name … after clicking, the circuit
+// should be visible". The picture is the chosen mode's air route, drawn from this circuit's own pipes, with the air moving.
+{
+  // stations: kind z = a space air comes from / goes to, v = valve, u = unit
+  const N = {
+    pit: ['z', 'Battery pit', 'pit'], fresh: ['z', 'Fresh air', 'fresh'], compt: ['z', 'Compartment', 'fresh'], outside: ['z', 'Outside air', 'out'],
+    overboard: ['z', 'Overboard', 'out'], galley: ['z', 'Galley', 'galley'], vent: ['z', 'Vent', 'out'],
+    v122: ['v', '122'], v103: ['v', '103'], v109: ['v', '109/110'], v117: ['v', '117'], v114: ['v', '114', 'cracked'], v118: ['v', '118'],
+    v123: ['v', '123'], v58: ['v', '58', 'Klinket'], v128: ['v', '128'], v125: ['v', '125'], v126: ['v', '126', 'cracked'], v134: ['v', '134'],
+    kl: ['u', 'Klinket', 'gate'],
+    filter: ['u', 'Filter', 'filter'], burners: ['u', 'Burners', 'flame'], cooler: ['u', 'Cooler', 'cool'], blowers: ['u', 'Blower 1/2', 'fan'],
+    std: ['u', 'Blower 127', 'fan'], aiu: ['u', 'Air Induction', 'fan'], c806: ['u', 'Cooler 806', 'cool'], gblow: ['u', 'Galley blower', 'fan']
+  };
+  const LOOP = ['pit', 'v122', 'filter', 'v103', 'burners', 'cooler', 'v109', 'blowers', 'v117'];
+  const M = {
+    1: { name: 'Closed', kind: 'Closed loop', route: LOOP, loop: true, br: [{ at: 'v117', nodes: ['v114', 'compt'], out: true }],
+      what: 'Pit air goes round a closed loop. It is filtered, the burners take out the hydrogen, it is cooled and blown back into the pit. 114 is cracked so a little bleeds into the compartment.',
+      ports: ['103', '109/110', 'Blower 1/2', '114', '117', '122'] },
+    2: { name: 'Into compartment', kind: 'Loop + fresh air', route: LOOP, loop: true, br: [{ at: 'pit', nodes: ['v118', 'fresh'], out: false }, { at: 'v117', nodes: ['v114', 'compt'], out: true }],
+      what: 'The same closed loop, and 118 lets fresh air into the pit to make up what leaves through 114.',
+      ports: ['103', '109/110', 'Blower 1/2', '114', '117', '118', '122'] },
+    3: { name: 'Supply & exhaust', kind: 'Straight through', route: ['pit', 'v123', 'v58', 'v128', 'std', 'v125', 'overboard'], br: [{ at: 'pit', nodes: ['v118', 'fresh'], out: false }, { at: 'std', nodes: ['v126', 'vent'], out: true }],
+      what: 'The Standard Blower 127 in the engine room pulls pit air out through 123 and Klinket 58 and sends it overboard. Fresh air comes in through 118.',
+      ports: ['103', '118', '123', '58', '128', 'Blower 127', '125', '126'] },
+    4: { name: 'Standard blower', kind: 'Straight in', route: ['outside', 'aiu', 'c806', 'kl', 'pit'], br: [],
+      what: 'The Air Induction Unit takes in outside air, cools it in Cooler 806 and blows it through the Klinket into the pit. 118 and 123 are opened as well.',
+      ports: ['118', '123', 'Klinket', 'AIU'] },
+    5: { name: 'Urgent dive', kind: 'Loop + galley', route: LOOP, loop: true, br: [{ at: 'pit', nodes: ['v134', 'gblow', 'galley'], out: true }, { at: 'v117', nodes: ['v114', 'compt'], out: true }],
+      what: 'The closed loop keeps running, and the galley blower also draws pit air out through 134 to the galley.',
+      ports: ['103', '109/110', 'Blower 1/2', '114', '117', '122', '134', 'Galley blower'] }
+  };
+  const ICONS = {
+    filter: '<path d="M-9-9h18M-9-3h18M-9 3h18M-9 9h18" />',
+    flame: '<path d="M0 11c-6 0-9-4-8-9 1-4 5-6 4-12 5 3 8 7 7 12 2-1 3-3 3-5 2 3 3 6 2 9-1 3-4 5-8 5z" />',
+    cool: '<path d="M0-11v22M-9.5-5.5l19 11M-9.5 5.5l19-11" />',
+    gate: '<path d="M-11-8 L11 8 V-8 L-11 8 Z" /><path d="M0 0V-13M-6-13h12" />',
+    fan: '<circle r="3" /><path d="M0-3c0-6 3-9 8-8-1 5-4 7-8 8zM3 0c6 0 9 3 8 8-5-1-7-4-8-8zM0 3c0 6-3 9-8 8 1-5 4-7 8-8zM-3 0c-6 0-9-3-8-8 5 1 7 4 8 8z" />'
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const ui = document.createElement('div'); ui.className = 'vm'; ui.setAttribute('role', 'dialog'); ui.setAttribute('aria-labelledby', 'vm-name');
+  ui.innerHTML = `
+    <section class="vm-stage">
+      <h2 id="vm-name" class="vm-name"><span><span>Battery Pit Ventilation</span></span></h2>
+      <p class="vm-intro">Circuit 2. Choose how air moves through the battery pit; the circuit opens set up for that mode.</p>
+      <div class="vm-mode"><span class="vm-mno"></span><div><h3></h3><p></p></div></div>
+      <div class="vm-fig" aria-hidden="true"><svg></svg></div>
+      <div class="vm-foot"><div class="vm-ports" aria-label="Valves and blowers in this mode"></div>
+        <button type="button" class="vm-open"></button></div>
+    </section>
+    <nav class="vm-list" aria-label="Ventilation modes">
+      <h3>Modes</h3>
+      <ol>${[1, 2, 3, 4, 5].map(k => `<li><button type="button" class="vm-row${k === 5 ? ' urgent' : ''}" data-m="${k}" aria-pressed="false">
+        <span class="vm-k">${k}</span><span class="vm-t"><b>${M[k].name}</b><small>${M[k].kind} · ${MODES[k].steps.length} steps</small></span></button></li>`).join('')}</ol>
+      <p class="vm-tip">Tap a mode to see its air route. Tap it again, or use the green button, to open the circuit.</p>
+    </nav>`;
+  document.body.append(ui); document.body.classList.add('vm-on');          // the big name is on the screen itself, so the header's copy steps aside
+  const st = document.createElement('style'); st.textContent = `
+body.vm-on header .header-title{visibility:hidden}
+.vm{position:fixed;left:0;right:0;bottom:0;top:var(--vm-top,0px);z-index:45;display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,26vw,420px);background:#fff;color:#0f2a3d;font-family:Inter,Arial,sans-serif;transition:opacity .4s ease}
+.vm.out{opacity:0;pointer-events:none}
+.vm-stage{display:flex;flex-direction:column;min-height:0;padding:clamp(20px,2.6vw,44px) clamp(20px,3.4vw,60px) clamp(16px,2vw,32px)}
+.vm-name{margin:0;font:800 clamp(30px,3vw,52px)/1.05 Inter,Arial,sans-serif;letter-spacing:-.025em}
+.vm-name>span{display:block;overflow:hidden;padding-bottom:.08em}
+.vm-name>span>span{display:block;animation:vm-up .8s .1s cubic-bezier(.2,.8,.2,1) both}
+@keyframes vm-up{from{transform:translateY(105%)}to{transform:none}}
+.vm-intro{margin:8px 0 0;font-size:17px;line-height:1.45;color:#4a6273;max-width:46em;animation:vm-in .6s .5s ease both}
+@keyframes vm-in{from{opacity:0}to{opacity:1}}
+.vm-mode{display:flex;gap:16px;align-items:flex-start;margin-top:clamp(18px,3vh,34px);padding-top:clamp(16px,2.4vh,26px);border-top:1px solid #dbe4ea}
+.vm-mno{flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#0f2a3d;color:#fff;font:800 28px Arial,sans-serif}
+.vm-mode h3{margin:2px 0 0;font:800 clamp(22px,1.8vw,30px)/1.15 Inter,Arial,sans-serif;letter-spacing:-.01em}
+.vm-mode p{margin:6px 0 0;font-size:16px;line-height:1.5;color:#3d5566;max-width:52em}
+.vm-fig{position:relative;flex:1 1 auto;min-height:250px;margin:clamp(8px,1.6vh,18px) 0}
+.vm-fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.vm-foot{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding-top:14px;border-top:1px solid #dbe4ea}
+.vm-ports{display:flex;flex-wrap:wrap;gap:6px}
+.vm-ports i{font:700 13px Arial,sans-serif;font-style:normal;padding:4px 9px 4px 7px;border:1px solid #cfdde7;border-left:4px solid #1f7fbf;border-radius:6px;color:#123a52;background:#fff;white-space:nowrap}
+.vm-open{min-height:58px;padding:0 28px;border:0;border-radius:12px;background:#16a34a;color:#fff;font:800 18px Inter,Arial,sans-serif;white-space:nowrap;transition:background .15s,transform .1s}
+.vm-open:hover{background:#12873d}
+.vm-open:active{transform:scale(.98)}
+.vm-open:focus-visible{outline:3px solid #0f2a3d;outline-offset:3px}
+.vm-list{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:clamp(20px,2.6vw,44px) clamp(16px,1.6vw,28px);background:#f1f5f8;border-left:1px solid #dbe4ea}
+.vm-list h3{margin:0 0 12px 6px;font:700 15px Inter,Arial,sans-serif;color:#4a6273}
+.vm-list ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.vm-row{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;padding:10px 14px;border:2px solid transparent;border-radius:14px;background:transparent;text-align:left;color:inherit;transition:background .15s,border-color .15s}
+.vm-row:hover{background:#e4edf3}
+.vm-row:focus-visible{outline:3px solid #1f7fbf;outline-offset:2px}
+.vm-row[aria-pressed=true]{background:#fff;border-color:#0f2a3d}
+.vm-k{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:2px solid #0f2a3d;font:800 21px Arial,sans-serif}
+.vm-row[aria-pressed=true] .vm-k{background:#0f2a3d;color:#fff}
+.vm-row.urgent .vm-k{border-color:#c2410c;color:#c2410c}
+.vm-row.urgent[aria-pressed=true] .vm-k{background:#c2410c;color:#fff}
+.vm-t b{display:block;font-size:18px;line-height:1.2}
+.vm-t small{display:block;margin-top:3px;font-size:14px;color:#5a7282}
+.vm-tip{margin:auto 6px 0;padding-top:16px;font-size:14px;line-height:1.5;color:#5a7282}
+.vm-list li{animation:vm-in .4s ease both}
+${[1, 2, 3, 4, 5].map(i => `.vm-list li:nth-child(${i}){animation-delay:${.35 + i * .06}s}`).join('')}
+.vm-fig text{font:600 14px Inter,Arial,sans-serif;fill:#0f2a3d;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.vm-fig .vt{font:800 13px Arial,sans-serif;stroke:none}
+.vm-fig .zt{font:700 14px Inter,Arial,sans-serif;stroke:none}
+.vm-fig .note{font:600 12px Inter,Arial,sans-serif;fill:#4a6273}
+.vm-fig .note.warn{fill:#b45309}
+.vm-fig .base{fill:none;stroke:#2457d6;stroke-width:8;stroke-linecap:round;stroke-linejoin:round}
+.vm-fig .base.br{stroke:#5fa6dc;stroke-width:6}
+.vm-fig .air{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-dasharray:2 16;animation:vm-air 1.1s linear infinite}
+.vm-fig .air.br{stroke-width:2.4;animation-duration:1.5s}
+@keyframes vm-air{to{stroke-dashoffset:-18}}
+.vm-fig .chev{fill:#2457d6}
+.vm-fig .chev.br{fill:#5fa6dc}
+@media(max-width:1000px){.vm{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);overflow:auto}
+ .vm-list{order:-1;overflow:visible;border-left:0;border-bottom:1px solid #dbe4ea;padding:12px 16px}.vm-list h3,.vm-tip{display:none}
+ .vm-list ol{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.vm-row{flex-direction:column;gap:6px;min-height:0;padding:8px 4px;text-align:center}.vm-t small{display:none}.vm-t b{font-size:13px}
+ .vm-stage{padding:16px}.vm-fig{flex:none;height:var(--fig-h,420px)}.vm-foot{position:sticky;bottom:0;z-index:2;background:#fff;padding-bottom:12px}.vm-name>span>span{animation-duration:.6s}}
+@media(max-width:560px){.vm-k{width:38px;height:38px;font-size:18px}.vm-t b{font-size:12px}.vm-open{width:100%}}
+@media(prefers-reduced-motion:reduce){.vm,.vm *{animation:none!important;transition:none!important}}`;
+  document.head.append(st);
+  const hdr = document.querySelector('header');
+  const fitTop = () => ui.style.setProperty('--vm-top', (hdr?.offsetHeight || 0) + 'px'); fitTop(); addEventListener('resize', fitTop);
+
+  const fig = ui.querySelector('.vm-fig'), svg = fig.querySelector('svg'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let sel = 1, closed = false;
+  const chev = (a, b, cls) => {                                                // flow arrow in the middle of a straight run
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 70) return '';
+    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+    return `<path class="chev ${cls}" d="M-7-8 L6 0 L-7 8 Z" transform="translate(${x} ${y}) rotate(${ang})" />`;
+  };
+  const line = (pts, cls) => { const d = 'M' + pts.map(p => p.join(' ')).join(' L');
+    return `<path class="base ${cls}" d="${d}" /><path class="air ${cls}" d="${d}" />` + pts.slice(1).map((p, i) => chev(pts[i], p, cls)).join(''); };
+  const node = (id, x, y, lab) => {                                            // lab: where the name goes: 'below' | 'right' | 'left'
+    const [k, name, extra] = N[id];
+    if (k === 'z') { const w = Math.max(96, name.length * 8.6 + 28), fill = { pit: '#dff1ea', fresh: '#e3f0fa', out: '#ffffff', galley: '#fdf0dc' }[extra], edge = { pit: '#4f9c82', fresh: '#7fb3d9', out: '#9fb2bf', galley: '#d9a24a' }[extra];
+      return `<g transform="translate(${x} ${y})"><rect x="${-w / 2}" y="-22" width="${w}" height="44" rx="11" fill="${fill}" stroke="${edge}" stroke-width="2"${extra === 'out' ? ' stroke-dasharray="6 5"' : ''} /><text class="zt" text-anchor="middle" y="5">${esc(name)}</text></g>`; }
+    const t = lab === 'right' ? `x="${x + 30}" y="${y + 5}" text-anchor="start"` : lab === 'above' ? `x="${x}" y="${y - 32}" text-anchor="middle"` : `x="${x}" y="${y + 44}" text-anchor="middle"`;
+    const tn = lab === 'right' ? `x="${x + 30}" y="${y + 22}" text-anchor="start"` : lab === 'above' ? `x="${x}" y="${y - 34}" text-anchor="middle"` : `x="${x}" y="${y + 44}" text-anchor="middle"`;
+    const sub = extra && k === 'v' ? `<text class="note${extra === 'cracked' ? ' warn' : ''}" ${tn}>${esc(extra)}</text>` : '';
+    if (k === 'v') { const r = name.length > 3 ? 25 : 20;
+      return `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="#2457d6" stroke-width="3" /><text class="vt" x="${x}" y="${y + 4.5}" text-anchor="middle" style="font-size:${name.length > 3 ? 11 : 13}px">${esc(name)}</text>${sub}`; }
+    return `<rect x="${x - 22}" y="${y - 22}" width="44" height="44" rx="11" fill="#0f2a3d" /><g transform="translate(${x} ${y})" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONS[extra]}</g><text ${t}>${esc(name)}</text>`;
+  };
+  function draw() {
+    const m = M[sel], FW = fig.clientWidth, narrow = FW < 620, Z = narrow ? 1 : Math.max(1, Math.min(1.45, FW / 1000, fig.clientHeight / 300));
+    const W = FW / Z; let H = fig.clientHeight / Z, out = '';   // drawn in units scaled up to fill a large screen
+    const n = m.route.length;
+    if (!narrow) {
+      const mx = 70, dx = (W - 2 * mx) / (n - 1), up = m.br.reduce((a, b) => Math.max(a, b.nodes.length), 0);
+      const y0 = up ? Math.max(150, H * .42) : m.loop ? H * .32 : H * .42, yb = Math.min(H - 24, y0 + Math.max(96, H * .3)), y1 = y0 - 86;
+      const X = Object.fromEntries(m.route.map((id, i) => [id, mx + i * dx]));
+      const mainPts = m.route.map(id => [X[id], y0]);
+      if (m.loop) mainPts.push([X[m.route[n - 1]], yb], [X[m.route[0]], yb], [X[m.route[0]], y0]);
+      for (const b of m.br) {                                                   // spurs rise from their station
+        const x = X[b.at], dir = x > W / 2 ? -1 : 1, pts = b.nodes.map((id, i) => [x + dir * i * Math.min(150, dx * 1.3), y1]);   // up from the station, then along a top row toward the middle
+        const run = [[x, y0], ...pts]; out += line(b.out ? run : run.slice().reverse(), 'br');
+        b.nodes.forEach((id, i) => { out += node(id, pts[i][0], pts[i][1], 'above'); });
+      }
+      out = line(mainPts, '') + out;
+      if (m.loop) out += `<text x="${(X[m.route[0]] + X[m.route[n - 1]]) / 2}" y="${yb - 12}" text-anchor="middle" style="fill:#4a6273;font-size:13px">back into the pit</text>`;
+      m.route.forEach(id => { out += node(id, X[id], y0, 'below'); });
+    } else {                                                                    // phone: the route runs down the screen
+      const my = 34, dy = 70, x0 = Math.min(110, W * .3), xr = W - 26, brN = m.br.reduce((a, b) => a + b.nodes.length, 0);
+      H = my * 2 + (n - 1) * dy + (m.loop ? 40 : 0) + brN * 62; fig.style.setProperty('--fig-h', H + 'px'); ui.style.setProperty('--fig-h', H + 'px');
+      const Y = Object.fromEntries(m.route.map((id, i) => [id, my + i * dy]));
+      const pts = m.route.map(id => [x0, Y[id]]);
+      if (m.loop) { const yl = Y[m.route[n - 1]] + 40; pts.push([x0, yl], [x0 - 70 < 20 ? 20 : x0 - 70, yl], [x0 - 70 < 20 ? 20 : x0 - 70, Y[m.route[0]]], [x0, Y[m.route[0]]]); }
+      out += line(pts, '');
+      let yb = my + (n - 1) * dy + (m.loop ? 40 : 0) + 30;
+      for (const b of m.br) {                                                   // side routes listed under the main one, joined to their station
+        const ys = b.nodes.map((_, i) => yb + 32 + i * 62), xb = Math.min(xr - 110, x0 + 90);
+        const run = [[x0 + 28, Y[b.at]], [xb, Y[b.at]], ...ys.map(y => [xb, y])]; out += line(b.out ? run : run.slice().reverse(), 'br');
+        b.nodes.forEach((id, i) => { out += node(id, xb, ys[i], 'right'); }); yb = ys[ys.length - 1] + 30;
+      }
+      m.route.forEach(id => { out += node(id, x0, Y[id], 'right'); });
+    }
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = out;
+    if (!still) svg.querySelectorAll('.base').forEach(p => { const L = p.getTotalLength(); p.animate([{ strokeDasharray: L, strokeDashoffset: L }, { strokeDasharray: L, strokeDashoffset: 0 }], { duration: 700, easing: 'cubic-bezier(.3,.7,.3,1)' }); });
+  }
+  const show = k => {
+    sel = k; const m = M[k];
+    ui.querySelector('.vm-mno').textContent = k; ui.querySelector('.vm-mode h3').textContent = 'Mode ' + k + ' · ' + m.name; ui.querySelector('.vm-mode p').textContent = m.what;
+    ui.querySelector('.vm-mno').style.background = k === 5 ? '#c2410c' : '';
+    ui.querySelector('.vm-ports').innerHTML = m.ports.map(t => `<i>${esc(t)}</i>`).join('');
+    ui.querySelector('.vm-open').textContent = 'Open circuit in Mode ' + k + ' →';
+    ui.querySelectorAll('.vm-row').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.m === k)));
+    draw();
+  };
+  const open = () => { if (closed) return; closed = true; chooseMode(sel); drawModeBar(); ui.classList.add('out'); document.body.classList.remove('vm-on'); setTimeout(() => ui.remove(), 450); };
+  ui.querySelectorAll('.vm-row').forEach(b => b.onclick = () => { const k = +b.dataset.m; if (k === sel && b.dataset.seen) open(); else { ui.querySelectorAll('.vm-row').forEach(r => delete r.dataset.seen); b.dataset.seen = '1'; show(k); } });
+  ui.querySelector('.vm-open').onclick = open;
+  const ro = new ResizeObserver(() => !closed && draw()); ro.observe(fig);
+  modeSelect.addEventListener('change', () => { if (modeSelect.value && !closed) { closed = true; ui.classList.add('out'); document.body.classList.remove('vm-on'); setTimeout(() => ui.remove(), 450); } });
+  show(1); ui.querySelector('.vm-row[data-m="1"]').dataset.seen = '1';
+}

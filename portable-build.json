@@ -7,11 +7,11 @@
     "assets/assembled-air-particles.json",
     "assets/safety-release-detail.jpg",
     "assets/assembled-top-view.jpg",
-    "assets/battery-photo-top.jpg",
     "assets/circuit-reference.jpg",
+    "assets/battery-photo-top.jpg",
     "assets/icon-192.png"
   ],
-  "service_worker_cache": "battery-3d-06421e87097a0f0a",
+  "service_worker_cache": "battery-3d-ff39169978f5b421",
   "cached_assets": 29,
   "no_external_runtime_dependencies": true
 }

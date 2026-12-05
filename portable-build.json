@@ -11,7 +11,7 @@
     "assets/circuit-reference.jpg",
     "assets/icon-192.png"
   ],
-  "service_worker_cache": "battery-3d-a31a36a4cadac153",
+  "service_worker_cache": "battery-3d-c1a9ac9c579c79de",
   "cached_assets": 29,
   "no_external_runtime_dependencies": true
 }

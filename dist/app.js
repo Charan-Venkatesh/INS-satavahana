@@ -748,9 +748,9 @@ function handPressable(el,side){el.addEventListener('pointerdown',e=>{if(e.butto
 function handStop(side){if(handHold[side]){clearInterval(handHold[side]);handHold[side]=null}}
 function handReadout(side){const r=hand2[side];if(!r)return;const v=branches[side].value,ok=handInBand(side);popText(r.val,v.toFixed(2));r.el.classList.toggle('ok',ok);r.el.classList.toggle('off',v>0&&!ok);r.state.textContent=handHold[side]?'Rising…':v<=0?'Tap reducer to start':ok?'✓ In working range':v>=HAND_MAX?'At 0.50 – press Reset':v<HAND_LO?'Tap again to increase':'Above 0.16 – press Reset';r.bar.style.width=(v/HAND_MAX*100)+'%'}
 
-// The pit control injects a simulated pressure. Relief lowers it back to the valve setpoint.
+// The pit control sets a simulated pressure. Above 0.20 the safety valves stay open, returning the excess into the
+// pipe line, and the pressure holds at the value set until the operator lowers it (client: it must not drop by itself).
 let pitUI=null;
-const PIT_RELIEF_RATE=.005;   // illustrative: one +0.01 step shows intake for two seconds
 function setPit(value){
  pitPressure=Math.round(Math.min(1,Math.max(0,value))*100)/100;
  if(pitPressure>SAFETY_SET)pitReturnPressure=pitPressure;
@@ -783,9 +783,7 @@ function updatePitRelief(dt){
   if(pitReturnPressure<.0005)pitReturnPressure=0;
   return;
  }
- pitPressure=Math.max(SAFETY_SET,pitPressure-dt*PIT_RELIEF_RATE);
  pitReturnPressure=pitPressure;
- renderPit();
 }
 
 const anchors=[];

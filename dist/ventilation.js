@@ -104,7 +104,7 @@ void main(){vec2 q=(vP-uCenter)/uHalf;float t=uTime,r=length(q*vec2(.85,1.));
 }
 const batteries = [];
 for (const x of [460, 545, 630, 715, 1265, 1350, 1435, 1520]) {                // 4 + 4 cells, as drawn
-  const b = battery3D({}), sc = 34, q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
+  const b = battery3D({ opaque: true }), sc = 34, q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
   b.group.scale.setScalar(sc); b.group.quaternion.copy(q);
   const mid = new T.Vector3(0, b.size.H / 2 * sc, 0).applyQuaternion(q);
   b.group.position.copy(P(x, 1400, 30)).sub(mid); scene.add(b.group); b.group.updateMatrixWorld(true);
@@ -276,7 +276,7 @@ function pipeUpdate(p, dt, q, color, px, now) {
 // plumes: where air leaves the circuit (overboard past 58, TO COMPT louvre, galley discharge) a thick blue-white snowy
 // cloud pours out, narrow at the mouth, slowing and spreading as it mixes; strength follows the flow. Appearance only.
 const plumes = [];
-function plume(x, y, dx, dy, key, intake = false) {
+function plume(x, y, dx, dy, key, intake = false, idle = intake) {   // idle: an intake that keeps drawing gently while shown
   const n = 560, pos = new Float32Array(n * 3), al = new Float32Array(n), sz = new Float32Array(n), geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('aAlpha', new T.BufferAttribute(al, 1).setUsage(T.DynamicDrawUsage)); geo.setAttribute('aSize', new T.BufferAttribute(sz, 1).setUsage(T.DynamicDrawUsage));
   const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uScale: { value: 1 } },
@@ -284,10 +284,10 @@ function plume(x, y, dx, dy, key, intake = false) {
     fragmentShader: 'varying float vA;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;float a=pow(1.-d,1.8)*vA;if(a<.004)discard;gl_FragColor=vec4(mix(vec3(.42,.58,.66),vec3(.80,.89,.93),pow(1.-d,2.)),a);}' });
   const pts = new T.Points(geo, m); pts.frustumCulled = false; pts.renderOrder = 8; scene.add(pts);
   const parts = Array.from({ length: n }, () => ({ age: Math.random(), life: 1.6 + Math.random() * 1.2, live: false }));
-  plumes.push({ o: P(x, y, PIPE_Y + 6), d: new T.Vector3(dx, 0, dy).normalize(), key, pos, al, sz, geo, mat: m, pts, parts, level: 0, intake });
+  plumes.push({ o: P(x, y, PIPE_Y + 6), d: new T.Vector3(dx, 0, dy).normalize(), key, pos, al, sz, geo, mat: m, pts, parts, level: 0, intake, idle });
 }
 function plumeUpdate(pl, dt, q) {
-  const tgt = q > 1 ? Math.min(1, .75 + q / 700) : pl.intake && extGroup.visible ? .7 : 0;   // intake: always gently drawing while shown
+  const tgt = q > 1 ? Math.min(1, .75 + q / 700) : pl.idle && extGroup.visible ? .7 : 0;   // intake: always gently drawing while shown
   pl.level += (tgt - pl.level) * Math.min(1, dt * 2);
   pl.mat.uniforms.uScale.value = pxPerUnit * renderer.getPixelRatio(); pl.pts.visible = pl.level > .01;
   if (!pl.pts.visible) return;
@@ -516,7 +516,7 @@ pipe('pitOut', 'J', f => f.out + f.m3, [[270, 1300], [270, 1095]], 'dirty');
 pitMouth(270, 1300, 'in'); 
 pipe('J', 'v123', f => f.draught + f.m3, [[270, 1095], [270, 1000]], 'dirty');
 pipe('v123', 'TV', f => f.draught + f.m3, [[270, 1000], [270, 360]], 'dirty');
-pipe('TV', 'v58', f => f.draught + f.m3, [[270, 360], [140, 360]], 'dirty');
+pipe('TV', 'v58', f => f.draught + f.m3, [[270, 360], [238, 360]], 'dirty');
 pipe('vent', 'TV', 'draught', [[300, 320], [300, 360], [270, 360]], 'room');   // open vent head joining the exhaust
 { const g = new T.Group(); g.position.copy(P(300, 312, PIPE_Y + 18)); scene.add(g); symLine(g, -22, 0, 22, 0, 6); }   // ⊤ cap on the vent end, as drawn
 pipe('J', 'H', 'header', [[270, 1095], [385, 1095]], 'dirty');
@@ -551,7 +551,7 @@ pitMouth(1640, 1300, 'out');
 pipe('compt', 'fg', 'qgRoom', [[625, 750], [560, 750], [560, 825]], 'room');
 
 valve('v123', 270, 1000, true, 'Valve 123', 'left');
-gateValve('v58', 140, 360, 'Exhaust Klinket 58');
+gateValve('v58', 238, 360, 'Exhaust Klinket 58');                              // client v2: outside the engine-room box
 valve('v122', 385, 1000, true, 'Valve 122', 'right');
 valve('v109', 1140, 420, false, 'Valve 109');
 valve('v110', 1150, 665, false, 'Valve 110');
@@ -642,6 +642,7 @@ for (const o of [-6, 0, 6]) { const r = new T.Mesh(new T.TorusGeometry(15, 2, 8,
 louvre(1645, 450, 'r'); louvre(1690, 790, 'l');
 plume(1665, 450, 1, 0, 'toCompt');
 arrow(1720, 450, 'r', 'clean', 'toCompt'); arrow(1765, 790, 'l', 'room', 'inlet');
+plume(1712, 790, 1, 0, 'inlet', true, false);                              // client v2: air being taken in at 118 (only while it flows)
 arrow(680, 750, 'l', 'room', 'qgRoom', 1); arrow(365, 345, 'l', 'room', 'draught', 1);
 arrow(360, 1345, 'l', 'dirty', 'out', 2, 40); arrow(1600, 1285, 'l', 'room', 'pitIn', 2, 40);
 
@@ -652,7 +653,7 @@ TAG = 'ext';
 const DUCT_Y = 1600;
 for (const n of ['J5', 'D1', 'D2', 'D3']) JUNCTIONS.add(n);
 Object.assign(FACE, { vmr: 24, ver: 24, kl: 27, aclr: 50 });
-pipe('vmr', 'J5', 'aiuQ', [[-270, DUCT_Y], [-60, DUCT_Y]], 'room');
+pipe('vmr', 'J5', 'aiuQ', [[-440, DUCT_Y], [-60, DUCT_Y]], 'room');   // client v2: M/R sits outside the engine-room box
 pipe('aclr', 'J5', 'aiuQ', [[-60, 1460], [-60, DUCT_Y]], 'room');
 pipe('J5', 'kl', 'aiuQ', [[-60, DUCT_Y], [380, DUCT_Y]], 'room');
 pipe('kl', 'D1', 'aiuQ', [[380, DUCT_Y], [620, DUCT_Y]], 'room');
@@ -664,21 +665,17 @@ for (const [i, x] of [[1, 620], [2, 1000], [3, 1380]]) {
   const g = new T.Group(); g.position.copy(P(x, 1528, SYM_Y)); scene.add(g);            // ↑ outlet into the pit, as drawn
   symLine(g, 0, 18, 0, -14, 4); symLine(g, 0, -16, -9, -4, 4); symLine(g, 0, -16, 9, -4, 4);
 }
-valve('vmr', -270, DUCT_Y, false, 'M/R valve', 'bottom');
+valve('vmr', -440, DUCT_Y, false, 'M/R valve', 'bottom');
 valve('ver', 1880, DUCT_Y, false, 'E/R valve', 'bottom');
 gateValve('kl', 380, DUCT_Y, 'Klinket', ['KLINKET']);
-{ // client drawing: the Klinket's handle arm carries on to the right as a thin line and ends in a thick stroke down to the duct
-  const g = new T.Group(); g.position.copy(P(380, DUCT_Y, SYM_Y)); scene.add(g);
-  symLine(g, 32, -36, 190, -36, 2.6); symLine(g, 190, -54, 190, -14, 4);
-}
 diamond(-60, 1460, 'cool');
-blower('aiu', -230, 1330, 122, 'Air Induction Unit blower', tagged('ext', ([fx, fy, fh], [ax, ay, ah]) => {
+blower('aiu', -150, 1330, 122, 'Air Induction Unit blower', tagged('ext', ([fx, fy, fh], [ax, ay, ah]) => {
   pipe('aiu', 'aclr', 'aiuQ', [[fx, fy, fh], [ax, ay, ah], [-60, ay, ah], [-60, 1460]], 'room');
-  arrow(-330, 1330, 'r', 'room', 'aiuQ', 1); arrows[arrows.length - 1].glide = true;   // air drawn in from outside (glides into the inlet)
+  arrow(-205, 1330, 'r', 'room', 'aiuQ', 1); arrows[arrows.length - 1].glide = true;   // air drawn in from outside (glides into the inlet)
 }));
-symText('M/R', -328, DUCT_Y - 40, 17); symText('E/R', 120, DUCT_Y + 40, 17); symText('E/R', 1880, DUCT_Y + 52, 17);
-symText('ENGINE ROOM', -150, 1640, 18); symText('AIR INDUCTION UNIT', -230, 1412, 13); symText('COOLER 806 4C', 40, 1470, 13);
-plume(-292, 1322, -1, 0, 'aiuQ', true);                                    // client: air being drawn into the AIU blower (Mode 4)
+symText('M/R', -440, DUCT_Y - 44, 17); symText('E/R', 120, DUCT_Y + 40, 17); symText('E/R', 1880, DUCT_Y + 52, 17);
+symText('ENGINE ROOM', -150, 1640, 18); symText('AIR INDUCTION UNIT', -225, 1412, 13); symText('COOLER 806 4C', 40, 1470, 13);
+plume(-138, 1330, -1, 0, 'aiuQ', true);                                    // mouth on the inlet face (eye at x -150)                                    // client: air being drawn into the AIU blower (Mode 4)
 TAG = null; symText('BATTERY PIT', 1000, 1180, 18); symText('III rd COMPARTMENT', 1000, 1500, 14);
 
 TAG = 'ext';
@@ -689,14 +686,14 @@ TAG = 'ext';
 for (const n of ['K1', 'K2', 'XJ', 'LJ', 'T6']) JUNCTIONS.add(n);
 Object.assign(FACE, { v124: 24, v125: 24, v126: 20, v128: 24, v129: 24, vexA: 24, vexB: 24 });
 const TOP = 360, OUT_Y = 250, LOW = 600, SUC = 700;
-pipe('v58', 'K1', f => f.m3 + f.exq, [[140, TOP], [40, TOP]], 'dirty');
+pipe('v58', 'K1', f => f.m3 + f.exq, [[238, TOP], [40, TOP]], 'dirty');
 pipe('K1', 'vexA', 'exq', [[40, TOP], [-20, TOP]], 'dirty');
 pipe('vexA', 'exb', 'exq', [[-20, TOP], [-110, TOP]], 'dirty');
 pipe('vexB', 'XJ', 'exq', [[-205, OUT_Y], [-260, OUT_Y]], 'dirty');
 pipe('XJ', 'out3', f => f.m3 + f.exq, [[-260, OUT_Y], [-260, 185], [-320, 185]], 'dirty');   // overboard
 pipe('K1', 'v128', 'm3', [[40, TOP], [40, 530]], 'dirty');
 pipe('v128', 'K2', 'm3', [[40, 530], [40, SUC]], 'dirty');
-pipe('co2', 'v129', 'co2', [[200, SUC], [120, SUC]], 'room');
+pipe('co2', 'v129', 'co2', [[184, SUC], [120, SUC]], 'room');   // ends just inside the engine-room box line
 pipe('v129', 'K2', 'co2', [[120, SUC], [40, SUC]], 'room');
 pipe('K2', 'std', f => f.m3 + f.co2, [[40, SUC], [-60, SUC]], 'dirty');
 pipe('T6', 'LJ', 'm3', [[-160, LOW], [-260, LOW]], 'dirty');
@@ -721,10 +718,10 @@ plume(-322, 185, -1, 0, 'm3'); arrow(-345, 185, 'l', 'dirty', 'm3', 1); arrow(23
 { const g = new T.Group(); g.position.copy(P(-260, 215, SYM_Y)); scene.add(g); symLine(g, 0, 12, 0, -14, 3.5); symLine(g, 0, -16, -8, -5, 3.5); symLine(g, 0, -16, 8, -5, 3.5); }   // ↑ on the outlet
 symText('EXHAUST BLOWER', -110, TOP + 70, 13); symText('STANDARD BLOWER 127', -60, SUC + 72, 13);
 symText('FROM CARBON DIOXIDE', 118, SUC + 78, 11); symText('AIR PURIFICATION UNIT', 118, SUC + 96, 11);
-{ const pts = [P(-370, 150, 2), P(205, 150, 2), P(205, 1665, 2), P(-370, 1665, 2), P(-370, 150, 2)];   // dashed engine-room boundary
+{ const pts = [P(-370, 150, 2), P(192, 150, 2), P(192, 1665, 2), P(-370, 1665, 2), P(-370, 150, 2)];   // dashed engine-room boundary
   const l = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineDashedMaterial({ color: '#1d2327', dashSize: 14, gapSize: 9 })); l.computeLineDistances(); scene.add(l); }
 TAG = 'base';                                            // normal view: 58 vents straight overboard, as before
-pipe('v58', 'overboard', 'draught', [[140, 360], [60, 360]], 'dirty'); plume(60, 360, -1, 0, 'draught'); arrow(30, 360, 'l', 'dirty', 'draught', 1);
+pipe('v58', 'overboard', 'draught', [[238, 360], [60, 360]], 'dirty'); plume(60, 360, -1, 0, 'draught'); arrow(30, 360, 'l', 'dirty', 'draught', 1);
 TAG = null;
 
 // ---------------------------------------------------------------- state
@@ -936,7 +933,7 @@ const anchored = [];                                    // HTML pinned to plan p
 function pin(el, x, y) { labelsRoot.append(el); const a = { el, x, y }; anchored.push(a); return a; }
 
 // ---- every valve port number on the drawing
-const PORTS = [['v58', '58', 140, 398], ['fa', '103', 490, 398], ['fb', '103', 490, 628], ['v109', '109', 1140, 378], ['v110', '110', 1150, 708],
+const PORTS = [['v58', '58', 238, 398], ['fa', '103', 490, 398], ['fb', '103', 490, 628], ['v109', '109', 1140, 378], ['v110', '110', 1150, 708],
   ['v114', '114', 1580, 408], ['v117', '117', 1500, 960], ['vin', '118', 1688, 950], ['v122', '122', 440, 1055], ['v123', '123', 222, 1000],
   ['v134', '134', 575, 1045], ['fg', 'Galley flap', 605, 785], [null, '101', 340, 936], ['v124', '124', -320, 645], ['v125', '125', -305, 430], ['v126', '126', -160, LOW + 100], ['v128', '128', 88, 530], ['v129', '129', 120, 640]];
 for (const [id, n, x, y] of PORTS) { const el = document.createElement('div'); el.className = 'port-no'; el.textContent = n; pin(el, x, y).port = id; }

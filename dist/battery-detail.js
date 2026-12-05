@@ -130,17 +130,18 @@ function inletDownpipe(lid, width, height) {
   lid.group.add(pipe);
 }
 
-export function battery3D({ centre } = {}) {
+export function battery3D({ centre, opaque = false } = {}) {   // opaque: a closed case, no see-through walls (screen 2)
   const W = 1, L = 1.9, H = 2.8, k = lidKit(), group = new THREE.Group();
   const add = (geo, mat, y, order) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; if (order) m.renderOrder = order; group.add(m); return m; };
-  add(new THREE.BoxGeometry(W * 0.96, H * 0.8, L * 0.96), new THREE.MeshStandardMaterial({ color: 0x7fd1c0, transparent: true, opacity: 0.35, depthWrite: false }), H * 0.42, 2);
+  if (!opaque) add(new THREE.BoxGeometry(W * 0.96, H * 0.8, L * 0.96), new THREE.MeshStandardMaterial({ color: 0x7fd1c0, transparent: true, opacity: 0.35, depthWrite: false }), H * 0.42, 2);
   const plates = [];
   for (let row = 0; row < 2; row++) for (let n = 0; n < 6; n++) {
     const x = row ? 0.26 : -0.26, z = (0.1 + 0.16 * n - 0.5) * L;
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.2, H * 0.6, 0.035), new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.6, metalness: 0.6 }));
-    m.position.set(x, 0.2 + H * 0.3, z); group.add(m); plates.push({ x, z });
+    m.position.set(x, 0.2 + H * 0.3, z); if (!opaque) group.add(m); plates.push({ x, z });
   }
-  add(new THREE.BoxGeometry(W, H, L), new THREE.MeshPhysicalMaterial({ color: 0xdcecf4, transparent: true, opacity: 0.22, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }), H / 2, 3);
+  add(new THREE.BoxGeometry(W, H, L), opaque ? new THREE.MeshStandardMaterial({ color: 0x46545c, roughness: 0.65, metalness: 0.15 })
+    : new THREE.MeshPhysicalMaterial({ color: 0xdcecf4, transparent: true, opacity: 0.22, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }), H / 2, 3);
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: 0x3d4a45 })); edges.position.y = H / 2; group.add(edges);
   add(new THREE.BoxGeometry(W * 1.02, 0.06, L * 1.02), k.lidM, H - 0.03);
   const lid = photoLid({ W, L, hose: false, centre }); lid.group.position.y = H; group.add(lid.group);
@@ -148,7 +149,7 @@ export function battery3D({ centre } = {}) {
   // bubbles rising off each plate's diffuser to the electrolyte surface
   const per = 14, n = plates.length * per, liqTop = H * 0.82;
   const bub = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }), n);
-  bub.renderOrder = 4; bub.frustumCulled = false; group.add(bub);
+  bub.renderOrder = 4; bub.frustumCulled = false; if (!opaque) group.add(bub);
   const ph = Array.from({ length: n }, () => Math.random()), dummy = new THREE.Object3D();
   const vap = createVapour(420); lid.group.add(vap.points);
   function update(dt, level, uScale) {

@@ -777,18 +777,32 @@ for (const p of parts.values()) {
 // next-step guide: the water only moves while a pump runs, so the screen says what to do next until it does
 const guideEl = document.createElement('div'); guideEl.id = 'next-step'; guideEl.setAttribute('role', 'status'); circuit.append(guideEl);
 { const st = document.createElement('style'); st.textContent = '#next-step{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:19;max-width:92%;padding:12px 20px;border-radius:12px;background:#1f3a33ee;color:#fff;font:700 clamp(14px,1.1vw,30px)/1.35 system-ui;text-align:center;box-shadow:0 6px 24px #0005;pointer-events:none}#next-step.ok{background:#1f6f4aee}#next-step:empty{display:none}'; document.head.append(st); }
+// which process (requirements v2) is being run, read from the valves opened: 1 pump 415, 2 pump 517, 3 salinometer,
+// 4 ion exchanger, 5 air blowing. Client: no mode screen or menu on Circuit 3 — the guide follows what is opened.
+const SYS = [['ma1', 'ma2'], ['mb1', 'mb2'], ['ep1', 'ep2'], ['es1', 'es2']];   // panel inlet / outlet pairs
+const processNow = () => o('v53') || o('v47') ? 5 : o('v34') ? 4 : o('v39') || o('v36') ? 3 : o('v81') || o('v83') ? 2 : 1;
 function guide() {
   let t = '', ok = false, next = [];
+  const cmode = processNow();
   const shut = ids => ids.filter(k => !o(k));
   if (!S.running) t = '▶ Press Start to switch the cooling circuit on.';
-  else if (!coolerPath() && (next = shut(o('v54') || o('v50') ? ['v54', 'v50'] : ['v35', 'v40']))) t = 'Step 1 · Open a cooler: valves 35 and 40 (or 54 and 50) on the top line.';
-  else if (!o('v41') && !o('v49') && (next = ['v41'])) t = 'Step 2 · Open supply valve 41 (to III, E/R, M/R) or 49 (to F/E).';
-  else if (!o('v84') && !(o('v83') && o('v81')) && (next = ['v84'])) t = 'Step 3 · Open pump discharge valve 84 (above pump 40/15).';
-  else if (!S.on.p1 && !S.on.p2 && (next = [o('v84') ? 'p1' : 'p2'])) t = 'Step 4 · Tap pump ' + (o('v84') ? '40/15' : '5/17') + ' to start it — the water starts flowing.';
+  else if (cmode === 5 && !o('v53') && (next = ['v53'])) t = 'Air blowing · Open 53 to let compressed air into the blowing line.';
+  else if (cmode === 5 && !o('v47') && (next = ['v47'])) t = 'Open 47 to blow the air into the supply main and clear the blocked line.';
+  else if (cmode === 5) { t = '✓ Air is blowing through the supply main (purple) — shut 47 and 53 once the line is clear.'; ok = true; }
+  // Client (requirements v2 order): start at a pump — 84 for 40/15, or 81 + 83 for 5/17 — then 41 / 49, the system
+  // valves, and the coolers last.
+  else if (!o('v84') && !(o('v83') && o('v81')) && (next = cmode === 2 ? shut(['v81', 'v83']) : shut(['v84', 'v81', 'v83']))) t = cmode === 2 ? 'Step 1 · Pump 5/17: open its suction 81 and discharge 83 (84 stays shut).' : 'Step 1 · Choose ONE pump: open 84 for pump 40/15, or 81 and 83 for pump 5/17 — only one pump runs at a time.';
+  else if (!S.on.p1 && !S.on.p2 && (next = [o('v84') ? 'p1' : 'p2'])) t = 'Step 2 · Tap pump ' + (o('v84') ? '40/15' : '5/17') + ' to start it — water fills the main up to 41 and 49.';
+  else if (cmode === 3 && (next = shut(['v39', 'v36', 'v91'])).length) t = 'Salinometer · Open ' + next.map(k => k.slice(1)).join(', ') + ' — water from the pump outlet runs through the salinometer (CM) and back to the pump suction.';
+  else if (cmode === 4 && (next = shut(['v39', 'v34', 'v91'])).length) t = 'Ion exchanger · Open ' + next.map(k => k.slice(1)).join(', ') + ' — water runs through the ion-exchange filter and back to the pump suction.';
+  else if (cmode === 4 && o('v98') && (next = ['v98'])) t = 'Shut bypass 98 so the water goes through the ion-exchange filter, not round it.';
+  else if (cmode === 3 || cmode === 4) { const f = flowsAt('cm'); t = !f ? 'Water is not reaching the salinometer yet — wait for the pump to come up to speed.' : cmode === 3 ? '✓ Water is passing the salinometer — CM shows the salinity.' : '✓ Water is passing the ion-exchange filter — it takes out the ions so the distilled water does not conduct.'; ok = f; }
+  else if (!o('v41') && !o('v49') && (next = ['v41', 'v49'])) t = 'Step 3 · Open isolating valve 41 (to III, E/R, M/R) or 49 (to F/E) — the water goes into the cooling path.';
+  else if (!SYS.some(([i, j]) => o(i) && o(j)) && (next = shut(['ma1', 'ma2']))) t = S.on.p2 ? 'Step 4 · Open the system valves of a panel (inlet and outlet: M/R main motor panel, grouper switch; E/R Port / Stbd DG) — 5/17 cools the panels only; 17 and 56 stay shut.' : 'Step 4 · Open the system valves of a panel (inlet and outlet: M/R main motor panel, grouper switch; E/R Port / Stbd DG) so the water takes heat from the equipment.';
+  else if (S.on.p1 && (next = shut([...(o('v41') ? ['v17', 'v26'] : []), ...(o('v49') ? ['v56', 'v60', 'vfp'] : [])])).length) t = 'Pump 40/15 cools the panels, the battery breakers and the cells · open ' + next.map(k => k === 'vfp' ? 'the F/E pit outlet' : k.slice(1)).join(', ') + '.';
+  else if (!coolerPath() && (next = shut(o('v54') || o('v50') ? ['v54', 'v50'] : ['v35', 'v40']))) t = 'Step 5 · Open the cooler valves 35 and 40 (or 54 and 50) — the warm water is cooled and goes back to the pump suction.';
   else if (!o('v46') && o('v49') && coolerOnly() === 1 && (next = ['v46'])) t = 'Cooler 2 (54 / 50) is shut · Open cross-connection 46 so the F/E return passes through cooler 1.';
   else if (!o('v46') && o('v41') && coolerOnly() === 2 && (next = ['v46'])) t = 'Cooler 1 (35 / 40) is shut · Open cross-connection 46 so the III, E/R and M/R return passes through cooler 2.';
-  else if (!pipes.some(p => p.flow && /^(ma|mb|ep|es|b3|v17|bf|v56)/.test(p.to)) && (next = shut(['ma1', 'ma2']))) t = S.on.p2 ? 'Pump 5/17 running · Open the panel valves (M/R, E/R) — 5/17 cools the panels only; battery breakers and cells (17 / 56) stay shut.' : 'Pump running · Open the branch valves (M/R, E/R, III, F/E) to send cooling water to them.';
-  else if (S.on.p1 && (next = shut([...(o('v41') ? ['v17', 'v26'] : []), ...(o('v49') ? ['v56', 'v60', 'vfp'] : [])])).length) t = 'Pump 40/15 cools the panels, the battery breakers and the cells · open ' + next.map(k => k === 'vfp' ? 'the F/E pit outlet' : k.slice(1)).join(', ') + '.';
   else if (!o('v76') && (next = ['v76'])) t = 'Open 76 so the 40 L expansion tank can feed the pump side when the circuit loses water.';
   else { t = '✓ Water is flowing — gold is the cooled supply, red the warm return; arrows show the direction.'; ok = true; }
   if (guideEl.textContent !== t) guideEl.textContent = t;
@@ -832,16 +846,12 @@ function blockedFor(k) {                                         // what must be
 function missingFor(k) {
   const m = [];
   if (k === 'p1' && !o('v84')) m.push('84'); if (k === 'p2' && !o('v83')) m.push('83'); if (k === 'p2' && !o('v81')) m.push('81');
-  if (!coolerPath()) m.push('a cooler (35 and 40, or 54 and 50)');
-  if (!o('v41') && !o('v49')) m.push('41 or 49');
   return m;
 }
 function closeBlocker(p) {
   const k = p.key, run = S.on.p1 || S.on.p2;
   if (k === 'v84' && S.on.p1) return 'Stop pump 40/15 before closing 84.';
   if ((k === 'v83' || k === 'v81') && S.on.p2) return 'Stop pump 5/17 before closing ' + k.slice(1) + '.';
-  if (run && ['v35', 'v40', 'v54', 'v50'].includes(k)) { S.open[k] = false; const ok = coolerPath(); S.open[k] = true; if (!ok) return 'Stop the pump before closing the last cooler path.'; }
-  if (run && (k === 'v41' && !o('v49') || k === 'v49' && !o('v41'))) return 'Stop the pump before closing ' + k.slice(1) + ' — it is the only supply.';
   return '';
 }
 const tapAt = {};
@@ -851,6 +861,8 @@ function tap(id) {
   if (!S.running) { warn('⚠ Circuit is OFF — press Start first.'); return; }
   if (p.type === 'valve') {
     if (S.open[id]) { const b = closeBlocker(p); if (b) { warn('⚠ ' + b); return; } }
+    else if (id === 'v84' && (o('v81') || o('v83'))) { warn('⚠ Only one pump at a time — pump 5/17 is lined up (81 / 83 open). Shut 81 and 83 before opening 84 for pump 40/15.'); return; }
+    else if ((id === 'v81' || id === 'v83') && o('v84')) { warn('⚠ Only one pump at a time — pump 40/15 is lined up (84 open). Shut 84 before opening ' + id.slice(1) + ' for pump 5/17.'); return; }
     else if (S.on.p2 && PIT_VALVES.includes(id)) { warn('⚠ Pump 5/17 cools the panels only — the battery pits need pump 40/15. Change over pumps before opening ' + id.slice(1) + '.'); return; }
     S.open[id] = !S.open[id]; p.wheelTarget = S.open[id] ? p.openAngle : p.closedAngle;
   } else if (p.type === 'pump') {
@@ -1060,6 +1072,3 @@ requestAnimationFrame(frame);
 // leaving the screen frees its graphics memory at once (phones keep the previous page alive otherwise)
 addEventListener('pagehide', () => { renderer.dispose(); renderer.forceContextLoss(); });
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   // coming back to it: rebuild
-
-
-

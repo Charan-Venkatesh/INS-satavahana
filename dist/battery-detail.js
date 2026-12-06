@@ -136,7 +136,26 @@ function inletDownpipe(lid, width, height) {
   pipe.position.set(x, 0, z);
   lid.group.add(pipe);
 }
-export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOpacity = 0.22, edgeColor = 0x3d4a45, coverColor = 0x46545c } = {}) {   // opaque: a closed case, no see-through walls (screen 2); caseColor: tint of the clear case
+// Teal-green ribbed separators seen through the cut-away sides of the EKM cell (photo): wavy vertical threads,
+// dark between, light crests, with a thin cream frame at the corners.
+let sepTex = null;
+function separatorTexture() {
+  if (sepTex) return sepTex;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = '#123638'; g.fillRect(0, 0, 256, 512);
+  for (let i = 0; i < 46; i++) {
+    const x0 = i * 5.6 + (i % 3), amp = 3 + (i * 37 % 5), ph = i * 1.7;
+    for (const [w, col] of [[4.2, '#1d5154'], [2.2, '#3b8486'], [0.9, '#7cc0bd']]) {
+      g.strokeStyle = col; g.lineWidth = w; g.beginPath();
+      for (let y = 0; y <= 512; y += 6) { const x = x0 + Math.sin(y / 23 + ph) * amp + Math.sin(y / 7 + ph * 2) * 1.2; y ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    }
+  }
+  g.fillStyle = '#e8d9a0'; g.fillRect(0, 0, 10, 512); g.fillRect(246, 0, 10, 512); g.fillRect(0, 500, 256, 12);   // cream frame
+  sepTex = new THREE.CanvasTexture(c); sepTex.colorSpace = THREE.SRGBColorSpace; sepTex.wrapS = THREE.RepeatWrapping; sepTex.anisotropy = 4;
+  return sepTex;
+}
+export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOpacity = 0.22, edgeColor = 0x3d4a45, coverColor = 0x46545c, cutaway = false } = {}) {   // opaque: a closed case, no see-through walls (screen 2); caseColor: tint of the clear case
   const W = 1, L = 1.9, H = 2.8, k = lidKit(), group = new THREE.Group();
   const add = (geo, mat, y, order) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; if (order) m.renderOrder = order; group.add(m); return m; };
   if (!opaque) add(new THREE.BoxGeometry(W * 0.96, H * 0.8, L * 0.96), new THREE.MeshStandardMaterial({ color: 0x7fd1c0, transparent: true, opacity: 0.35, depthWrite: false }), H * 0.42, 2);
@@ -146,6 +165,13 @@ export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOp
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.2, H * 0.6, 0.035), new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.6, metalness: 0.6 }));
     m.position.set(x, 0.2 + H * 0.3, z); if (!opaque) group.add(m); plates.push({ x, z });
   }
+  if (opaque && cutaway) {   // the EKM cell as photographed: cream lid band, cut-away sides showing the teal ribbed separators
+    const hb = H * 0.24, cream = new THREE.MeshLambertMaterial({ color: coverColor, emissive: new THREE.Color(coverColor).multiplyScalar(0.35) });
+    add(new THREE.BoxGeometry(W, hb, L), cream, H - hb / 2, 3);
+    const side = rep => { const t = separatorTexture().clone(); t.needsUpdate = true; t.repeat.set(rep, 1); return new THREE.MeshLambertMaterial({ map: t, emissive: 0x0c2224 }); };
+    const sL = side(1);   // one panel per face, so the cream frame sits only at the corners
+    add(new THREE.BoxGeometry(W, H - hb, L), [sL, sL, cream, cream, cream, cream], (H - hb) / 2, 3);   // client: the two long sides show the green separators, the two ends stay cream
+  } else
   add(new THREE.BoxGeometry(W, H, L), opaque ? new THREE.MeshLambertMaterial({ color: coverColor, emissive: new THREE.Color(coverColor).multiplyScalar(0.35) })   // even colour on all four sides
     : new THREE.MeshPhysicalMaterial({ color: caseColor, transparent: true, opacity: caseOpacity, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }), H / 2, 3);
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: edgeColor })); edges.position.y = H / 2; group.add(edges);

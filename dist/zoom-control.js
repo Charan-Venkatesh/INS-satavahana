@@ -5,6 +5,10 @@
 //   worldPerPx() world units per screen pixel at the current zoom
 //   apply()   re-run the circuit's layout after a change
 //   baseDrag(dx) optional: what a one-finger drag does at zoom 1 (Circuit 3 scrolls sideways)
+// Screen scale for big screens (a 120-inch TV at 1920×1080 or 4K): buttons, header and pop-ups grow with the screen.
+const setUi = () => document.documentElement.style.setProperty('--ui', Math.max(1, Math.min(innerWidth / 1920, innerHeight / 1080)).toFixed(3));
+setUi(); addEventListener('resize', setUi);
+
 export function attachZoom(surface, { worldPerPx, apply, baseDrag = null, min = 1, max = 4 }) {
   const Z = { z: 1, px: 0, py: 0 };
   const centre = () => { const r = surface.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };

@@ -105,7 +105,7 @@ void main(){vec2 q=(vP-uCenter)/uHalf;float t=uTime,r=length(q*vec2(.85,1.));
 }
 const batteries = [];
 for (const x of [460, 545, 630, 715, 1265, 1350, 1435, 1520]) {                // 4 + 4 cells, as drawn
-  const b = battery3D({ opaque: true, coverColor: 0xe8d9a0, edgeColor: 0xa8955a }), sc = 34,   // client 6 Dec: cream-yellow case like the real EKM cell photo, top and all four sides
+  const b = battery3D({ opaque: true, cutaway: true, coverColor: 0xe8d9a0, edgeColor: 0xa8955a }), sc = 34,   // client 6 Dec: cream-yellow case like the real EKM cell photo, top and all four sides
     q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
   b.group.scale.setScalar(sc); b.group.quaternion.copy(q);
   const mid = new T.Vector3(0, b.size.H / 2 * sc, 0).applyQuaternion(q);
@@ -165,9 +165,14 @@ function buildFlanges() {
 }
 // shine: an additive reflection layer over the glass (as on screen 1) so the pipes keep bright highlight streaks
 const shineMat = new T.MeshPhysicalMaterial({ color: '#000000', roughness: .02, metalness: 0, envMapIntensity: 1.1, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
-function glassTube(geo) { const t = new T.Mesh(geo, mat.glass); t.renderOrder = 6; scene.add(t); const sh = new T.Mesh(geo, shineMat); sh.renderOrder = 7; scene.add(sh); return t; }
+// Client, 6 Dec 2026: joints must be clean, as on screen 1. Every glass tube and joint first writes only its depth
+// (after the air inside is drawn, before the glass), so where tubes, bends and joint spheres overlap only the front
+// surface is coloured: one continuous glass wall, no doubled rings or seams at tees and corners.
+const glassDepth = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true });
+function depthTwin(geo, at) { const d = new T.Mesh(geo, glassDepth); d.renderOrder = 5.5; if (at) d.position.copy(at); scene.add(d); return d; }
+function glassTube(geo) { depthTwin(geo); const t = new T.Mesh(geo, mat.glass); t.renderOrder = 6; scene.add(t); const sh = new T.Mesh(geo, shineMat); sh.renderOrder = 7; scene.add(sh); return t; }
 const fittedJunctions = new Set();
-function junction(name, at, r) { if (fittedJunctions.has(name)) return; fittedJunctions.add(name); const m = new T.Mesh(new T.SphereGeometry(r * .995, 24, 16), mat.glass); m.position.copy(at); m.renderOrder = 6; scene.add(m); }
+function junction(name, at, r) { if (fittedJunctions.has(name)) return; fittedJunctions.add(name); const g = new T.SphereGeometry(r, 32, 20); depthTwin(g, at); const m = new T.Mesh(g, mat.glass); m.position.copy(at); m.renderOrder = 6; scene.add(m); const sh = new T.Mesh(g, shineMat); sh.position.copy(at); sh.renderOrder = 7; scene.add(sh); }
 // shorten a plan polyline at either end so it stops at the face of the part it enters
 function trimEnds(pts, a, b) {
   const q = pts.map(p => p.slice()), mv = (i, j, d) => { const [x0, y0] = q[i], [x1, y1] = q[j], L = Math.hypot(x1 - x0, y1 - y0); if (!d || !L) return; const t = Math.min(d, L - 1) / L; q[i][0] = x0 + (x1 - x0) * t; q[i][1] = y0 + (y1 - y0) * t; };
@@ -863,7 +868,12 @@ showRunState();
 .btemp{transform:translate(-50%,-50%);font-size:clamp(7px,calc(var(--k,1)*14px),26px);width:15em;padding:.7em .9em .8em;text-align:center}
 .btemp h3,.modes h3{margin:0 0 .35em;font-size:.8em;letter-spacing:.14em;color:#3c6680}
 .btemp .tv{font:700 2em/1.1 Arial;color:#2f7fd0;transition:color .3s}.btemp .tv small{font-size:.45em;margin-left:.15em}
-.btemp .row{display:flex;gap:.4em;align-items:center;margin-top:.45em}.btemp input{flex:1;min-width:0;accent-color:#d8622b;height:1.8em}
+.btemp .row{display:flex;gap:.4em;align-items:center;margin-top:.45em}.btemp input{flex:1;min-width:0;height:1.8em;margin:0;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;touch-action:none}
+.btemp input::-webkit-slider-runnable-track{height:.5em;border-radius:.3em;background:linear-gradient(90deg,#2f7fd0 0 26.7%,#f08a24 26.7% 46.7%,#d8322b 46.7% 100%)}
+.btemp input::-moz-range-track{height:.5em;border-radius:.3em;background:linear-gradient(90deg,#2f7fd0 0 26.7%,#f08a24 26.7% 46.7%,#d8322b 46.7% 100%)}
+.btemp input::-webkit-slider-thumb{-webkit-appearance:none;width:1.4em;height:1.4em;margin-top:-.45em;border-radius:50%;background:#fff;border:.18em solid #1d4f6e;box-shadow:0 .15em .45em #12405e55}
+.btemp input::-moz-range-thumb{width:1.05em;height:1.05em;border-radius:50%;background:#fff;border:.18em solid #1d4f6e;box-shadow:0 .15em .45em #12405e55}
+.btemp input:active::-webkit-slider-thumb{transform:scale(1.12)}
 .btemp button{width:2.3em;height:2.3em;border-radius:.6em;border:1px solid #a9c4d6;background:#fff;font:700 1.1em/1 Arial;color:#1d4d6b;padding:0}
 .btemp .scale{display:flex;height:.45em;border-radius:.3em;overflow:hidden;margin-top:.5em}.btemp .scale i{flex:40}.btemp .scale i:nth-child(2){flex:30}.btemp .scale i:nth-child(3){flex:50}
 .btemp .lg{display:flex;justify-content:space-between;font-size:.68em;color:#56778c;margin-top:.2em}
@@ -947,6 +957,7 @@ for (const [id, n, x, y] of PORTS) { const el = document.createElement('div'); e
     const show = on => { clearTimeout(t); tag.classList.toggle('peek', on); };
     btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(true); });
     btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') show(false); });
+    addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && e.target !== btn && tag.classList.contains('peek')) show(false); }, { passive: true });   // never left on after a drag or pan
     btn.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') { show(true); t = setTimeout(() => show(false), 2500); } });
     const st = document.createElement('style'); st.textContent = '#circuit .port-no.hover-only{visibility:hidden;opacity:0!important;transition:opacity .2s,visibility .2s}#circuit .port-no.hover-only.peek{visibility:visible;opacity:1!important}'; document.head.append(st);
   }

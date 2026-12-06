@@ -64,7 +64,7 @@ export function modePicker({ name, label = '', modes: M, onOpen, list = false, h
         <span class="vm-k">${k}</span><b>${esc(M[k].name)}</b>${M[k].kind ? `<small>${esc(M[k].kind)}</small>` : ''}</button></li>`).join('')}</ol>
     </div>`;
   document.body.append(ui); document.body.classList.add('vm-on');
-  const fitTop = () => ui.style.setProperty('--vm-top', (header?.offsetHeight || 0) + 'px'); fitTop(); addEventListener('resize', fitTop);
+  const fitTop = () => ui.style.setProperty('--vm-top', (header?.getBoundingClientRect().height || 0) + 'px'); fitTop(); addEventListener('resize', fitTop);
   let closed = false;
   const close = () => { if (closed) return; closed = true; removeEventListener('resize', fitTop); ui.classList.add('out'); document.body.classList.remove('vm-on'); setTimeout(() => ui.remove(), 400); };
   ui.querySelectorAll('.vm-btn').forEach(b => b.onclick = () => { if (closed) return; onOpen(+b.dataset.m); close(); });

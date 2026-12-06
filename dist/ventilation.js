@@ -105,7 +105,8 @@ void main(){vec2 q=(vP-uCenter)/uHalf;float t=uTime,r=length(q*vec2(.85,1.));
 }
 const batteries = [];
 for (const x of [460, 545, 630, 715, 1265, 1350, 1435, 1520]) {                // 4 + 4 cells, as drawn
-  const b = battery3D({ opaque: true }), sc = 34, q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
+  const b = battery3D({ opaque: true, coverColor: 0xe8d9a0, edgeColor: 0xa8955a }), sc = 34,   // client 6 Dec: cream-yellow case like the real EKM cell photo, top and all four sides
+    q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
   b.group.scale.setScalar(sc); b.group.quaternion.copy(q);
   const mid = new T.Vector3(0, b.size.H / 2 * sc, 0).applyQuaternion(q);
   b.group.position.copy(P(x, 1400, 30)).sub(mid); scene.add(b.group); b.group.updateMatrixWorld(true);
@@ -517,7 +518,7 @@ pipe('pitOut', 'J', f => f.out + f.m3, [[270, 1300], [270, 1095]], 'dirty');
 pitMouth(270, 1300, 'in'); 
 pipe('J', 'v123', f => f.draught + f.m3, [[270, 1095], [270, 1000]], 'dirty');
 pipe('v123', 'TV', f => f.draught + f.m3, [[270, 1000], [270, 360]], 'dirty');
-pipe('TV', 'v58', f => f.draught + f.m3, [[270, 360], [238, 360]], 'dirty');
+pipe('TV', 'v58', f => f.draught + f.m3, [[270, 360], [196, 360]], 'dirty');
 pipe('vent', 'TV', 'draught', [[300, 320], [300, 360], [270, 360]], 'room');   // open vent head joining the exhaust
 { const g = new T.Group(); g.position.copy(P(300, 312, PIPE_Y + 18)); scene.add(g); symLine(g, -22, 0, 22, 0, 6); }   // ⊤ cap on the vent end, as drawn
 pipe('J', 'H', 'header', [[270, 1095], [385, 1095]], 'dirty');
@@ -552,7 +553,7 @@ pitMouth(1640, 1300, 'out');
 pipe('compt', 'fg', 'qgRoom', [[625, 750], [560, 750], [560, 825]], 'room');
 
 valve('v123', 270, 1000, true, 'Valve 123', 'left');
-gateValve('v58', 238, 360, 'Exhaust Klinket 58');                              // client v2: outside the engine-room box
+gateValve('v58', 196, 360, 'Exhaust Klinket 58');                              // client v2: outside the engine-room box
 valve('v122', 385, 1000, true, 'Valve 122', 'right');
 valve('v109', 1140, 420, false, 'Valve 109');
 valve('v110', 1150, 665, false, 'Valve 110');
@@ -687,7 +688,7 @@ TAG = 'ext';
 for (const n of ['K1', 'K2', 'XJ', 'LJ', 'T6']) JUNCTIONS.add(n);
 Object.assign(FACE, { v124: 24, v125: 24, v126: 20, v128: 24, v129: 24, vexA: 24, vexB: 24 });
 const TOP = 360, OUT_Y = 250, LOW = 600, SUC = 700;
-pipe('v58', 'K1', f => f.m3 + f.exq, [[238, TOP], [40, TOP]], 'dirty');
+pipe('v58', 'K1', f => f.m3 + f.exq, [[196, TOP], [40, TOP]], 'dirty');
 pipe('K1', 'vexA', 'exq', [[40, TOP], [-20, TOP]], 'dirty');
 pipe('vexA', 'exb', 'exq', [[-20, TOP], [-110, TOP]], 'dirty');
 pipe('vexB', 'XJ', 'exq', [[-205, OUT_Y], [-260, OUT_Y]], 'dirty');
@@ -722,7 +723,7 @@ symText('FROM CARBON DIOXIDE', 118, SUC + 78, 11); symText('AIR PURIFICATION UNI
 { const pts = [P(-370, 150, 2), P(192, 150, 2), P(192, 1665, 2), P(-370, 1665, 2), P(-370, 150, 2)];   // dashed engine-room boundary
   const l = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineDashedMaterial({ color: '#1d2327', dashSize: 14, gapSize: 9 })); l.computeLineDistances(); scene.add(l); }
 TAG = 'base';                                            // normal view: 58 vents straight overboard, as before
-pipe('v58', 'overboard', 'draught', [[238, 360], [60, 360]], 'dirty'); plume(60, 360, -1, 0, 'draught'); arrow(30, 360, 'l', 'dirty', 'draught', 1);
+pipe('v58', 'overboard', 'draught', [[196, 360], [60, 360]], 'dirty'); plume(60, 360, -1, 0, 'draught'); arrow(30, 360, 'l', 'dirty', 'draught', 1);
 TAG = null;
 
 // ---------------------------------------------------------------- state
@@ -837,8 +838,8 @@ const SPOTS = [
 ].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; });
 {
   const st = document.createElement('style');
-  st.textContent = `.vinfo{position:absolute;transform:translate(-50%,-50%);width:44px;height:44px;border:0;background:transparent;pointer-events:auto;padding:0;cursor:pointer}
-.vinfo span{display:block;margin:auto;width:24px;height:24px;border-radius:50%;border:2px solid #1f3a33;color:#1f3a33;font:700 15px/20px Georgia,serif;text-align:center;background:#ffffffd9}`;
+  st.textContent = `.vinfo{position:absolute;transform:translate(-50%,-50%);width:clamp(28px,calc(var(--k,1)*56px),84px);height:clamp(28px,calc(var(--k,1)*56px),84px);border:0;background:transparent;pointer-events:auto;padding:0;cursor:pointer}
+.vinfo span{display:block;margin:auto;width:clamp(14px,calc(var(--k,1)*32px),52px);height:clamp(14px,calc(var(--k,1)*32px),52px);box-sizing:border-box;border-radius:50%;border:clamp(1px,calc(var(--k,1)*2.5px),3px) solid #1f3a33;color:#1f3a33;font:700 clamp(9px,calc(var(--k,1)*20px),32px)/1 Georgia,serif;display:grid;place-items:center;text-align:center;background:#ffffffd9}`;
   document.head.append(st);
 }
 const startBtn = document.querySelector('#start'), resetBtn = document.querySelector('#reset');
@@ -856,7 +857,7 @@ showRunState();
 {
   const st = document.createElement('style');
   st.textContent = `
-.port-no{position:absolute;transform:translate(-50%,-50%);pointer-events:none;font:700 clamp(10px,calc(var(--k,1)*22px),30px)/1 Arial,sans-serif;color:#fff;background:#1d4f6e;border:2px solid #fff;border-radius:.5em;padding:.18em .42em;box-shadow:0 .15em .5em #0b2a3d55;white-space:nowrap;z-index:3}
+.port-no{position:absolute;transform:translate(-50%,-50%);pointer-events:none;font:700 clamp(7px,calc(var(--k,1)*22px),36px)/1 Arial,sans-serif;color:#fff;background:#1d4f6e;border:2px solid #fff;border-radius:.5em;padding:.18em .42em;box-shadow:0 .15em .5em #0b2a3d55;white-space:nowrap;z-index:3}
 .port-no.dim{background:#6b8494}
 .vcard{position:absolute;font-family:Arial,sans-serif;color:#173f57;background:linear-gradient(180deg,#ffffffee,#eef5faee);border:1.5px solid #9dbcd2;border-radius:1em;box-shadow:0 .5em 1.6em #12405e26;pointer-events:auto;z-index:4}
 .btemp{transform:translate(-50%,-50%);font-size:clamp(7px,calc(var(--k,1)*14px),26px);width:15em;padding:.7em .9em .8em;text-align:center}
@@ -934,10 +935,22 @@ const anchored = [];                                    // HTML pinned to plan p
 function pin(el, x, y) { labelsRoot.append(el); const a = { el, x, y }; anchored.push(a); return a; }
 
 // ---- every valve port number on the drawing
-const PORTS = [['v58', '58', 238, 398], ['fa', '103', 490, 398], ['fb', '103', 490, 628], ['v109', '109', 1140, 378], ['v110', '110', 1150, 708],
+const PORTS = [['v58', '58', 196, 398], ['fa', '103', 490, 398], ['fb', '103', 490, 628], ['v109', '109', 1140, 378], ['v110', '110', 1150, 708],
   ['v114', '114', 1580, 408], ['v117', '117', 1500, 960], ['vin', '118', 1688, 950], ['v122', '122', 440, 1055], ['v123', '123', 222, 1000],
   ['v134', '134', 575, 1045], ['fg', 'Galley flap', 605, 785], [null, '101', 340, 936], ['v124', '124', -320, 645], ['v125', '125', -305, 430], ['v126', '126', -160, LOW + 100], ['v128', '128', 88, 530], ['v129', '129', 120, 640]];
 for (const [id, n, x, y] of PORTS) { const el = document.createElement('div'); el.className = 'port-no'; el.textContent = n; pin(el, x, y).port = id; }
+// Client, 6 Dec 2026: the "Galley flap" name shows only while the pointer is over the flap (or for a moment after a tap).
+{
+  const tag = [...document.querySelectorAll('.port-no')].find(e => e.textContent === 'Galley flap'), btn = parts.get('fg')?.button;
+  if (tag && btn) {
+    tag.classList.add('hover-only'); let t = 0;
+    const show = on => { clearTimeout(t); tag.classList.toggle('peek', on); };
+    btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(true); });
+    btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') show(false); });
+    btn.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') { show(true); t = setTimeout(() => show(false), 2500); } });
+    const st = document.createElement('style'); st.textContent = '#circuit .port-no.hover-only{visibility:hidden;opacity:0!important;transition:opacity .2s,visibility .2s}#circuit .port-no.hover-only.peek{visibility:visible;opacity:1!important}'; document.head.append(st);
+  }
+}
 
 // ---- burner temperature box: blue below 40 °C, orange 40–70 °C, red above 70 °C
 let burnerT = 30;
@@ -1280,13 +1293,18 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
 // Client: "when they click on circuit 2, a screen to click which mode … animated circuit name", then "make it clean screen
 // and just buttons". One tap on a mode opens the circuit set up for it (mode-picker.js).
 {
+  // Client, 6 Dec 2026: the mode buttons carry the full mode names.
   const M = {
-    1: { name: 'Closed', kind: 'Closed loop' },
-    2: { name: 'Into compartment', kind: 'Loop + fresh air' },
-    3: { name: 'Supply & exhaust', kind: 'Straight through' },
-    4: { name: 'Standard blower', kind: 'Straight in' },
-    5: { name: 'Urgent dive', kind: 'Loop + galley', urgent: true }
+    1: { name: 'Ventilation of battery in closed.', kind: '(Mode-1)' },
+    2: { name: 'Ventilation of battery into compartment.', kind: '(Mode-2)' },
+    3: { name: 'Ventilation of battery by supply and exhaust blower.', kind: '(Mode-3)' },
+    4: { name: 'Ventilation of battery by standard blower.', kind: '(Mode-4)' },
+    5: { name: 'Ventilation of battery during urgent dive.', kind: '(Mode-5)', urgent: true }
   };
-  const picker = modePicker({ name: 'Battery Pit Ventilation', label: 'Circuit 2', modes: M, onOpen: k => { chooseMode(k); drawModeBar(); } });
-  modeSelect.addEventListener('change', () => { if (modeSelect.value) picker.close(); });   // choosing from the header also opens the circuit
+  let picker = null;
+  const openPicker = () => { picker = modePicker({ modes: M,   // client 6 Dec: the circuit name only in the header
+     list: true, onOpen: k => { picker = null; chooseMode(k); drawModeBar(); } }); };
+  openPicker();
+  // choosing a mode from the header opens the circuit; choosing "Select mode…" again brings the mode buttons back
+  modeSelect.addEventListener('change', () => { if (modeSelect.value) { picker?.close(); picker = null } else if (!picker) openPicker(); });
 }

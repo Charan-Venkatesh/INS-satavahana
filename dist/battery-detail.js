@@ -119,18 +119,24 @@ const DRAWING_DIR = (() => { const th = 3.927, ph = 1.02; return new THREE.Vecto
 // battery units (W 1 × L 1.9 × H 2.8, base at y 0). `facing(up, back)` returns the rotation that shows it
 // at the drawing's angle to a camera looking along -back with screen-up `up` (the main circuit's top view).
 function inletDownpipe(lid, width, height) {
+  // Client, 6 Dec 2026: the blue inlet pipe inside the cell is a J: straight down from the lid, then a U-bend at the
+  // bottom turning back up a short way.
   const { x, z } = lid.nipple;
-  const depth = height * 0.86;
+  const depth = height * 0.86, r = width * 0.075, toward = x > 0 ? -1 : 1, bottom = -depth + r;
+  const path = new THREE.CurvePath();
+  path.add(new THREE.LineCurve3(new THREE.Vector3(0, 0.015, 0), new THREE.Vector3(0, bottom, 0)));
+  const a = new THREE.Vector3(0, bottom, 0), b = new THREE.Vector3(toward * 2 * r, bottom, 0);
+  path.add(new THREE.CubicBezierCurve3(a, new THREE.Vector3(0, bottom - r * 1.33, 0), new THREE.Vector3(toward * 2 * r, bottom - r * 1.33, 0), b));
+  path.add(new THREE.LineCurve3(b, new THREE.Vector3(toward * 2 * r, bottom + height * 0.12, 0)));
   const pipe = new THREE.Mesh(
-    new THREE.CylinderGeometry(width * 0.028, width * 0.028, depth, 20),
+    new THREE.TubeGeometry(path, 80, width * 0.028, 16, false),
     new THREE.MeshStandardMaterial({ color: 0x287b9f, metalness: 0.15, roughness: 0.35 })
   );
   pipe.name = 'Internal air inlet downpipe';
-  pipe.position.set(x, -depth / 2 + 0.015, z);
+  pipe.position.set(x, 0, z);
   lid.group.add(pipe);
 }
-
-export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOpacity = 0.22, edgeColor = 0x3d4a45 } = {}) {   // opaque: a closed case, no see-through walls (screen 2); caseColor: tint of the clear case
+export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOpacity = 0.22, edgeColor = 0x3d4a45, coverColor = 0x46545c } = {}) {   // opaque: a closed case, no see-through walls (screen 2); caseColor: tint of the clear case
   const W = 1, L = 1.9, H = 2.8, k = lidKit(), group = new THREE.Group();
   const add = (geo, mat, y, order) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; if (order) m.renderOrder = order; group.add(m); return m; };
   if (!opaque) add(new THREE.BoxGeometry(W * 0.96, H * 0.8, L * 0.96), new THREE.MeshStandardMaterial({ color: 0x7fd1c0, transparent: true, opacity: 0.35, depthWrite: false }), H * 0.42, 2);
@@ -140,7 +146,7 @@ export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOp
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.2, H * 0.6, 0.035), new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.6, metalness: 0.6 }));
     m.position.set(x, 0.2 + H * 0.3, z); if (!opaque) group.add(m); plates.push({ x, z });
   }
-  add(new THREE.BoxGeometry(W, H, L), opaque ? new THREE.MeshStandardMaterial({ color: 0x46545c, roughness: 0.65, metalness: 0.15 })
+  add(new THREE.BoxGeometry(W, H, L), opaque ? new THREE.MeshLambertMaterial({ color: coverColor, emissive: new THREE.Color(coverColor).multiplyScalar(0.35) })   // even colour on all four sides
     : new THREE.MeshPhysicalMaterial({ color: caseColor, transparent: true, opacity: caseOpacity, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }), H / 2, 3);
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: edgeColor })); edges.position.y = H / 2; group.add(edges);
   add(new THREE.BoxGeometry(W * 1.02, 0.06, L * 1.02), k.lidM, H - 0.03);
@@ -189,7 +195,7 @@ export function batteryReferenceImage() {
     m.position.set(row ? 0.26 : -0.26, 0.2 + H * 0.3, (0.1 + 0.16 * n - 0.5) * L); scene.add(m);
   }
   box(W, H, L, new THREE.MeshPhysicalMaterial({ color: 0xdcecf4, transparent: true, opacity: 0.22, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }), H / 2).renderOrder = 3;
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: edgeColor })); edges.position.y = H / 2; scene.add(edges);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: 0x3d4a45 })); edges.position.y = H / 2; scene.add(edges);
   box(W * 1.02, 0.06, L * 1.02, k.lidM, H - 0.03);
   const lid = photoLid({ W, L, nippleHose: false }); lid.group.position.y = H; scene.add(lid.group);
   // camera from above the corner where W and L meet, as in the drawing
@@ -299,9 +305,11 @@ function scene3d(root) {
   /* ---------- Materials ---------- */
   const M = (c, r, m) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
   const plateM = M(0xa2a7ac, 0.45, 0.5), steel = M(0xbcbcbc, 0.3, 0.9), brass = M(0xc8a24a, 0.35, 0.85),
-    darkM = M(0x2e2e2e, 0.6, 0.3), leadM = M(0x6b6f75, 0.6, 0.6);
-  const glassM = new THREE.MeshPhysicalMaterial({ color: 0xdcecf4, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
-  const liqM = new THREE.MeshStandardMaterial({ color: 0x7fd1c0, transparent: true, opacity: 0.3, roughness: 0.1, metalness: 0, depthWrite: false });
+    darkM = M(0x2e2e2e, 0.6, 0.3), leadM = M(0x2f6a6c, 0.7, 0.3);   // dark teal plates, as in the cut-away cell
+  const glassM = new THREE.MeshPhysicalMaterial({ color: 0xe8d9a0, transparent: true, opacity: 0.4,   // client 6 Dec: cream-yellow case like the EKM cell photo, all four sides
+    roughness: 0.05, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
+  const liqM = new THREE.MeshStandardMaterial({ color: 0x1f7fe0, transparent: true, opacity: 0.55,   // client 6 Dec: blue inside
+    roughness: 0.1, metalness: 0, depthWrite: false });
   const bubM = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, roughness: 0.05, metalness: 0.1, depthWrite: false });
 
   const g = new THREE.Group(); scene.add(g);      // battery
@@ -448,6 +456,7 @@ function scene3d(root) {
 
     // transparent case + electrolyte
     const glass = add(new THREE.BoxGeometry(W, H, L), glassM, 0, H / 2, 0, true); glass.renderOrder = 3;
+    const rim = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: 0xa8955a })); rim.position.y = H / 2; g.add(rim);
     const liq = add(new THREE.BoxGeometry(W * 0.96, liqTop - 0.06, L * 0.96), liqM, 0, 0.06 + (liqTop - 0.06) / 2, 0, true); liq.renderOrder = 2;
 
     // lid and base

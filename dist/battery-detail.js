@@ -130,7 +130,7 @@ function inletDownpipe(lid, width, height) {
   lid.group.add(pipe);
 }
 
-export function battery3D({ centre, opaque = false } = {}) {   // opaque: a closed case, no see-through walls (screen 2)
+export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOpacity = 0.22, edgeColor = 0x3d4a45 } = {}) {   // opaque: a closed case, no see-through walls (screen 2); caseColor: tint of the clear case
   const W = 1, L = 1.9, H = 2.8, k = lidKit(), group = new THREE.Group();
   const add = (geo, mat, y, order) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; if (order) m.renderOrder = order; group.add(m); return m; };
   if (!opaque) add(new THREE.BoxGeometry(W * 0.96, H * 0.8, L * 0.96), new THREE.MeshStandardMaterial({ color: 0x7fd1c0, transparent: true, opacity: 0.35, depthWrite: false }), H * 0.42, 2);
@@ -141,8 +141,8 @@ export function battery3D({ centre, opaque = false } = {}) {   // opaque: a clos
     m.position.set(x, 0.2 + H * 0.3, z); if (!opaque) group.add(m); plates.push({ x, z });
   }
   add(new THREE.BoxGeometry(W, H, L), opaque ? new THREE.MeshStandardMaterial({ color: 0x46545c, roughness: 0.65, metalness: 0.15 })
-    : new THREE.MeshPhysicalMaterial({ color: 0xdcecf4, transparent: true, opacity: 0.22, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }), H / 2, 3);
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: 0x3d4a45 })); edges.position.y = H / 2; group.add(edges);
+    : new THREE.MeshPhysicalMaterial({ color: caseColor, transparent: true, opacity: caseOpacity, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }), H / 2, 3);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: edgeColor })); edges.position.y = H / 2; group.add(edges);
   add(new THREE.BoxGeometry(W * 1.02, 0.06, L * 1.02), k.lidM, H - 0.03);
   const lid = photoLid({ W, L, hose: false, centre }); lid.group.position.y = H; group.add(lid.group);
   inletDownpipe(lid, W, H);
@@ -189,7 +189,7 @@ export function batteryReferenceImage() {
     m.position.set(row ? 0.26 : -0.26, 0.2 + H * 0.3, (0.1 + 0.16 * n - 0.5) * L); scene.add(m);
   }
   box(W, H, L, new THREE.MeshPhysicalMaterial({ color: 0xdcecf4, transparent: true, opacity: 0.22, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }), H / 2).renderOrder = 3;
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: 0x3d4a45 })); edges.position.y = H / 2; scene.add(edges);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: edgeColor })); edges.position.y = H / 2; scene.add(edges);
   box(W * 1.02, 0.06, L * 1.02, k.lidM, H - 0.03);
   const lid = photoLid({ W, L, nippleHose: false }); lid.group.position.y = H; scene.add(lid.group);
   // camera from above the corner where W and L meet, as in the drawing

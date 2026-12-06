@@ -170,7 +170,7 @@ const WHEEL_SHUT=Math.PI/4,WHEEL_OPEN=-4*Math.PI,WHEEL_SPEED=3*Math.PI;   // shu
 const turnWheel=side=>{const w=bodyGroups[side+'-shutoff']?.userData.shutoffWheel;if(w)w.userData.target=branches[side].open?WHEEL_OPEN:WHEEL_SHUT};
 // Auto reducer status colour: its square V cap is green while the auto reducer is ON (reducing) and red when it is
 // OFF (bypassed); double-click to switch. The colour fades between states and pulses while air is passing through.
-const autoLamps={},LAMP_ON=new T.Color('#22b45a'),LAMP_OFF=new T.Color('#9aa7ae'),LAMP_IDLE=new T.Color('#8e9ca3');   // light backdrop: idle in grey so it still shows
+const autoLamps={},LAMP_ON=new T.Color('#22b45a'),LAMP_OFF=new T.Color('#9aa7ae'),LAMP_IDLE=new T.Color('#8e9ca3'),LAMP_RED=new T.Color('#d23b33');   // client 6 Dec: hand reducer red while tapped but out of 0.13–0.16   // light backdrop: idle in grey so it still shows
 
 function autoReducerLamps(){model3d.traverse(n=>{const m=/^(port|stbd)[ _](?:square[ _]symbol[ _]cap[ _](v|x)|diamond[ _]filter[ _]top)/i.exec(n.name);if(!m||!n.isMesh)return;
  n.material=n.material.clone();n.material.color.copy(LAMP_OFF);if(n.material.emissive)n.material.emissive.copy(LAMP_OFF);(!m[2]?filterLamps:m[2].toLowerCase()==='v'?autoLamps:handLamps)[m[1].toLowerCase()]={mesh:n,col:LAMP_IDLE.clone()}})}
@@ -180,7 +180,7 @@ const filterLamps={};
 const handLamps={};
 function lampUpdate(dt){const t=performance.now()/1000,k=Math.min(1,dt*5),target=(on,ready)=>!flowing?LAMP_IDLE:on&&ready?LAMP_ON:LAMP_OFF;
  for(const [lamps,key] of [[autoLamps,'auto'],[handLamps,'hand'],[filterLamps,'filter']])for(const side in lamps){const l=lamps[side],on=key==='hand'?handInBand(side):branches[side][key],ready=key==='hand'?true:circuitOn(side);
-  l.col.lerp(key==='hand'?(branches[side].value<=0?LAMP_IDLE:on?LAMP_ON:LAMP_OFF):target(on,ready),k);l.mesh.material.color.copy(l.col);
+  l.col.lerp(key==='hand'?(branches[side].value<=0?LAMP_IDLE:on?LAMP_ON:LAMP_RED):target(on,ready),k);l.mesh.material.color.copy(l.col);
   if(l.mesh.material.emissive){l.mesh.material.emissive.copy(l.col);l.mesh.material.emissiveIntensity=key==='hand'?(on?.3+.35*(.5+.5*Math.sin(t*4)):branches[side].value>0?.3:.05):!flowing?.05:.25+(on&&ready?.35*(.5+.5*Math.sin(t*4)):0)}}
  }
 function wheelUpdate(dt){lampUpdate(dt);
@@ -306,7 +306,7 @@ const CHEV_GEO=new T.ShapeGeometry(new T.Shape([new T.Vector2(-9,-11),new T.Vect
 const hiddenUnder=(bounds,v)=>bounds.some(b=>v.x>b.min.x&&v.x<b.max.x&&v.z>b.min.z&&v.z<b.max.z);   // no arrow on top of a valve, reducer or filter
 function chevronUpdate(section,dt,on,velocity,reverse){
  const {chevs,lut,len,rad}=section;if(!chevs.length)return;
- if(on)section.chevPhase=(section.chevPhase+dt*(60+70*Math.min(1.5,visSpeed(velocity)))*(rad/12)/len)%1;
+ if(on)section.chevPhase=(section.chevPhase+dt*(24+28*Math.min(1.5,visSpeed(velocity)))*(rad/12)/len)%1;
  const N=lut.length;
  for(let i=0;i<chevs.length;i++){const c=chevs[i];c.visible=on;if(!on)continue;
   let u=((i+section.chevPhase*chevs.length)/chevs.length)%1;if(reverse)u=1-u;
@@ -335,7 +335,7 @@ function pipeFlowUpdate(dt){
   u.uReverse.value=returning?1:0;
   u.uReach.value=reach;
   // Half-speed visual bands make the direction easier to follow on the touchscreen.
-  if(velocity>0)u.uPhase.value=(u.uPhase.value+dt*.5*(.5+.9*Math.min(1.5,visSpeed(velocity))))%1;
+  if(velocity>0)u.uPhase.value=(u.uPhase.value+dt*.2*(.5+.9*Math.min(1.5,visSpeed(velocity))))%1;
   chevronUpdate(section,dt,reach>=.98&&velocity>0,velocity,returning);
  }
 }
@@ -391,6 +391,16 @@ function clearPipes(list,oldMaterial,components){
   }
   section.terminal=terminal;
  }
+ // Client, 6 Dec 2026: the supply pipe stopped short of each shut-off valve, leaving a white gap above it. Run the
+ // header's end down to the valve's own top flange (both sides), so the pipe flange sits on the valve.
+ for(const section of pipeSections){if(section.stage!=='header')continue;
+  let root=null;scene.traverse(n=>{if(n.userData.touch_id===section.branch+'-shutoff')root=n});if(!root)continue;
+  const body=new T.Box3(),tmp=new T.Box3();root.updateMatrixWorld(true);
+  root.traverse(m=>{if(!m.isMesh||/handwheel|stem/i.test(m.name))return;m.geometry.computeBoundingBox();body.union(tmp.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld))});
+  if(body.isEmpty())continue;
+  for(const i of section.terminal){const end=section.pts[i],prev=section.pts[i===0?1:i-1];
+   if(end.x<body.min.x||end.x>body.max.x)continue;
+   const face=prev.z<end.z?body.min.z:body.max.z;if(Math.abs(face-end.z)<40)end.z=face}}
  for(const section of pipeSections){
   const {pts,rad,terminal}=section, path=pipePath(pts,rad);
   const tube=new T.TubeGeometry(path,Math.max(12,Math.ceil(path.getLength()/4)),rad,32,false);
@@ -433,7 +443,8 @@ function clearPipes(list,oldMaterial,components){
 // After Start the supply header always shows air moving in from the inlet up to the shut-off valves, even while
 // they are closed (display speed only; the panel still reports the calculated flow).
 const HEADER_SHOW=.05;
-const FLOW_SLOW=.08,FILL_RATE=1.5,STAGE_ORDER={common:0,header:1,hp:2,auto:3,hand:4,filter:5,gauge:6,manifold:6,safety:6.5,stub:7,hose:7};
+const FLOW_SLOW=.032,FILL_RATE=.6,   // client 6 Dec: the flow on Start was too fast, now about 2.5 times slower
+ STAGE_ORDER={common:0,header:1,hp:2,auto:3,hand:4,filter:5,gauge:6,manifold:6,safety:6.5,stub:7,hose:7};
 const fill={common:0,port:0,stbd:0};
 function createPipeFog(count){
  const geo=new T.BufferGeometry(),pos=new Float32Array(count*3),col=new Float32Array(count*3),size=new Float32Array(count),alpha=new Float32Array(count);
@@ -618,7 +629,7 @@ function secondBattery(side,dx,box,centre,S,air){
  hoseAir[side].push(...parts);
 }
 function topBattery(side,box,centre,S,parts){
- const b=battery3D({centre,opaque:true}),sc=60,q=facing(new T.Vector3(0,0,-1),new T.Vector3(0,1,0)),c=box.getCenter(new T.Vector3());
+ const b=battery3D({centre,caseColor:0x7fb8e0,caseOpacity:.3,edgeColor:0x2b6a94}),sc=60,q=facing(new T.Vector3(0,0,-1),new T.Vector3(0,1,0)),c=box.getCenter(new T.Vector3());
  b.group.scale.setScalar(sc);b.group.quaternion.copy(q);
  const mid=new T.Vector3(0,b.size.H/2*sc,0).applyQuaternion(q);b.group.position.set(c.x,190,c.z+20).sub(mid);scene.add(b.group);b.group.updateMatrixWorld(true);
  const N=b.group.localToWorld(b.nipple.clone()),up=new T.Vector3(0,1,0).applyQuaternion(q);
@@ -767,11 +778,13 @@ function handPressable(el,side){el.addEventListener('pointerdown',e=>{if(e.butto
 function handStop(side){if(handHold[side]){clearInterval(handHold[side]);handHold[side]=null}}
 function handReadout(side){const r=hand2[side];if(!r)return;const v=branches[side].value,ok=handInBand(side);popText(r.val,v.toFixed(2));r.el.classList.toggle('ok',ok);r.el.classList.toggle('off',v>0&&!ok);r.state.textContent=handHold[side]?'Rising…':v<=0?'Tap reducer to start':ok?'✓ In working range':v>=HAND_MAX?'At 0.50 – press Reset':v<HAND_LO?'Tap again to increase':'Above 0.16 – press Reset';r.bar.style.width=(v/HAND_MAX*100)+'%'}
 
-// The pit control sets a simulated pressure. Above 0.20 the safety valves stay open, returning the excess into the
-// pipe line, and the pressure holds at the value set until the operator lowers it (client: it must not drop by itself).
+// The pit control sets a simulated pressure. Above 0.200 the safety valves open and take the excess air into the
+// pipe line, and the pit pressure falls by itself 0.001 kg/cm² every second (0.223 → 0.222 → …) until it is back at
+// 0.200, where the valves seat again (client, 6 December 2026).
+const PIT_BLEED=.001;let pitBleedT=0;
 let pitUI=null;
 function setPit(value){
- pitPressure=Math.round(Math.min(1,Math.max(0,value))*100)/100;
+ pitPressure=Math.round(Math.min(1,Math.max(0,value))*1000)/1000;pitBleedT=0;
  if(pitPressure>SAFETY_SET)pitReturnPressure=pitPressure;
  else pitReturnPressure=0;
  renderPit();
@@ -796,6 +809,7 @@ function renderPit(){
  if(status.textContent!==message)status.textContent=message;
 }
 function updatePitRelief(dt){
+ if(pitVenting()){pitBleedT+=dt;if(pitBleedT>=1){pitBleedT-=1;pitPressure=Math.max(SAFETY_SET,Math.round((pitPressure-PIT_BLEED)*1000)/1000);renderPit()}}
  if(!pitVenting()){
   // Residual line pressure settles after the intake seats; avoid a jumping dial.
   pitReturnPressure*=Math.exp(-dt*2);
@@ -842,7 +856,7 @@ function clientAdditions(){
 .hr-read .hs{font-size:.72em;min-height:1.3em;color:#5d7281;font-weight:600}
 .hr-read button{margin-top:.45em;width:100%;height:2.5em;border-radius:.6em;border:1px solid #a9c4d6;background:#fff;font:700 .95em/1 Arial;color:#1d4d6b}
 .hr-read.ok{border-color:#22b45a;box-shadow:0 0 0 .25em #22b45a30}.hr-read.ok .hv,.hr-read.ok .hs{color:#159447}.hr-read.ok .fill{background:#22b45a}
-.hr-read.off{border-color:#e8a21a}.hr-read.off .hv,.hr-read.off .hs{color:#a86a00}.hr-read.off .fill{background:#e8a21a}
+.hr-read.off{border-color:#d23b33;box-shadow:0 0 0 .25em #d23b3330}.hr-read.off .hv,.hr-read.off .hs{color:#c0392b}.hr-read.off .fill{background:#d23b33}
 @keyframes fadeUp{from{opacity:0;translate:0 .8em}to{opacity:1;translate:0 0}}
 @keyframes pop{0%{scale:1}35%{scale:1.14}100%{scale:1}}
 @keyframes okGlow{0%,100%{box-shadow:0 0 0 .2em #22b45a30,0 .4em 1.2em #12405e1f}50%{box-shadow:0 0 0 .45em #22b45a22,0 0 1.4em #22b45a55}}
@@ -894,7 +908,7 @@ header #start[aria-pressed="true"]{background:linear-gradient(180deg,#f5b544,#d9
 #circuit .drawing-label small{color:#1f7a70!important;font-weight:700!important;margin-top:.15em!important;font-size:.82em}
 #circuit .drawing-label.muted{background:#1d4f6e;color:#fff!important;border:0;border-radius:999px;padding:.32em 1em;letter-spacing:.24em;font-weight:700;box-shadow:0 .3em .9em #12405e33}
 .hr-read,.pit-meter{border-top-width:.32em!important;border-top-style:solid!important}
-.hr-read{border-top-color:#8aa0ad!important}.hr-read.ok{border-top-color:#22b45a!important}.hr-read.off{border-top-color:#e8a21a!important}
+.hr-read{border-top-color:#8aa0ad!important}.hr-read.ok{border-top-color:#22b45a!important}.hr-read.off{border-top-color:#d23b33!important}
 .pit-meter{border-top-color:#1f7fbf!important}.pit-meter.venting{border-top-color:#e2574c!important}
 .legend-card{position:absolute;transform:translate(-50%,-50%);z-index:5;font:600 clamp(10px,.66vw,16px)/1.3 Arial,sans-serif;color:#173f57;background:#ffffffe6;border:1px solid #cfdde7;border-radius:.9em;padding:.7em .9em;box-shadow:0 .4em 1.2em #12405e1f;pointer-events:none;animation:fadeUp .7s .4s cubic-bezier(.2,.8,.2,1) both}
 .legend-card h4{margin:0 0 .45em;font-size:.82em;letter-spacing:.16em;color:#4a7088}
@@ -922,7 +936,7 @@ header #start[aria-pressed="true"]{background:linear-gradient(180deg,#f5b544,#d9
  const m=document.createElement('div');m.className='pit-meter';m.setAttribute('role','group');m.setAttribute('aria-label','Battery pit pressure meter');
  const ticks=[];for(let k=0;k<=10;k++){const a=(-225+k*27)*Math.PI/180,r1=k%5?44:40;ticks.push('<line x1="'+(60+48*Math.cos(a)).toFixed(1)+'" y1="'+(60+48*Math.sin(a)).toFixed(1)+'" x2="'+(60+r1*Math.cos(a)).toFixed(1)+'" y2="'+(60+r1*Math.sin(a)).toFixed(1)+'" stroke="#24506b" stroke-width="'+(k%5?1.2:2)+'"/>');if(k%5===0)ticks.push('<text x="'+(60+31*Math.cos(a)).toFixed(1)+'" y="'+(63+31*Math.sin(a)).toFixed(1)+'" font-size="9" font-weight="700" fill="#24506b" text-anchor="middle">'+(k/10).toFixed(1)+'</text>')}
  const arc=(f0,f1,col)=>{const a0=(-225+f0*270)*Math.PI/180,a1=(-225+f1*270)*Math.PI/180;return '<path d="M'+(60+52*Math.cos(a0)).toFixed(2)+' '+(60+52*Math.sin(a0)).toFixed(2)+' A52 52 0 '+((f1-f0)*270>180?1:0)+' 1 '+(60+52*Math.cos(a1)).toFixed(2)+' '+(60+52*Math.sin(a1)).toFixed(2)+'" stroke="'+col+'" stroke-width="6" fill="none"/>'};
- m.innerHTML='<h3>PIT PRESSURE</h3><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="57" fill="#f7fafc" stroke="#9db6c8" stroke-width="2"/>'+arc(0,.2,'#22b45a')+arc(.2,1,'#e2574c')+ticks.join('')+'<g class="ndl"><line x1="60" y1="60" x2="60" y2="18" stroke="#173f57" stroke-width="2.6" stroke-linecap="round"/></g><circle cx="60" cy="60" r="5" fill="#173f57"/></svg><div class="pv"><span>0.00</span><small>kg/cm²</small></div><div class="row"><button type="button" aria-label="Lower pit pressure">−</button><input type="range" min="0" max="1" step="0.01" value="0" aria-label="Pit pressure, kg/cm²"><button type="button" aria-label="Raise pit pressure">+</button></div><div class="ps" role="status"></div>';
+ m.innerHTML='<h3>PIT PRESSURE</h3><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="57" fill="#f7fafc" stroke="#9db6c8" stroke-width="2"/>'+arc(0,.2,'#22b45a')+arc(.2,1,'#e2574c')+ticks.join('')+'<g class="ndl"><line x1="60" y1="60" x2="60" y2="18" stroke="#173f57" stroke-width="2.6" stroke-linecap="round"/></g><circle cx="60" cy="60" r="5" fill="#173f57"/></svg><div class="pv"><span>0.00</span><small>kg/cm²</small></div><div class="row"><button type="button" aria-label="Lower pit pressure">−</button><input type="range" min="0" max="1" step="0.001" value="0" aria-label="Pit pressure, kg/cm²"><button type="button" aria-label="Raise pit pressure">+</button></div><div class="ps" role="status"></div>';
  const [minus,plus]=m.querySelectorAll('button'),slider=m.querySelector('input');
  pitUI={root:m,val:m.querySelector('.pv span'),needle:m.querySelector('.ndl'),slider,status:m.querySelector('.ps')};
  slider.addEventListener('input',()=>setPit(+slider.value));minus.onclick=()=>setPit(pitPressure-.01);plus.onclick=()=>setPit(pitPressure+.01);

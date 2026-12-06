@@ -449,11 +449,12 @@ for (const [name, pit] of Object.entries(PITS)) {
   const floor = new T.Mesh(new T.PlaneGeometry(w, h), mat.pit); floor.rotation.x = -Math.PI / 2; floor.position.copy(c); scene.add(floor);
   const edge = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(w, h)), new T.LineBasicMaterial({ color: '#2a9d8f' })); edge.rotation.x = -Math.PI / 2; edge.position.copy(c).setY(-19); scene.add(edge);
   for (const x of pit.cells) {
-    const b = battery3D({}), sc = 20, q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
+    const b = battery3D({ opaque: true }), sc = 20, q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
     b.group.scale.setScalar(sc); b.group.quaternion.copy(q);
     const mid = new T.Vector3(0, b.size.H / 2 * sc, 0).applyQuaternion(q);
     b.group.position.copy(P(x, pit.cy, 30)).sub(mid); scene.add(b.group); b.group.updateMatrixWorld(true);
-    batteries.push({ b, sc, pit: name, x, nip: b.group.localToWorld(b.nipple.clone()), up: new T.Vector3(0, 1, 0).applyQuaternion(q) });
+    const n1 = b.group.localToWorld(b.nipple.clone()), n2 = b.group.localToWorld(b.nipple.clone().setZ(-b.nipple.z));   // the two ends of the lid: water in at one, out at the other
+    batteries.push({ b, sc, pit: name, x, nip: n1.z < n2.z ? n1 : n2, nout: n1.z < n2.z ? n2 : n1, up: new T.Vector3(0, 1, 0).applyQuaternion(q) });
   }
 }
 
@@ -498,9 +499,9 @@ cv('ep1', 405, 660, 'Port DG panel · inlet valve', { vertical: true, down: true
 cv('es1', 512, 660, 'Stbd DG panel · inlet valve', { vertical: true, down: true, s: .48 }); cv('es2', 512, 1180, 'Stbd DG panel · outlet valve', { vertical: true, down: true, s: .48 });
 // III and F/E: battery breaker coolers and battery pits
 cv('b3i', 856, 836, 'III battery breaker · inlet valve', { vertical: true, down: true, s: .48 }); cv('b3o', 634, 923, 'III battery breaker · outlet valve', { vertical: true, s: .48 });
-gv('v17', 900, 625, 'Valve 17 · III battery pit and breaker inlet', { vertical: true, s: .55 }); gv('v26', 600, 660, 'Valve 26 · III battery pit and breaker outlet', { vertical: true, s: .55 });
+gv('v17', 900, 790, 'Valve 17 · III battery pit inlet', { vertical: true, s: .55 }); gv('v26', 600, 700, 'Valve 26 · III battery pit outlet', { vertical: true, s: .55 });
 cv('bfi', 1476, 790, 'F/E battery breaker · inlet valve', { vertical: true, down: true, s: .48 }); cv('v60', 1697, 815, 'Valve 60 · F/E battery breaker outlet', { vertical: true, s: .48 });
-gv('v56', 1438, 615, 'Valve 56 · F/E battery pit and breaker inlet', { vertical: true, s: .55 }); gv('vfp', 1738, 920, 'F/E battery pit outlet valve', { vertical: true, s: .55 });
+gv('v56', 1438, 700, 'Valve 56 · F/E battery pit inlet', { vertical: true, s: .55 }); gv('vfp', 1738, 920, 'F/E battery pit outlet valve', { vertical: true, s: .55 });
 // pump suction / discharge
 gv('v81', 1258, 990, 'Valve 81 · pump 5/17 suction', { s: .5 });
 const D1 = 1107, D2 = 1308;                                    // discharge lines of 40/15 and 5/17 (pump flanges, estimated before load)
@@ -584,17 +585,20 @@ pipe('ep2', 'EB', 'warm', [[405, 1180], [405, 1227], [457, 1227]], 'warm', { r: 
 pipe('es2', 'EB', 'warm', [[512, 1180], [512, 1227], [457, 1227]], 'warm', { r: RB });
 pipe('EB', 'UE', 'warm', [[457, 1227], [457, 1270], [552, 1270], [552, UPL]], 'warm', { r: RB });
 // III battery breaker and battery pit
-pipe('L1', 'v17', 'cold', [[900, LOW], [900, 625]], 'cold', { r: RB });
-pipe('v17', 'T3', 'cold', [[900, 625], [900, 712]], 'cold', { r: RB });
+// as drawn: the breaker branch leaves above 17 and its return joins above 26, so 17 / 26 serve the pit only
+pipe('L1', 'T3', 'cold', [[900, LOW], [900, 712]], 'cold', { r: RB });
+pipe('T3', 'v17', 'cold', [[900, 712], [900, 790]], 'cold', { r: RB });
 pipe('T3', 'b3i', 'cold', [[900, 712], [856, 712], [856, 836]], 'cold', { r: RB });
 pipe('b3i', 'hx3', 'cold', [[856, 836], [856, 975], [745, 975]], 'cold', { r: RB });
 pipe('hx3', 'b3o', 'warm', [[745, 975], [634, 975], [634, 923]], 'warm', { r: RB });
-pipe('b3o', 'J3b', 'warm', [[634, 923], [634, 730], [600, 730]], 'warm', { r: RB });
-pipe('T3', 'P3i', 'cold', [[900, 712], [900, 1243], [850, 1243]], 'cold', { r: RB });
-const coil3 = pipe('P3i', 'P3o', 'cold', [[850, 1243], [835, 1243], [835, 1215], [665, 1215], [665, 1243], [650, 1243]], 'cold', { r: RB });
-pipe('P3o', 'J3b', 'warm', [[650, 1243], [600, 1243], [600, 730]], 'warm', { r: RB });
-pipe('J3b', 'v26', 'warm', [[600, 730], [600, 660]], 'warm', { r: RB });
-pipe('v26', 'U3', 'warm', [[600, 660], [600, UPL]], 'warm', { r: RB });
+pipe('b3o', 'J3b', 'warm', [[634, 923], [634, 640], [600, 640]], 'warm', { r: RB });
+pipe('v17', 'P3i', 'cold', [[900, 790], [900, 1243], [850, 1243]], 'cold', { r: RB });
+// pit: cooled water along a supply header over the cells, through every cell, back along a return header to 26
+const coil3 = pipe('P3i', 'P3o', 'cold', [[850, 1243], [835, 1243], [835, 1215], [668, 1215]], 'cold', { r: RB });
+pipe('P3r', 'P3o', 'warm', [[835, 1356], [665, 1356], [650, 1356]], 'warm', { r: RB }).follow = coil3;
+pipe('P3o', 'v26', 'warm', [[650, 1356], [600, 1356], [600, 700]], 'warm', { r: RB });
+pipe('v26', 'J3b', 'warm', [[600, 700], [600, 640]], 'warm', { r: RB });
+pipe('J3b', 'U3', 'warm', [[600, 640], [600, UPL]], 'warm', { r: RB });
 // return (upper) line to the coolers
 pipe('UM', 'UE', 'warm', [[357, UPL], [552, UPL]], 'warm', { r: RM });
 pipe('UE', 'U3', 'warm', [[552, UPL], [600, UPL]], 'warm', { r: RM });
@@ -651,22 +655,27 @@ for (const [a, b, pts] of [['in53', 'v53', [[1298, 606], [1298, 575]]], ['v53', 
 // expansion tank connections: the first three carry make-up water from the tank through 76 to the pump suction side
 [[[1385, 736], [1385, 1045]], [[1385, 1045], [1365, 1045]], [[1365, 1050], [1295, 1050], [1295, 1165]], [[1415, 736], [1415, 1100]], [[1372, 700], [1366, 700]]].forEach((pts, i) => { const t = pipe('TK', 'TK', 'tank', pts, 'side', { r: RS }); t.static = true; t.feed = i < 3; });
 // F/E battery breaker and battery pit
-pipe('LF', 'v56', 'cold', [[1438, LOW], [1438, 615]], 'cold', { r: RB });
-pipe('v56', 'TF', 'cold', [[1438, 615], [1438, 690]], 'cold', { r: RB });
-pipe('TF', 'bfi', 'cold', [[1438, 690], [1476, 690], [1476, 790]], 'cold', { r: RB });
+// as drawn: the F/E breaker branch leaves above 56, so 56 serves the pit only
+pipe('LF', 'TF', 'cold', [[1438, LOW], [1438, 600]], 'cold', { r: RB });
+pipe('TF', 'v56', 'cold', [[1438, 600], [1438, 700]], 'cold', { r: RB });
+pipe('TF', 'bfi', 'cold', [[1438, 600], [1476, 600], [1476, 790]], 'cold', { r: RB });
 pipe('bfi', 'hxf', 'cold', [[1476, 790], [1476, 950], [1568, 950]], 'cold', { r: RB });
 pipe('hxf', 'v60', 'warm', [[1568, 950], [1697, 950], [1697, 815]], 'warm', { r: RB });
 pipe('v60', 'JF', 'warm', [[1697, 815], [1697, 729]], 'warm', { r: RB });
 pipe('JF', 'UF', 'warm', [[1697, 729], [1697, UPL]], 'warm', { r: RB });
-pipe('TF', 'PFi', 'cold', [[1438, 690], [1438, 1370], [1510, 1370]], 'cold', { r: RB });
-const coilF = pipe('PFi', 'PFo', 'cold', [[1510, 1370], [1530, 1370], [1530, 1318], [1690, 1318], [1690, 1370], [1712, 1370]], 'cold', { r: RB });
-pipe('PFo', 'vfp', 'warm', [[1712, 1370], [1738, 1370], [1738, 920]], 'warm', { r: RB });
+pipe('v56', 'PFi', 'cold', [[1438, 700], [1438, 1370], [1510, 1370]], 'cold', { r: RB });
+const coilF = pipe('PFi', 'PFo', 'cold', [[1510, 1370], [1530, 1370], [1530, 1318], [1694, 1318]], 'cold', { r: RB });
+pipe('PFr', 'PFo', 'warm', [[1530, 1446], [1690, 1446], [1712, 1446]], 'warm', { r: RB }).follow = coilF;
+pipe('PFo', 'vfp', 'warm', [[1712, 1446], [1738, 1446], [1738, 920]], 'warm', { r: RB });
 pipe('vfp', 'JF', 'warm', [[1738, 920], [1738, 729], [1697, 729]], 'warm', { r: RB });
-// each cell on its cooling coil by a clear hose, as the cells are piped on screens 1 and 2
+// each cell is cooled by water from the supply header (gold, in at one end of the lid) and returns it warm to the
+// return header (red, out at the other end), so every cell sits in the closed loop and none is a dead end
 for (const c of batteries) {
-  const coil = c.pit === 'III' ? coil3 : coilF, yc = c.pit === 'III' ? 1215 : 1318, N = c.nip, S = P(WXinv(N.x), yc, PIPE_Y);
-  const h = pipe('coil', 'cell', 'cold', null, 'cold', { r: 3.4, curve: new T.CatmullRomCurve3([S, S.clone().add(new T.Vector3(0, 20, 8)), S.clone().lerp(N, .5).add(new T.Vector3(0, 30, 0)), N.clone().addScaledVector(c.up, 30), N.clone().addScaledVector(c.up, 4), N.clone()]) });
-  h.follow = coil;
+  const coil = c.pit === 'III' ? coil3 : coilF, ys = c.pit === 'III' ? 1215 : 1318, yr = c.pit === 'III' ? 1356 : 1446;
+  const hose = (A, B, key) => { const up = c.up, h = pipe('coil', 'cell', key, null, key, { r: 3.4, curve: new T.CatmullRomCurve3([A, A.clone().add(new T.Vector3(0, 20, 0)), A.clone().lerp(B, .5).add(new T.Vector3(0, 34, 0)), B.clone().addScaledVector(up, 30), B.clone().addScaledVector(up, 4), B.clone()]) }); h.follow = coil; };
+  hose(P(WXinv(c.nip.x), ys, PIPE_Y), c.nip, 'cold');
+  const out = c.nout, R = P(WXinv(out.x), yr, PIPE_Y);
+  const h = pipe('cell', 'coil', 'warm', null, 'warm', { r: 3.4, curve: new T.CatmullRomCurve3([out.clone(), out.clone().addScaledVector(c.up, 4), out.clone().addScaledVector(c.up, 30), out.clone().lerp(R, .5).add(new T.Vector3(0, 34, 0)), R.clone().add(new T.Vector3(0, 20, 0)), R]) }); h.follow = coil;
 }
 // pumps last: their suction and discharge pipes run to the model's own flanges
 pump('p1', 1140, 860, true, 'Pump 40/15', ([sx, sy, sh], [dx, dy, dh]) => {
@@ -781,6 +790,7 @@ const guideEl = document.createElement('div'); guideEl.id = 'next-step'; guideEl
 // 4 ion exchanger, 5 air blowing. Client: no mode screen or menu on Circuit 3 — the guide follows what is opened.
 const SYS = [['ma1', 'ma2'], ['mb1', 'mb2'], ['ep1', 'ep2'], ['es1', 'es2']];   // panel inlet / outlet pairs
 const processNow = () => o('v53') || o('v47') ? 5 : o('v34') ? 4 : o('v39') || o('v36') ? 3 : o('v81') || o('v83') ? 2 : 1;
+const VNAME = { b3i: 'the III breaker inlet', b3o: 'the III breaker outlet', bfi: 'the F/E breaker inlet', vfp: 'the F/E pit outlet', v17: '17 (III pit inlet)', v26: '26 (III pit outlet)', v56: '56 (F/E pit inlet)', v60: '60 (F/E breaker outlet)' };
 function guide() {
   let t = '', ok = false, next = [];
   const cmode = processNow();
@@ -798,8 +808,8 @@ function guide() {
   else if (cmode === 4 && o('v98') && (next = ['v98'])) t = 'Shut bypass 98 so the water goes through the ion-exchange filter, not round it.';
   else if (cmode === 3 || cmode === 4) { const f = flowsAt('cm'); t = !f ? 'Water is not reaching the salinometer yet — wait for the pump to come up to speed.' : cmode === 3 ? '✓ Water is passing the salinometer — CM shows the salinity.' : '✓ Water is passing the ion-exchange filter — it takes out the ions so the distilled water does not conduct.'; ok = f; }
   else if (!o('v41') && !o('v49') && (next = ['v41', 'v49'])) t = 'Step 3 · Open isolating valve 41 (to III, E/R, M/R) or 49 (to F/E) — the water goes into the cooling path.';
-  else if (!SYS.some(([i, j]) => o(i) && o(j)) && (next = shut(['ma1', 'ma2']))) t = S.on.p2 ? 'Step 4 · Open the system valves of a panel (inlet and outlet: M/R main motor panel, grouper switch; E/R Port / Stbd DG) — 5/17 cools the panels only; 17 and 56 stay shut.' : 'Step 4 · Open the system valves of a panel (inlet and outlet: M/R main motor panel, grouper switch; E/R Port / Stbd DG) so the water takes heat from the equipment.';
-  else if (S.on.p1 && (next = shut([...(o('v41') ? ['v17', 'v26'] : []), ...(o('v49') ? ['v56', 'v60', 'vfp'] : [])])).length) t = 'Pump 40/15 cools the panels, the battery breakers and the cells · open ' + next.map(k => k === 'vfp' ? 'the F/E pit outlet' : k.slice(1)).join(', ') + '.';
+  else if (!SYS.some(([i, j]) => o(i) && o(j)) && (next = shut(['ma1', 'ma2']))) t = S.on.p2 ? 'Step 4 · Open the system valves of a panel (inlet and outlet: M/R main motor panel, grouper switch; E/R Port / Stbd DG) — 5/17 cools the panels only; the battery pit valves 17, 26, 56 and the F/E pit outlet stay shut.' : 'Step 4 · Open the system valves of a panel (inlet and outlet: M/R main motor panel, grouper switch; E/R Port / Stbd DG) so the water takes heat from the equipment.';
+  else if (S.on.p1 && (next = shut([...(o('v41') ? ['b3i', 'b3o', 'v17', 'v26'] : []), ...(o('v49') ? ['bfi', 'v60', 'v56', 'vfp'] : [])])).length) t = 'Pump 40/15 cools the panels, the battery breakers and the cells · open ' + next.map(k => VNAME[k] || k.slice(1)).join(', ') + '.';
   else if (!coolerPath() && (next = shut(o('v54') || o('v50') ? ['v54', 'v50'] : ['v35', 'v40']))) t = 'Step 5 · Open the cooler valves 35 and 40 (or 54 and 50) — the warm water is cooled and goes back to the pump suction.';
   else if (!o('v46') && o('v49') && coolerOnly() === 1 && (next = ['v46'])) t = 'Cooler 2 (54 / 50) is shut · Open cross-connection 46 so the F/E return passes through cooler 1.';
   else if (!o('v46') && o('v41') && coolerOnly() === 2 && (next = ['v46'])) t = 'Cooler 1 (35 / 40) is shut · Open cross-connection 46 so the III, E/R and M/R return passes through cooler 2.';
@@ -811,7 +821,7 @@ function guide() {
 }
 const NUM = id => /^v\d+$/.test(id) ? id.slice(1) : { p1: '40/15', p2: '5/17' }[id] || '';
 // which side of its valve each number tag sits on (u/d/l/r and corners); default upper right
-const TAG_SIDE = { v92: 'r', v91: 'l', v89: 'r', v98: 'ul', v34: 'r', v36: 'r', v39: 'l', v76: 'l', v77: 'r', v81: 'dr', v83: 'r', v84: 'r', v17: 'r', v26: 'r', v56: 'dr', v60: 'r', v47: 'l', v51: 'r', v53: 'r', v116: 'l', v41: 'u', v49: 'u', v35: 'u', v40: 'u', v50: 'u', v54: 'u', v46: 'u' };
+const TAG_SIDE = { v92: 'r', v91: 'l', v89: 'r', v98: 'ul', v34: 'r', v36: 'r', v39: 'l', v76: 'l', v77: 'r', v81: 'dr', v83: 'r', v84: 'r', v17: 'd', v26: 'r', v56: 'r', v60: 'r', v47: 'l', v51: 'r', v53: 'r', v116: 'l', v41: 'u', v49: 'u', v35: 'u', v40: 'u', v50: 'u', v54: 'u', v46: 'u' };
 const numEls = [...parts.values()].filter(p => NUM(p.id)).map(p => { const e = document.createElement('div'); e.className = 'vnum' + (p.type === 'pump' ? ' pump' : ''); e.textContent = NUM(p.id); labelsRoot.append(e); return { p, e }; });
 const runEls = ['p1', 'p2'].map(id => { const e = document.createElement('div'); e.className = 'vrun'; labelsRoot.append(e); return { p: parts.get(id), e }; });
 { const st = document.createElement('style'); st.textContent = `.vnum{position:absolute;transform:translate(-50%,-50%);font:800 var(--num,13px)/1 Arial,sans-serif;color:#123a52;background:#ffffffee;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.45em;padding:.2em .42em .2em .36em;box-shadow:0 .15em .5em #12405e22;pointer-events:none;white-space:nowrap}
@@ -838,9 +848,9 @@ const o = k => S.open[k];
 const coolerPath = () => (o('v35') && o('v40')) || (o('v54') && o('v50'));
 const coolerOnly = () => { const a = o('v35') && o('v40'), b = o('v54') && o('v50'); return a && !b ? 1 : b && !a ? 2 : 0; };   // the one cooler in service, if only one is
 // pump 5/17 is the smaller pump: panels only, so the battery pit inlets 17 and 56 stay shut while it runs (requirements v2)
-const PIT_VALVES = ['v17', 'v56'];
+const PIT_VALVES = ['v17', 'v26', 'v56', 'vfp'];   // the four battery pit valves; the breakers are not pits
 function blockedFor(k) {                                         // what must be shut before pump k starts
-  if (k === 'p2') { const open = PIT_VALVES.filter(o).map(v => v.slice(1)); if (o('v84')) open.unshift('84 (pump 40/15 discharge)'); return open; }
+  if (k === 'p2') { const open = PIT_VALVES.filter(o).map(v => VNAME[v] || v.slice(1)); if (o('v84')) open.unshift('84 (pump 40/15 discharge)'); return open; }
   return o('v83') ? ['83 (pump 5/17 discharge)'] : [];
 }
 function missingFor(k) {
@@ -863,7 +873,7 @@ function tap(id) {
     if (S.open[id]) { const b = closeBlocker(p); if (b) { warn('⚠ ' + b); return; } }
     else if (id === 'v84' && (o('v81') || o('v83'))) { warn('⚠ Only one pump at a time — pump 5/17 is lined up (81 / 83 open). Shut 81 and 83 before opening 84 for pump 40/15.'); return; }
     else if ((id === 'v81' || id === 'v83') && o('v84')) { warn('⚠ Only one pump at a time — pump 40/15 is lined up (84 open). Shut 84 before opening ' + id.slice(1) + ' for pump 5/17.'); return; }
-    else if (S.on.p2 && PIT_VALVES.includes(id)) { warn('⚠ Pump 5/17 cools the panels only — the battery pits need pump 40/15. Change over pumps before opening ' + id.slice(1) + '.'); return; }
+    else if (S.on.p2 && PIT_VALVES.includes(id)) { warn('⚠ Pump 5/17 cools the panels only — the battery pits need pump 40/15. Change over pumps before opening ' + (VNAME[id] || id.slice(1)) + '.'); return; }
     S.open[id] = !S.open[id]; p.wheelTarget = S.open[id] ? p.openAngle : p.closedAngle;
   } else if (p.type === 'pump') {
     if (!S.on[id]) {
@@ -947,8 +957,8 @@ function instruments(dt, spd) {
 // Cooled water leaves the coolers at ~26 °C (35 °C if no cooler path is open); each panel / battery pit warms the water
 // a few degrees while its branch flows, and heats up toward its idle temperature when its water is shut off.
 const TSENS = [
-  ['Main motor panel', 252, 893, () => flowsAt('mca'), 8, 52], ['Grouper switch', 334, 930, () => flowsAt('mcb'), 7, 50],
-  ['Port DG panel', 435, 985, () => flowsAt('ecp'), 8, 52], ['Stbd DG panel', 533, 1000, () => flowsAt('ecs'), 8, 52],
+  ['Main motor panel', 252, 893, () => flowsAt('mca'), 8, 52], ['Grouper switch', 284, 985, () => flowsAt('mcb'), 7, 50],
+  ['Port DG panel', 435, 985, () => flowsAt('ecp'), 8, 52], ['Stbd DG panel', 487, 1062, () => flowsAt('ecs'), 8, 52],
   ['III battery pit', 630, 1125, () => coil3.flow, 6, 48], ['F/E battery pit', 1708, 1160, () => coilF.flow, 6, 48],
   ['Cooled water (pump discharge)', 1118, 615, null, 0, 0]
 ].map(([name, x, y, flow, rise, hot]) => { const e = document.createElement('div'); e.className = 'dtext tval'; e.innerHTML = 't<small>30 °C</small>'; labelsRoot.append(e); return { name, x, y, flow, rise, hot, e, T: 30 }; });

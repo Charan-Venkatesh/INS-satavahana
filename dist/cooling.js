@@ -68,7 +68,7 @@ const mat = {
 // Each pipe runs from one node to the next in the direction air moves. Nodes are the valves, flaps, blowers, junctions,
 // air sources and outlets of the drawing. Air "reaches" a pipe when everything upstream of it is open (it then fills
 // the pipe and rests against the closed part at its end); it "flows" only where the model gives it a flow rate.
-const AIR = { warm: new T.Color('#d93025'), cold: new T.Color('#f2b200'), side: new T.Color('#1f86d1'), air: new T.Color('#8e44ad') };   // drawing's colours: gold supply, red return; air (blowing line) in purple, apart from the water   // circuit 1's blues: warm return, cooled supply, side loop   // air in cool blue-greys (pit air greyer, treated air bluer), dark enough for the light backdrop
+const AIR = { warm: new T.Color('#d93025'), cold: new T.Color('#1f6fe0'), side: new T.Color('#16a3a0'), air: new T.Color('#8e44ad') };   // drawing's colours: gold supply, red return; air (blowing line) in purple, apart from the water   // circuit 1's blues: warm return, cooled supply, side loop   // air in cool blue-greys (pit air greyer, treated air bluer), dark enough for the light backdrop
 const pipes = [];
 function roundedPath(pts, r = 26) {
   const v = pts.map(([x, y, h]) => P(x, y, h ?? PIPE_Y)), path = new T.CurvePath(); let cur = v[0];
@@ -186,7 +186,7 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null, ghost = false } =
     const c = new T.Mesh(CHEV_GEO, CHEV_MAT); c.scale.setScalar(cs); c.rotation.order = 'YXZ'; c.renderOrder = 8; c.visible = false; scene.add(c); chevs.push(c);
   }
   const coreMat = new T.ShaderMaterial({ transparent: true, depthWrite: false,
-    uniforms: { uColor: { value: AIR[air].clone() }, uDeep: { value: air === 'air' ? new T.Color('#7b2d9b') : air === 'warm' ? new T.Color('#c62828') : air === 'cold' ? new T.Color('#f2b200') : new T.Color(.03, .16, .55) }, uAlpha: { value: 0 }, uReach: { value: 0 }, uPhase: { value: Math.random() }, uLen: { value: len } },
+    uniforms: { uColor: { value: AIR[air].clone() }, uDeep: { value: air === 'air' ? new T.Color('#7b2d9b') : air === 'warm' ? new T.Color('#c62828') : air === 'cold' ? new T.Color('#1557c4') : new T.Color(.03, .38, .36) }, uAlpha: { value: 0 }, uReach: { value: 0 }, uPhase: { value: Math.random() }, uLen: { value: len } },
     vertexShader: 'varying float vU;void main(){vU=uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: 'uniform vec3 uColor;uniform vec3 uDeep;uniform float uAlpha;uniform float uReach;uniform float uPhase;uniform float uLen;varying float vU;void main(){if(vU>uReach)discard;float x=fract(vU*uLen/60.-uPhase);float band=smoothstep(0.,.25,x)*(1.-smoothstep(.45,.75,x));vec3 deep=uDeep;gl_FragColor=vec4(mix(deep,deep*.45,band),uAlpha*(.62+.3*band));}' });
   const core = new T.Mesh(new T.TubeGeometry(path, Math.max(16, Math.round(len / 6)), r * .72, 12, false), coreMat); core.renderOrder = 3; scene.add(core); core.visible = false;   // dark-blue flow band
@@ -458,7 +458,7 @@ for (const [name, pit] of Object.entries(PITS)) {
   const floor = new T.Mesh(new T.PlaneGeometry(w, h), mat.pit); floor.rotation.x = -Math.PI / 2; floor.position.copy(c); scene.add(floor);
   const edge = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(w, h)), new T.LineBasicMaterial({ color: '#2a9d8f' })); edge.rotation.x = -Math.PI / 2; edge.position.copy(c).setY(-19); scene.add(edge);
   for (const x of pit.cells) {
-    const b = battery3D({ opaque: true, cutaway: true, coverColor: 0xe8d9a0, edgeColor: 0xa8955a }), sc = 20,   // as Circuit 2: cream top and ends, green separators on the long sides
+    const b = battery3D({ opaque: true, coverColor: 0xf2c418, edgeColor: 0x9a7a08 }), sc = 20,   // as Circuit 2: cream top and ends, green separators on the long sides
     q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
     b.group.scale.setScalar(sc); b.group.quaternion.copy(q);
     const mid = new T.Vector3(0, b.size.H / 2 * sc, 0).applyQuaternion(q);
@@ -834,7 +834,7 @@ function guide() {
   else if (!o('v46') && o('v49') && coolerOnly() === 1 && (next = ['v46'])) t = 'Cooler 2 (54 / 50) is shut · Open cross-connection 46 so the F/E return passes through cooler 1.';
   else if (!o('v46') && o('v41') && coolerOnly() === 2 && (next = ['v46'])) t = 'Cooler 1 (35 / 40) is shut · Open cross-connection 46 so the III, E/R and M/R return passes through cooler 2.';
   else if (!o('v76') && (next = ['v76'])) t = 'Open 76 so the 40 L expansion tank can feed the pump side when the circuit loses water.';
-  else { t = '✓ Water is flowing — gold is the cooled supply, red the warm return; arrows show the direction.'; ok = true; }
+  else { t = '✓ Water is flowing — blue is the cooled supply, red the warm return; arrows show the direction.'; ok = true; }
   if (guideEl.textContent !== t) guideEl.textContent = t;
   guideEl.classList.toggle('ok', ok);
   for (const p of parts.values()) p.button.classList.toggle('next', next.includes(p.id));
@@ -897,9 +897,9 @@ function tap(id) {
     S.open[id] = !S.open[id]; p.wheelTarget = S.open[id] ? p.openAngle : p.closedAngle;
   } else if (p.type === 'pump') {
     if (!S.on[id]) {
-      const m = missingFor(id); if (m.length) { warn('⚠ ' + p.title + ' cannot start — open ' + m.join(', ') + ' first.'); return; }
       const sh = blockedFor(id); if (sh.length) { warn('⚠ ' + p.title + ' cannot start — shut ' + sh.join(', ') + ' first' + (id === 'p2' ? ' (5/17 cools the panels only).' : '.')); return; }
       const other = id === 'p1' ? 'p2' : 'p1'; if (S.on[other]) { warn('⚠ ' + parts.get(other).title + ' is running — one pump at a time; stop it first.'); return; }
+      for (const n of missingFor(id)) { const v = parts.get('v' + n); S.open['v' + n] = true; if (v?.wheel) v.wheelTarget = v.openAngle; }   // opens its own 84 (or 81 / 83) itself
     }
     S.on[id] = !S.on[id];
   }
@@ -918,7 +918,12 @@ const SPOTS = [
 const startBtn = document.querySelector('#start'), resetBtn = document.querySelector('#reset');
 function allOff() { for (const k in S.open) S.open[k] = false; for (const k in S.on) S.on[k] = false; for (const p of parts.values()) if (p.wheel) p.wheelTarget = p.closedAngle; }
 function showRunState() { startBtn.innerHTML = S.running ? '<span>Ⅱ</span> Pause' : '<span>▶</span> Start'; startBtn.setAttribute('aria-pressed', String(S.running)); }
-startBtn.addEventListener('click', () => { S.running = !S.running; if (!S.running) allOff(); showRunState(); });     // Pause: everything closes and stops, as on screens 1 and 2
+const LINEUP = ['v84', 'v41', 'v49', 'ma1', 'ma2', 'mb1', 'mb2', 'ep1', 'ep2', 'es1', 'es2', 'b3i', 'b3o', 'v17', 'v26', 'bfi', 'v60', 'v56', 'vfp', 'v35', 'v40', 'v54', 'v50', 'v76'];
+function startUp() {                                              // client: Start runs the motor at once, with the 40/15 cooling line-up open
+  for (const k of LINEUP) { S.open[k] = true; const p = parts.get(k); if (p?.wheel) p.wheelTarget = p.openAngle; }
+  S.on.p1 = true;
+}
+startBtn.addEventListener('click', () => { S.running = !S.running; if (S.running) startUp(); else allOff(); showRunState(); });     // Pause: everything closes and stops, as on screens 1 and 2
 resetBtn?.addEventListener('click', () => { S.running = false; allOff(); INST.sal = INST_START.sal; INST.lvl = INST_START.lvl; showRunState(); notify('Circuit reset — all valves closed, pumps stopped.', true); });
 showRunState();
 
@@ -948,7 +953,7 @@ const DTEXT = [
 .dtext.big{font-size:calc(var(--num,13px)*1.08);letter-spacing:.02em}
 .dtext.b{font:800 calc(var(--num,13px)*.95)/1 Arial,sans-serif;padding:.2em .42em .2em .36em;border-radius:.45em}
 .dtext.zone{font:700 calc(var(--num,13px)*1.05)/1 Arial,sans-serif;letter-spacing:.12em;color:#fff;background:#1d4f6e;border-radius:999px;padding:.35em 1em;text-shadow:none}
-.dlegend .lg-sw{display:inline-block;width:1.6em;height:.45em;border-radius:.3em;vertical-align:middle;margin-right:.3em}.dlegend .lg-air{background:#8e44ad}.dlegend .lg-sup{background:#f2b200}.dlegend .lg-ret{background:#d93025}`; document.head.append(st); }
+.dlegend .lg-sw{display:inline-block;width:1.6em;height:.45em;border-radius:.3em;vertical-align:middle;margin-right:.3em}.dlegend .lg-air{background:#8e44ad}.dlegend .lg-sup{background:#1f6fe0}.dlegend .lg-ret{background:#d93025}`; document.head.append(st); }
 // legend: under the drawing when the screen has room there, otherwise in the free corner below M/R and E/R
 const legendEl = document.createElement('div'); legendEl.className = 'dlegend';
 legendEl.innerHTML = '<div class="lg-h">Closed loop · distilled water · 650 L</div><div>t = thermocouple</div><div><span class="lg-sw lg-sup"></span>supply (cooled)</div><div>P = pressure sensor</div><div><span class="lg-sw lg-ret"></span>return (warm)</div><div>CM = salinometer</div><div><span class="lg-sw lg-air"></span>air blowing (optional)</div><div>M = motor</div>';

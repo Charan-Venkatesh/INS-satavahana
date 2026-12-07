@@ -105,7 +105,7 @@ void main(){vec2 q=(vP-uCenter)/uHalf;float t=uTime,r=length(q*vec2(.85,1.));
 }
 const batteries = [];
 for (const x of [460, 545, 630, 715, 1265, 1350, 1435, 1520]) {                // 4 + 4 cells, as drawn
-  const b = battery3D({ opaque: true, cutaway: true, coverColor: 0xe8d9a0, edgeColor: 0xa8955a }), sc = 34,   // client 6 Dec: cream-yellow case like the real EKM cell photo, top and all four sides
+  const b = battery3D({ opaque: true, coverColor: 0xf2c418, edgeColor: 0x9a7a08 }), sc = 34,   // client 6 Dec: cream-yellow case like the real EKM cell photo, top and all four sides
     q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
   b.group.scale.setScalar(sc); b.group.quaternion.copy(q);
   const mid = new T.Vector3(0, b.size.H / 2 * sc, 0).applyQuaternion(q);
@@ -669,7 +669,7 @@ pipe('D2', 'D3', 'aiuQ', [[1000, DUCT_Y], [1380, DUCT_Y]], 'room');
 pipe('D3', 'ver', 'aiuQ', [[1380, DUCT_Y], [1880, DUCT_Y]], 'room');
 for (const [i, x] of [[1, 620], [2, 1000], [3, 1380]]) {
   pipe('D' + i, 'pitUp' + i, 'aiuQ', [[x, DUCT_Y], [x, 1548]], 'room');
-  const g = new T.Group(); g.position.copy(P(x, 1528, SYM_Y)); scene.add(g);            // ↑ outlet into the pit, as drawn
+  const g = new T.Group(); g.position.copy(P(x, DUCT_Y + 42, SYM_Y)); scene.add(g);    // ↑ client: marked under the duct, not on the pit outlet
   symLine(g, 0, 18, 0, -14, 4); symLine(g, 0, -16, -9, -4, 4); symLine(g, 0, -16, 9, -4, 4);
 }
 valve('vmr', -440, DUCT_Y, false, 'M/R valve', 'bottom');
@@ -682,7 +682,7 @@ blower('aiu', -150, 1330, 122, 'Air Induction Unit blower', tagged('ext', ([fx, 
 }));
 symText('M/R', -440, DUCT_Y - 44, 17); symText('E/R', 120, DUCT_Y + 40, 17); symText('E/R', 1880, DUCT_Y + 52, 17);
 symText('ENGINE ROOM', -150, 1640, 18); symText('AIR INDUCTION UNIT', -225, 1412, 13); symText('COOLER 806 4C', 40, 1470, 13);
-plume(-138, 1330, -1, 0, 'aiuQ', true);                                    // mouth on the inlet face (eye at x -150)                                    // client: air being drawn into the AIU blower (Mode 4)
+plume(-138, 1330, -1, 0, 'aiuQ', true, false);   // client: draws air only while the AIU blower runs                                    // mouth on the inlet face (eye at x -150)                                    // client: air being drawn into the AIU blower (Mode 4)
 TAG = null; symText('BATTERY PIT', 1000, 1180, 18); symText('III rd COMPARTMENT', 1000, 1500, 14);
 
 TAG = 'ext';
@@ -822,6 +822,7 @@ function tap(id) {
     S.on[p.key] = !S.on[p.key];
     if (S.on[p.key] && p.key !== 'bg' && !S.open.vin && !S.open.v117) setTimeout(() => S.on[p.key] && !S.open.vin && !S.open.v117 && warn('⚠ 118 is closed — the pit cannot draw fresh air.'), 1500);
   } else if (p.type === 'burner') {
+    if (!S.burn[p.key] && burnerT > 70) { warn('⚠ ' + p.title + ' stays OFF above 70 °C — bring the temperature down first.'); return; }
     S.burn[p.key] = !S.burn[p.key];
     const q = p.key === 'a' ? flows.qa : flows.qb;
     if (S.burn[p.key] && q <= 0) { warn('⚠ ' + p.title + ' is ON but has no air — open 122 and its FLAP 103, and run a blower.'); return; }
@@ -865,7 +866,7 @@ showRunState();
 .port-no{position:absolute;transform:translate(-50%,-50%);pointer-events:none;font:700 clamp(7px,calc(var(--k,1)*22px),36px)/1 Arial,sans-serif;color:#fff;background:#1d4f6e;border:2px solid #fff;border-radius:.5em;padding:.18em .42em;box-shadow:0 .15em .5em #0b2a3d55;white-space:nowrap;z-index:3}
 .port-no.dim{background:#6b8494}
 .vcard{position:absolute;font-family:Arial,sans-serif;color:#173f57;background:linear-gradient(180deg,#ffffffee,#eef5faee);border:1.5px solid #9dbcd2;border-radius:1em;box-shadow:0 .5em 1.6em #12405e26;pointer-events:auto;z-index:4}
-.btemp{transform:translate(-50%,-50%);font-size:clamp(7px,calc(var(--k,1)*14px),26px);width:15em;padding:.7em .9em .8em;text-align:center}
+.btemp{transform:translate(-50%,-50%);font-size:clamp(6px,calc(var(--k,1)*13px),26px);width:15em;padding:.7em .9em .8em;text-align:center}
 .btemp h3,.modes h3{margin:0 0 .35em;font-size:.8em;letter-spacing:.14em;color:#3c6680}
 .btemp .tv{font:700 2em/1.1 Arial;color:#2f7fd0;transition:color .3s}.btemp .tv small{font-size:.45em;margin-left:.15em}
 .btemp .row{display:flex;gap:.4em;align-items:center;margin-top:.45em}.btemp input{flex:1;min-width:0;height:1.8em;margin:0;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;touch-action:none}
@@ -971,9 +972,9 @@ const BURN_CSS = t => t < 40 ? '#2f7fd0' : t <= 70 ? '#e07b14' : '#d8322b';
   const el = document.createElement('div'); el.className = 'vcard btemp'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Burner temperature');
   el.innerHTML = '<h3>BURNER TEMPERATURE</h3><div class="tv"><span>30</span><small>°C</small></div><div class="row"><button type="button" aria-label="Lower temperature">−</button><input type="range" min="0" max="150" step="1" value="30" aria-label="Burner temperature, °C"><button type="button" aria-label="Raise temperature">+</button></div><div class="scale"><i style="background:#2f7fd0"></i><i style="background:#f08a24"></i><i style="background:#d8322b"></i></div><div class="lg"><span>&lt;40 blue</span><span>40–70 orange</span><span>&gt;70 red</span></div>';
   const [minus, plus] = el.querySelectorAll('button'), slider = el.querySelector('input'), tv = el.querySelector('.tv');
-  const num = tv.querySelector('span'); const set = v => { const before = burnerT; burnerT = Math.max(0, Math.min(150, Math.round(v))); slider.value = burnerT; num.textContent = burnerT; tv.style.color = BURN_CSS(burnerT); if (before !== burnerT) { num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop'); } };
+  const num = tv.querySelector('span'); const set = v => { const before = burnerT; burnerT = Math.max(0, Math.min(150, Math.round(v))); slider.value = burnerT; num.textContent = burnerT; tv.style.color = BURN_CSS(burnerT); if (burnerT > 70 && before <= 70) { S.burn.a = S.burn.b = false; warn('⚠ Burner temperature above 70 °C — both H₂ burners switched OFF.'); } if (before !== burnerT) { num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop'); } };
   slider.addEventListener('input', () => set(+slider.value)); minus.onclick = () => set(burnerT - 5); plus.onclick = () => set(burnerT + 5);
-  pin(el, 905, 700); set(30);
+  pin(el, 1157, 900); set(30);   // client: in the open space under the blowers, clear of 110 and the pipes
 }
 // Realistic burner unit seen from above: brushed-steel housing with bolts, a glass inspection window over the
 // catalyst bed with live flames, and a digital temperature display. Flame colour follows the client's bands:
@@ -981,7 +982,8 @@ const BURN_CSS = t => t < 40 ? '#2f7fd0' : t <= 70 ? '#e07b14' : '#d8322b';
 const BAND_FX = [
   { h: 46, core: '#eaf7ff', mid: '#3c9bff', bed: ['#0b1626', '#12304e'], led: '#46a8ff', word: 'COOL' },
   { h: 112, core: '#fff3c4', mid: '#ff9418', bed: ['#1d0f05', '#5a2a08'], led: '#ffa12a', word: 'WARM' },
-  { h: 168, core: '#fff7d6', mid: '#ff3216', bed: ['#260704', '#7a1608'], led: '#ff4a32', word: 'HOT' }
+  { h: 168, core: '#fff7d6', mid: '#ff3216', bed: ['#260704', '#7a1608'], led: '#ff4a32', word: 'HOT' },
+  { h: 0, core: '#000000', mid: '#3a3f42', bed: ['#0d0f10', '#1a1d1f'], led: '#ff4a32', word: 'OFF' }   // client: above 70 °C (red) the burners switch off
 ];
 const steelSheet = (() => {                            // brushed steel, drawn once and reused
   const c = document.createElement('canvas'); c.width = 640; c.height = 460; const g = c.getContext('2d');
@@ -991,9 +993,9 @@ const steelSheet = (() => {                            // brushed steel, drawn o
   return c;
 })();
 function burnerLook(p, dt) {
-  const band = burnerT < 40 ? 0 : burnerT <= 70 ? 1 : 2, fx = BAND_FX[band], now = performance.now();
-  p.mat.color.set('#59646a'); p.mat.emissive.set(fx.mid); p.mat.emissiveIntensity = [0, .12, .28][band];
-  p.glow.material.color.set(fx.mid); p.glow.material.opacity = [.05, .22, .42][band] * (.85 + .15 * Math.sin(now / 160));
+  const band = burnerT < 40 ? 0 : burnerT <= 70 ? 1 : 3, fx = BAND_FX[band], now = performance.now();
+  p.mat.color.set('#59646a'); p.mat.emissive.set(fx.mid); p.mat.emissiveIntensity = [0, .12, .28, 0][band];
+  p.glow.material.color.set(fx.mid); p.glow.material.opacity = [.05, .22, .42, 0][band] * (.85 + .15 * Math.sin(now / 160));
   const f = p.face; if (!f || now - (f.at || 0) < 70) return; f.at = now;      // ~14 fps flame animation
   const g = f.c.getContext('2d'), W = f.c.width, H = f.c.height, t = now / 1000, R = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   g.clearRect(0, 0, W, H); g.save();
@@ -1007,9 +1009,9 @@ function burnerLook(p, dt) {
   // inspection window
   const wx = 62, wy = 60, ww = W - 124, wh = 250; g.save(); R(wx, wy, ww, wh, 18); g.clip();
   const bed = g.createLinearGradient(0, wy, 0, wy + wh); bed.addColorStop(0, fx.bed[0]); bed.addColorStop(1, fx.bed[1]); g.fillStyle = bed; g.fillRect(wx, wy, ww, wh);
-  g.strokeStyle = band ? 'rgba(255,170,90,.18)' : 'rgba(120,170,230,.16)'; g.lineWidth = 2;                   // catalyst honeycomb
+  g.strokeStyle = band === 1 || band === 2 ? 'rgba(255,170,90,.18)' : 'rgba(120,170,230,.16)'; g.lineWidth = 2;                   // catalyst honeycomb
   for (let row = 0, y = wy + 10; y < wy + wh; row++, y += 22) for (let x = wx + (row % 2 ? 13 : 0); x < wx + ww; x += 26) { g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; g.lineTo(x + 13 * Math.cos(a), y + 13 * Math.sin(a)); } g.closePath(); g.stroke(); }
-  if (band) { const hg = g.createRadialGradient(W / 2, wy + wh, 10, W / 2, wy + wh, ww * .7); hg.addColorStop(0, band === 2 ? 'rgba(255,90,30,.55)' : 'rgba(255,150,40,.35)'); hg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = hg; g.fillRect(wx, wy, ww, wh); }
+  if (band === 1 || band === 2) { const hg = g.createRadialGradient(W / 2, wy + wh, 10, W / 2, wy + wh, ww * .7); hg.addColorStop(0, band === 2 ? 'rgba(255,90,30,.55)' : 'rgba(255,150,40,.35)'); hg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = hg; g.fillRect(wx, wy, ww, wh); }
   g.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 7; i++) {                                                     // a row of burner nozzles with flames
     const x = wx + 42 + i * (ww - 84) / 6, base = wy + wh - 22, fl = .8 + .14 * Math.sin(t * 9 + i * 1.7) + .08 * Math.sin(t * 23 + i), h = fx.h * fl, w = 16 + fx.h * .1, sway = Math.sin(t * 5 + i * 2.1) * w * .25;
@@ -1256,8 +1258,9 @@ function frame(now) {
   for (const p of pipes) pipeUpdate(p, dt, p.reached ? flowOf(p.key) : 0, p.air === 'dirty' ? dirty : AIR[p.air], px, now);
   const pulse = .55 + .35 * Math.sin(now / 260);
   for (const a of arrows) {
-    if (a.glide) { const run = flowOf(a.key) > 1, ph = (now / (run ? 2600 : 4200)) % 1;      // slow glide toward the motor, fading in and out
-      a.g.position.x = a.x0 - 40 + ph * 70; a.m.opacity = (run ? .95 : .6) * Math.sin(ph * Math.PI); continue; }
+    if (a.glide) { const run = flowOf(a.key) > 1, ph = (now / 2600) % 1;      // slow glide toward the motor, fading in and out — only while it draws air
+      if (!run) { a.g.position.x = a.x0; a.m.opacity = .25; continue; }
+      a.g.position.x = a.x0 - 40 + ph * 70; a.m.opacity = .95 * Math.sin(ph * Math.PI); continue; }
     a.m.opacity = flowOf(a.key) > 1 ? pulse : .3;
   }
 

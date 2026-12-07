@@ -11,7 +11,7 @@
     "assets/battery-photo-top.jpg",
     "assets/icon-192.png"
   ],
-  "service_worker_cache": "battery-3d-217be429d6b71abf",
+  "service_worker_cache": "battery-3d-a1c06c0964092d31",
   "cached_assets": 29,
   "no_external_runtime_dependencies": true
 }

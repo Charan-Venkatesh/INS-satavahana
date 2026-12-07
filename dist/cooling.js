@@ -22,7 +22,7 @@ const WX = x => x <= 920 ? X0 + (x - 920) * XA : x <= 1435 ? X0 + (x - 920) * XB
 const WXinv = w => w <= X0 ? 920 + (w - X0) / XA : w <= X0 + 515 * XB ? 920 + (w - X0) / XB : 1435 + (w - X0 - 515 * XB) / XC;
 const P = (x, y, h = 0) => new T.Vector3(WX(x), h, y - 786);
 const PIPE_Y = 24;
-const FILL_SPEED = 520;                                  // plan units / s at which pumped water fills a pipe up to the next closed part
+const FILL_SPEED = 260;                                  // plan units / s at which pumped water fills a pipe up to the next closed part
 const LAMP_IDLE = new T.Color('#8e9ca3'),   // light backdrop: idle rings in grey so they still show
       LAMP_OFF = new T.Color('#9aa7ae'), LAMP_ON = new T.Color('#22b45a');
 
@@ -181,7 +181,7 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null, ghost = false } =
   const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.Float32BufferAttribute(sPos, 3)); sg.setAttribute('aU', new T.Float32BufferAttribute(sU, 1)); sg.setAttribute('aSeed', new T.Float32BufferAttribute(sSeed, 1));
   const lines = new T.LineSegments(sg, m); lines.renderOrder = 4; lines.frustumCulled = false; streams.add(lines);
   let chevron = null;                                                // flow arrows: dark chevrons that travel along the pipe while water flows
-  const chevs = [], nChev = Math.max(1, Math.round(len / 100)), cs = Math.max(.7, Math.min(1.4, r / 8.5));
+  const chevs = [], nChev = Math.max(1, Math.round(len / 220))   /* client: fewer arrows */, cs = Math.max(.7, Math.min(1.4, r / 8.5));
   for (let i = 0; i < nChev; i++) {
     const c = new T.Mesh(CHEV_GEO, CHEV_MAT); c.scale.setScalar(cs); c.rotation.order = 'YXZ'; c.renderOrder = 8; c.visible = false; scene.add(c); chevs.push(c);
   }
@@ -213,10 +213,10 @@ function pipeUpdate(p, dt, q, color, px, now) {
   const flowing = q > 1, target = p.fill > 0 ? (flowing ? 1 : .4) : 0;     // blocked air rests dimly against the closed part
   p.show += (target - p.show) * Math.min(1, dt * 4);
   const u = p.mat.uniforms; u.uAlpha.value = p.show; u.uReach.value = p.fill; u.uColor.value.copy(color);
-  u.uPhase.value += dt * (flowing ? .2 + 1 * Math.min(1.5, q / 600) : 0);
+  u.uPhase.value += dt * (flowing ? .1 + .45 * Math.min(1.5, q / 600) : 0);
   p.streams.visible = p.show > .01;
   const cu = p.coreMat.uniforms; cu.uAlpha.value = p.show; cu.uReach.value = p.fill; cu.uColor.value.copy(color); p.core.visible = p.streams.visible;   // the dark-blue flow, clear on large displays
-  cu.uPhase.value += dt * (flowing ? .5 + .9 * Math.min(1.5, q / 600) : 0);       // pulses travel with the flow; still when blocked
+  cu.uPhase.value += dt * (flowing ? .22 + .4 * Math.min(1.5, q / 600) : 0);       // pulses travel with the flow; still when blocked
   // bubbles ride the flow; where the air is blocked they drift slowly up to the closed part
   const b = p.bmat.uniforms; b.uAlpha.value = p.show; b.uScale.value = px; b.uColor.value.copy(color); p.bpts.visible = false;
   if (false) {
@@ -242,7 +242,7 @@ function pipeUpdate(p, dt, q, color, px, now) {
   }
   p.spts.visible = false;
   { const on = flowing && p.fill > .98 && p.show > .5;            // arrows run in the flow direction, only where water is moving
-    if (on) p.chevPhase = (p.chevPhase + dt * (70 + 90 * Math.min(1.5, q / 600)) / p.len) % 1;
+    if (on) p.chevPhase = (p.chevPhase + dt * (30 + 40 * Math.min(1.5, q / 600)) / p.len   /* client: slower flow */) % 1;
     for (let i = 0; i < p.chevs.length; i++) {
       const c = p.chevs[i]; c.visible = on; if (!on) continue;
       const u = ((i + p.chevPhase * p.chevs.length) / p.chevs.length) % 1, f = u * (p.N - 1), k = Math.min(p.N - 2, Math.floor(f)), w = f - k, a = p.lut[k], b = p.lut[k + 1];
@@ -821,8 +821,9 @@ function guide() {
   else if (cmode === 5) { t = '✓ Air is blowing through the supply main (purple) — shut 47 and 53 once the line is clear.'; ok = true; }
   // Client (requirements v2 order): start at a pump — 84 for 40/15, or 81 + 83 for 5/17 — then 41 / 49, the system
   // valves, and the coolers last.
-  else if (!o('v84') && !(o('v83') && o('v81')) && (next = cmode === 2 ? shut(['v81', 'v83']) : shut(['v84', 'v81', 'v83']))) t = cmode === 2 ? 'Step 1 · Pump 5/17: open its suction 81 and discharge 83 (84 stays shut).' : 'Step 1 · Choose ONE pump: open 84 for pump 40/15, or 81 and 83 for pump 5/17 — only one pump runs at a time.';
-  else if (!S.on.p1 && !S.on.p2 && (next = [o('v84') ? 'p1' : 'p2'])) t = 'Step 2 · Tap pump ' + (o('v84') ? '40/15' : '5/17') + ' to start it — water fills the main up to 41 and 49.';
+  else if (!S.on.p1 && !S.on.p2 && (next = cmode === 2 ? ['p2'] : ['p1'])) t = cmode === 2 ? 'Step 1 · Tap pump 5/17 to start it — the water comes up to its valves 81 / 83 and stops there.' : 'Step 1 · Tap pump 40/15 to start it — the water comes up to discharge valve 84 and stops there (one pump at a time).';
+  else if (S.on.p1 && !o('v84') && (next = ['v84'])) t = 'Step 2 · Open discharge valve 84 — the water goes on up the main to 41 and 49.';
+  else if (S.on.p2 && (next = shut(['v81', 'v83'])).length) t = 'Step 2 · Open ' + next.map(k => k.slice(1)).join(' and ') + ' — pump 5/17 sends the water on to 41 and 49.';
   else if (cmode === 3 && (next = shut(['v39', 'v36', 'v91'])).length) t = 'Salinometer · Open ' + next.map(k => k.slice(1)).join(', ') + ' — water from the pump outlet runs through the salinometer (CM) and back to the pump suction.';
   else if (cmode === 4 && (next = shut(['v39', 'v34', 'v91'])).length) t = 'Ion exchanger · Open ' + next.map(k => k.slice(1)).join(', ') + ' — water runs through the ion-exchange filter and back to the pump suction.';
   else if (cmode === 4 && o('v98') && (next = ['v98'])) t = 'Shut bypass 98 so the water goes through the ion-exchange filter, not round it.';
@@ -899,7 +900,6 @@ function tap(id) {
     if (!S.on[id]) {
       const sh = blockedFor(id); if (sh.length) { warn('⚠ ' + p.title + ' cannot start — shut ' + sh.join(', ') + ' first' + (id === 'p2' ? ' (5/17 cools the panels only).' : '.')); return; }
       const other = id === 'p1' ? 'p2' : 'p1'; if (S.on[other]) { warn('⚠ ' + parts.get(other).title + ' is running — one pump at a time; stop it first.'); return; }
-      for (const n of missingFor(id)) { const v = parts.get('v' + n); S.open['v' + n] = true; if (v?.wheel) v.wheelTarget = v.openAngle; }   // opens its own 84 (or 81 / 83) itself
     }
     S.on[id] = !S.on[id];
   }
@@ -923,7 +923,7 @@ function startUp() {                                              // client: Sta
   for (const k of LINEUP) { S.open[k] = true; const p = parts.get(k); if (p?.wheel) p.wheelTarget = p.openAngle; }
   S.on.p1 = true;
 }
-startBtn.addEventListener('click', () => { S.running = !S.running; if (S.running) startUp(); else allOff(); showRunState(); });     // Pause: everything closes and stops, as on screens 1 and 2
+startBtn.addEventListener('click', () => { S.running = !S.running; if (!S.running) allOff(); showRunState(); });   // client: Start only switches the circuit on — valves and pump are opened one by one     // Pause: everything closes and stops, as on screens 1 and 2
 resetBtn?.addEventListener('click', () => { S.running = false; allOff(); INST.sal = INST_START.sal; INST.lvl = INST_START.lvl; showRunState(); notify('Circuit reset — all valves closed, pumps stopped.', true); });
 showRunState();
 

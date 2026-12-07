@@ -823,7 +823,7 @@ function tap(id) {
     if (S.on[p.key] && p.key !== 'bg' && !S.open.vin && !S.open.v117) setTimeout(() => S.on[p.key] && !S.open.vin && !S.open.v117 && warn('⚠ 118 is closed — the pit cannot draw fresh air.'), 1500);
   } else if (p.type === 'burner') {
     if (!S.burn[p.key] && burnerT > 70) { warn('⚠ ' + p.title + ' stays OFF above 70 °C — bring the temperature down first.'); return; }
-    S.burn[p.key] = !S.burn[p.key];
+    S.burn[p.key] = !S.burn[p.key]; if (S.burn[p.key]) burnCool = false;   // relit once it is back under 70 °C
     const q = p.key === 'a' ? flows.qa : flows.qb;
     if (S.burn[p.key] && q <= 0) { warn('⚠ ' + p.title + ' is ON but has no air — open 122 and its FLAP 103, and run a blower.'); return; }
   }
@@ -965,16 +965,16 @@ for (const [id, n, x, y] of PORTS) { const el = document.createElement('div'); e
 }
 
 // ---- burner temperature box: blue below 40 °C, orange 40–70 °C, red above 70 °C
-let burnerT = 30;
+let burnerT = 30, burnerF = 30, burnFade = 1, burnCool = false, setBurner = null;   // burnCool: over 70 °C the burners wind down gradually (as Circuit 1's pit pressure bleeds off)
 const BURN_COL = t => t < 40 ? new T.Color('#2f7fd0') : t <= 70 ? new T.Color('#f08a24') : new T.Color('#d8322b');
 const BURN_CSS = t => t < 40 ? '#2f7fd0' : t <= 70 ? '#e07b14' : '#d8322b';
 {
   const el = document.createElement('div'); el.className = 'vcard btemp'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Burner temperature');
   el.innerHTML = '<h3>BURNER TEMPERATURE</h3><div class="tv"><span>30</span><small>°C</small></div><div class="row"><button type="button" aria-label="Lower temperature">−</button><input type="range" min="0" max="150" step="1" value="30" aria-label="Burner temperature, °C"><button type="button" aria-label="Raise temperature">+</button></div><div class="scale"><i style="background:#2f7fd0"></i><i style="background:#f08a24"></i><i style="background:#d8322b"></i></div><div class="lg"><span>&lt;40 blue</span><span>40–70 orange</span><span>&gt;70 red</span></div>';
   const [minus, plus] = el.querySelectorAll('button'), slider = el.querySelector('input'), tv = el.querySelector('.tv');
-  const num = tv.querySelector('span'); const set = v => { const before = burnerT; burnerT = Math.max(0, Math.min(150, Math.round(v))); slider.value = burnerT; num.textContent = burnerT; tv.style.color = BURN_CSS(burnerT); if (burnerT > 70 && before <= 70) { S.burn.a = S.burn.b = false; warn('⚠ Burner temperature above 70 °C — both H₂ burners switched OFF.'); } if (before !== burnerT) { num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop'); } };
+  const num = tv.querySelector('span'); const set = (v, auto = false) => { const before = burnerT; if (!auto) burnerF = Math.max(0, Math.min(150, v)); burnerT = Math.max(0, Math.min(150, Math.round(v))); slider.value = burnerT; num.textContent = burnerT; tv.style.color = BURN_CSS(burnerT); if (!auto && burnerT > 70 && !burnCool) { burnCool = true; S.burn.a = S.burn.b = false; warn('⚠ Burner temperature above 70 °C — the H₂ burners are winding down; the temperature falls gradually.'); } else if (!auto && burnerT <= 70) burnCool = false; if (before !== burnerT) { num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop'); } };
   slider.addEventListener('input', () => set(+slider.value)); minus.onclick = () => set(burnerT - 5); plus.onclick = () => set(burnerT + 5);
-  pin(el, 1157, 900); set(30);   // client: in the open space under the blowers, clear of 110 and the pipes
+  pin(el, 1157, 900); set(30); setBurner = set;   // client: in the open space under the blowers, clear of 110 and the pipes
 }
 // Realistic burner unit seen from above: brushed-steel housing with bolts, a glass inspection window over the
 // catalyst bed with live flames, and a digital temperature display. Flame colour follows the client's bands:
@@ -993,9 +993,9 @@ const steelSheet = (() => {                            // brushed steel, drawn o
   return c;
 })();
 function burnerLook(p, dt) {
-  const band = burnerT < 40 ? 0 : burnerT <= 70 ? 1 : 3, fx = BAND_FX[band], now = performance.now();
-  p.mat.color.set('#59646a'); p.mat.emissive.set(fx.mid); p.mat.emissiveIntensity = [0, .12, .28, 0][band];
-  p.glow.material.color.set(fx.mid); p.glow.material.opacity = [.05, .22, .42, 0][band] * (.85 + .15 * Math.sin(now / 160));
+  const band = burnCool && burnFade < .04 ? 3 : burnerT < 40 ? 0 : burnerT <= 70 ? 1 : 2, fx = BAND_FX[band], now = performance.now(), fade = burnCool ? burnFade : 1;
+  p.mat.color.set('#59646a'); p.mat.emissive.set(fx.mid); p.mat.emissiveIntensity = [0, .12, .28, 0][band] * fade;
+  p.glow.material.color.set(fx.mid); p.glow.material.opacity = [.05, .22, .42, 0][band] * fade * (.85 + .15 * Math.sin(now / 160));
   const f = p.face; if (!f || now - (f.at || 0) < 70) return; f.at = now;      // ~14 fps flame animation
   const g = f.c.getContext('2d'), W = f.c.width, H = f.c.height, t = now / 1000, R = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   g.clearRect(0, 0, W, H); g.save();
@@ -1014,7 +1014,7 @@ function burnerLook(p, dt) {
   if (band === 1 || band === 2) { const hg = g.createRadialGradient(W / 2, wy + wh, 10, W / 2, wy + wh, ww * .7); hg.addColorStop(0, band === 2 ? 'rgba(255,90,30,.55)' : 'rgba(255,150,40,.35)'); hg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = hg; g.fillRect(wx, wy, ww, wh); }
   g.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 7; i++) {                                                     // a row of burner nozzles with flames
-    const x = wx + 42 + i * (ww - 84) / 6, base = wy + wh - 22, fl = .8 + .14 * Math.sin(t * 9 + i * 1.7) + .08 * Math.sin(t * 23 + i), h = fx.h * fl, w = 16 + fx.h * .1, sway = Math.sin(t * 5 + i * 2.1) * w * .25;
+    const x = wx + 42 + i * (ww - 84) / 6, base = wy + wh - 22, fl = .8 + .14 * Math.sin(t * 9 + i * 1.7) + .08 * Math.sin(t * 23 + i), h = fx.h * fl * fade, w = 16 + fx.h * .1, sway = Math.sin(t * 5 + i * 2.1) * w * .25;
     const fg = g.createLinearGradient(0, base, 0, base - h); fg.addColorStop(0, fx.core); fg.addColorStop(.35, fx.mid); fg.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = fg; g.globalAlpha = .9; g.beginPath(); g.moveTo(x - w, base); g.bezierCurveTo(x - w, base - h * .45, x - w * .2 + sway, base - h * .7, x + sway * 1.6, base - h);
     g.bezierCurveTo(x + w * .2 + sway, base - h * .7, x + w, base - h * .45, x + w, base); g.closePath(); g.fill();
@@ -1250,6 +1250,8 @@ function frame(now) {
   flows.exq = S.on.exb && S.open.vexA && S.open.vexB && S.open.v58 && S.open.v123 ? 200 * sp('exb') : 0; flows.aiuQ = S.on.aiu && S.open.kl ? 250 * sp('aiu') : 0;
   if (crack114 && S.open.v114 && S.open.v117) { flows.toCompt = flows.qm * .2; flows.recirc = flows.qm - flows.toCompt; }
   stepPit(S.pit, flows, S.running ? dt * SIM_SPEED / 3600 : 0, dt, S.running, S.burn);
+  burnFade += ((burnCool ? 0 : 1) - burnFade) * (1 - Math.exp(-dt / 1.6));   // flames shrink away over a few seconds, not at once
+  if (burnCool && burnerF > 30.4) { burnerF = 30 + (burnerF - 30) * Math.exp(-dt * .12); if (Math.round(burnerF) !== burnerT) setBurner(burnerF, true); }   // then the temperature eases back down
   S.pit.Ta = S.pit.Tb = burnerT;            // the burners run at the temperature set in the box
   reach();
 

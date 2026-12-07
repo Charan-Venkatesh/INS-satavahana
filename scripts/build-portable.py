@@ -17,7 +17,7 @@ for page in ('ventilation','cooling'):
  (dist/vn).write_text(vc);extra[page]=vn
  ph=re.sub(r'<script(?: type="module")? src="'+page+r'(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>','<script src="'+vn+'"></script>',(dist/(page+'.html')).read_text());(dist/(page+'.html')).write_text(ph)
 vname=extra['ventilation']
-html=(dist/'index.html').read_text();css=(dist/'style.css').read_text()
+html=(dist/'agitation.html').read_text();css=(dist/'style.css').read_text()
 paths=sorted(set(re.findall(r'assets/[A-Za-z0-9_.\-/]+',code+html)),key=len,reverse=True)
 embedded=[]
 for rel in paths:
@@ -31,7 +31,7 @@ html=re.sub(r'<link rel="manifest"[^>]*>','',html)
 html=html.replace('<link rel="stylesheet" href="style.css">','<style>'+css+'</style>')
 code=re.sub(r'</script',r'<\/script',code,flags=re.I)
 html=re.sub(r'<script(?: type="module")? src="app(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>',lambda _: '<script>window.BATTERY_PORTABLE=true;</script><script>'+code+'</script>',html)
-online=(dist/'index.html').read_text();online=re.sub(r'<script type="importmap">.*?</script>','',online,flags=re.S);online=re.sub(r'<script(?: type="module")? src="app(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>','<script src="'+bundle_name+'"></script>',online);(dist/'index.html').write_text(online)
+online=(dist/'agitation.html').read_text();online=re.sub(r'<script type="importmap">.*?</script>','',online,flags=re.S);online=re.sub(r'<script(?: type="module")? src="app(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>','<script src="'+bundle_name+'"></script>',online);(dist/'agitation.html').write_text(online)
 output=offline/'Battery-Agitation-Offline.html';output.write_text(html)
 readme='''BATTERY AGITATION — ONLINE AND OFFLINE
 
@@ -55,19 +55,19 @@ Interactive 3D requires a modern browser with WebGL. If unavailable, the supplie
 with zipfile.ZipFile(offline/'Battery-Agitation-Offline.zip','w',zipfile.ZIP_DEFLATED) as z:
  z.write(output,output.name);z.writestr('START-HERE.txt',readme)
 # Build a versioned cache list. Download bundles are deliberately not duplicated in browser storage.
-core=['./'+bundle_name,'./'+vname,'./'+extra['cooling'],'./','./index.html','./ventilation.html','./cooling.html','./style.css','./app.js','./app.bundle.js','./offline-support.js','./airflow3d.js','./battery-bubbles.js','./manifest.webmanifest']
+core=['./'+bundle_name,'./'+vname,'./'+extra['cooling'],'./','./index.html','./agitation.html','./ventilation.html','./cooling.html','./style.css','./app.js','./app.bundle.js','./offline-support.js','./airflow3d.js','./battery-bubbles.js','./manifest.webmanifest']
 core+=['./'+str(p.relative_to(dist)).replace('\\','/') for p in sorted((dist/'assets').rglob('*')) if p.is_file()]
 hash_=hashlib.sha256()
 for rel in core:
  if rel!='./':hash_.update((dist/rel[2:]).read_bytes())
 version='battery-3d-'+hash_.hexdigest()[:16]
 sw='''const CACHE=__VERSION__;const CORE=__CORE__;
-async function prepare(){const cache=await caches.open(CACHE);await Promise.all(CORE.map(async path=>{const response=await fetch(new Request(path,{credentials:'same-origin',cache:'reload'}));if(!response.ok)throw new Error('Offline asset failed');const content=response.headers.get('content-type')||'';if(!path.endsWith('.html')&&path!=='./'&&content.includes('text/html'))throw new Error('Login page is not an offline asset');if(path==='./'||path.endsWith('.html')){const text=await response.clone().text();if(!text.includes('bundle.js')&&!text.includes('app.js'))throw new Error('Sign in before offline preparation')}await cache.put(path,response)}));await self.skipWaiting()}
+async function prepare(){const cache=await caches.open(CACHE);await Promise.all(CORE.map(async path=>{const response=await fetch(new Request(path,{credentials:'same-origin',cache:'reload'}));if(!response.ok)throw new Error('Offline asset failed');const content=response.headers.get('content-type')||'';if(!path.endsWith('.html')&&path!=='./'&&content.includes('text/html'))throw new Error('Login page is not an offline asset');if(path==='./'||path.endsWith('.html')){const text=await response.clone().text();if(!text.includes('bundle.js')&&!text.includes('app.js')&&!text.includes('data-ins-page'))throw new Error('Sign in before offline preparation')}await cache.put(path,response)}));await self.skipWaiting()}
 self.addEventListener('install',event=>event.waitUntil(prepare()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('battery-3d-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();for(const client of await self.clients.matchAll())client.postMessage({type:'OFFLINE_READY'})})()));
 self.addEventListener('message',event=>{if(event.data?.type==='CHECK_OFFLINE')event.source?.postMessage({type:'OFFLINE_READY'})});
 self.addEventListener('fetch',event=>{const request=event.request,url=new URL(request.url);if(request.method!=='GET'||url.origin!==self.location.origin||url.pathname.includes('/offline/'))return;
- if(request.mode==='navigate'){const page=url.pathname.endsWith('ventilation.html')?'./ventilation.html':url.pathname.endsWith('cooling.html')?'./cooling.html':'./';event.respondWith((async()=>{try{const response=await fetch(request);if(response.ok&&(response.headers.get('content-type')||'').includes('text/html')){const text=await response.clone().text();if(text.includes('bundle.js')||text.includes('app.js'))(await caches.open(CACHE)).put(page,response.clone())}return response}catch{return(await caches.open(CACHE)).match(page)}})());return}
+ if(request.mode==='navigate'){const page=url.pathname.endsWith('agitation.html')?'./agitation.html':url.pathname.endsWith('ventilation.html')?'./ventilation.html':url.pathname.endsWith('cooling.html')?'./cooling.html':'./';event.respondWith((async()=>{try{const response=await fetch(request);if(response.ok&&(response.headers.get('content-type')||'').includes('text/html')){const text=await response.clone().text();if(text.includes('bundle.js')||text.includes('app.js')||text.includes('data-ins-page'))(await caches.open(CACHE)).put(page,response.clone())}return response}catch{return(await caches.open(CACHE)).match(page)}})());return}
  event.respondWith((async()=>{const cache=await caches.open(CACHE);try{const response=await fetch(request);if(response.ok)cache.put(request,response.clone());return response}catch{return(await cache.match(request,{ignoreSearch:true}))||Response.error()}})())});   // network first: online always gets fresh files, offline uses the saved copy
 '''.replace('__VERSION__',json.dumps(version)).replace('__CORE__',json.dumps(core))
 (dist/'sw.js').write_text(sw)

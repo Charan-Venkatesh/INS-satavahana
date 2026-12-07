@@ -53,6 +53,8 @@ ${[1, 2, 3, 4, 5, 6, 7, 8].map(i => `.vm-grid li:nth-child(${i}){animation-delay
 }
 
 export function modePicker({ name, label = '', modes: M, onOpen, list = false, header = document.querySelector('header') }) {
+  const want = new URLSearchParams(location.search).get('mode');   // deep link (entry screen, previews): ?mode=4 opens that mode directly, once
+  if (want && M[want]) { history.replaceState(null, '', location.pathname); setTimeout(() => onOpen(Number(want))); return { close() {} }; }
   css();
   const keys = Object.keys(M).map(Number);
   const ui = document.createElement('div'); ui.className = 'vm'; ui.setAttribute('role', 'dialog'); ui.setAttribute('aria-labelledby', name ? 'vm-name' : 'vm-ask');

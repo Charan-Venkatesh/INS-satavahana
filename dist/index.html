@@ -1,7 +1,402 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#eff3ef"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icon-192.png"><link rel="icon" href="assets/icon-192.png"><title>Battery Agitation · Touchscreen</title><link rel="stylesheet" href="style.css"><style>.screens{display:flex;gap:6px}.screens a{display:flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #cad8cd;border-radius:8px;background:#fff;color:#1f3a33;font:600 14px Arial,sans-serif;text-decoration:none}.screens a[aria-current=page]{background:#1f3a33;border-color:#1f3a33;color:#fff}.screens .long{margin-left:4px}@media(max-width:900px){.screens .long{display:none}}@media(max-width:520px){header .header-title{left:112px!important;right:104px;transform:translateY(-50%)!important;font-size:13px!important;white-space:normal!important;text-align:center;line-height:1.2}.screens a{padding:0 11px}}body.offline-file .screens{display:none}@media(min-width:2500px){.screens{gap:12px}.screens a{min-height:76px;padding:0 28px;font-size:24px;border-radius:12px}}</style></head><body>
-<header><div class="brand"><nav class="screens" aria-label="Screens"><a href="./" aria-current="page">1<span class="long">· Agitation</span></a><a href="ventilation.html">2<span class="long">· Ventilation</span></a><a href="cooling.html">3<span class="long">· Cooling</span></a></nav></div><h1 class="header-title">Battery Agitation System</h1><div class="top-actions"><button id="start" aria-pressed="false">▶ Start</button><button id="view-top" aria-pressed="true">Top view</button><button id="view-front" aria-pressed="false">Front view · 3D</button><button id="controls-toggle" aria-controls="inspector" aria-expanded="false">☷ Controls</button><button id="fullscreen">⛶ Full screen</button></div></header>
-<main><section id="circuit" aria-label="Locked top-view battery agitation circuit"><div class="canvas-info"><span class="live-dot"></span><span id="flow-status">READY · PRESS START</span></div><div id="viewport"></div><div id="labels" aria-label="Circuit parts"></div><div class="error" id="error" hidden></div></section>
-<aside id="inspector"><div class="panel-top"><span class="eyebrow">COMPONENT INSPECTOR</span><button id="clear" aria-label="Clear selected part">×</button></div><label class="part-chooser">Choose a part<select id="component-select" aria-label="Choose a part"><option value="">System overview</option></select></label><div id="detail" aria-live="polite"></div><div class="system-controls"><div class="eyebrow">DISPLAY CONTROLS</div><button id="air" aria-pressed="false"><span>▶</span> Start</button><button id="labels-toggle" aria-pressed="false">☷ &nbsp; Show drawing labels</button><button id="reset">↺ &nbsp; Reset demonstration</button><button id="reference">▧ &nbsp; Reference drawing</button><a class="offline-download" href="offline/Battery-Agitation-Offline.html" download>↓ Download offline copy</a><p id="offline-status" role="status">Preparing offline access…</p><div class="panel-note">The circuit stays fixed when touched.<br>Only selected controls and air particles move.</div></div></aside></main>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f9fc">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/logo-satavahana.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<title>INS Sathavahana · Battery Systems Training</title>
+<style>
+:root{
+  --navy-950:#061631;--navy-900:#0a2550;--navy-800:#103468;--navy-700:#1b4a8a;--navy-600:#2c63ad;
+  --gold:#b8901f;--gold-hi:#d9b349;--gold-lo:#8f6d12;--ivory:#fffdf7;--ink:#0d2a52;--slate:#53698a;--mist:#6b809f;--line:#0d2a5214;
+  --u:clamp(10px,min(1.05vw,1.9vh),30px);           /* one unit: scales from phone to a 120-inch TV */
+  --ease:cubic-bezier(.22,.9,.24,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{min-height:100dvh;overflow-x:hidden;max-width:100vw;color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  background:radial-gradient(110% 80% at 50% 0%,#ffffff 0%,#f6f8fc 45%,#e9eff7 100%);-webkit-font-smoothing:antialiased}
+.serif{font-family:"Trajan Pro","Cinzel","Optima","Palatino Linotype",Palatino,Georgia,serif}
+.deva{font-family:"Kohinoor Devanagari","Nirmala UI","Mangal","Noto Sans Devanagari","Devanagari Sangam MN",sans-serif}
 
-<dialog id="reference-dialog"><div class="dialog-head"><h2>Reference circuit</h2><button id="close-reference">Close ×</button></div><img src="assets/circuit-reference.jpg" alt="Supplied Battery Agitation System drawing"><p>Drawing setpoints are displayed as supplied. The battery connections are a visual assembly of the “To the Cells” branches; bank quantity and physical routing are not measured.</p></dialog>
-<script src="app.e90cf1297849.bundle.js"></script></body></html>
+/* ---------- backdrop: compass rose watermark, star field, the sea ---------- */
+.backdrop{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.rose{position:absolute;left:50%;top:54%;width:min(92vh,92vw);aspect-ratio:1;transform:translate(-50%,-50%);opacity:.09;animation:spin 240s linear infinite}
+@keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.sea{position:absolute;left:0;right:0;bottom:0;height:24vh}
+.sea path{fill:none;stroke-width:1.2}
+.sea .w1{stroke:#2c63ad40;animation:drift 18s linear infinite}
+.sea .w2{stroke:#b8901f45;animation:drift 26s linear infinite reverse}
+.sea .w3{stroke:#2c63ad26;animation:drift 34s linear infinite}
+@keyframes drift{to{transform:translateX(-50%)}}
+.grain{position:absolute;inset:0;background-image:radial-gradient(#0d2a520a 1px,transparent 1px);background-size:4px 4px;opacity:.6}
+
+/* ---------- intro: namaskar welcome ---------- */
+.intro{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(80% 70% at 50% 42%,#ffffff 0%,#f4f7fb 55%,#e4ecf6 100%);
+  transition:opacity 1s var(--ease),visibility 1s;cursor:pointer}
+.intro.done{opacity:0;visibility:hidden}
+.intro-stage{display:flex;flex-direction:column;align-items:center;text-align:center;gap:min(calc(var(--u)*1.2),1.6vh);padding:0 4vw}
+.intro .halo{position:absolute;left:50%;top:41%;width:calc(var(--u)*34);aspect-ratio:1;transform:translate(-50%,-50%) scale(.4);border-radius:50%;
+  background:radial-gradient(circle,#f1d27a66 0%,#e9c76126 35%,transparent 68%);opacity:0;animation:halo 2.4s .5s var(--ease) forwards}
+@keyframes halo{to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+.intro .crest{position:relative;height:min(calc(var(--u)*19),30vh);filter:drop-shadow(0 calc(var(--u)*.8) calc(var(--u)*2) #0d2a5240);opacity:0;transform:translateY(calc(var(--u)*3)) scale(.86);
+  animation:rise 1.6s .35s var(--ease) forwards}
+@keyframes rise{to{opacity:1;transform:none}}
+.intro .shine{position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,#fff6 50%,transparent 65%);background-size:250% 100%;background-position:150% 0;
+  -webkit-mask:url(assets/logo-satavahana.png) center/contain no-repeat;mask:url(assets/logo-satavahana.png) center/contain no-repeat;animation:shine 1.5s 1.9s ease-in-out forwards}
+@keyframes shine{to{background-position:-50% 0}}
+.namaskar{font-size:min(calc(var(--u)*4.6),11vw,7vh);font-weight:600;color:var(--gold);letter-spacing:.02em;text-shadow:0 calc(var(--u)*.15) calc(var(--u)*1.2) #b8901f33;
+  opacity:0;transform:translateY(calc(var(--u)*1));animation:fadeUp 1.1s 2.2s var(--ease) forwards}
+.namaskar small{display:block;margin-top:calc(var(--u)*.3);font:500 calc(var(--u)*1.25)/1.2 "Segoe UI",system-ui,sans-serif;letter-spacing:.5em;color:var(--mist);text-transform:uppercase;text-shadow:none}
+.welcome{font-size:calc(var(--u)*1.35);letter-spacing:.42em;text-transform:uppercase;color:var(--mist);opacity:0;animation:fadeUp 1s 3.3s var(--ease) forwards}
+.intro-title{font-size:min(calc(var(--u)*4.4),6.4vw,7vh);white-space:nowrap;letter-spacing:.16em;font-weight:700;color:var(--navy-900);line-height:1.05;opacity:0;animation:track 1.6s 3.7s var(--ease) forwards}
+@keyframes track{from{opacity:0;letter-spacing:.4em;filter:blur(6px)}to{opacity:1;letter-spacing:.16em;filter:none}}
+.rule{width:calc(var(--u)*22);height:2px;background:linear-gradient(90deg,transparent,var(--gold),var(--gold-hi),var(--gold),transparent);transform:scaleX(0);animation:rule 1.2s 4.3s var(--ease) forwards}
+@keyframes rule{to{transform:scaleX(1)}}
+.motto{font-size:calc(var(--u)*1.5);color:var(--gold);opacity:0;animation:fadeUp 1s 4.8s var(--ease) forwards}
+.motto i{display:block;font:italic 400 calc(var(--u)*1)/1.4 Georgia,serif;color:var(--slate);letter-spacing:.06em;margin-top:calc(var(--u)*.2)}
+@keyframes fadeUp{to{opacity:1;transform:none}}
+.skip{position:absolute;right:calc(var(--u)*2);bottom:calc(var(--u)*2);font:600 calc(var(--u)*1)/1 system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--slate);
+  background:#ffffffcc;border:1px solid #0d2a5222;border-radius:999px;padding:calc(var(--u)*.8) calc(var(--u)*1.5);cursor:pointer;backdrop-filter:blur(6px)}
+.skip:hover,.skip:focus-visible{color:var(--navy-900);border-color:var(--gold);outline:none}
+.progress{position:absolute;left:0;bottom:0;height:3px;width:100%;background:linear-gradient(90deg,var(--gold-lo),var(--gold-hi));transform-origin:left;transform:scaleX(0);animation:prog 6.6s linear forwards}
+@keyframes prog{to{transform:scaleX(1)}}
+
+/* ---------- selection screen ---------- */
+body:has(.page.ready){background:#fff}
+body:has(.page.ready) .backdrop{opacity:0;transition:opacity .8s}
+.page{position:relative;z-index:1;min-height:100dvh;display:grid;grid-template-rows:auto auto 1fr auto}
+
+/* slim navy service band */
+.band{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*2);padding:calc(var(--u)*.55) calc(var(--u)*3);
+  background:linear-gradient(90deg,var(--navy-950),var(--navy-800) 50%,var(--navy-950));color:#dfe8f5;font:600 calc(var(--u)*.82)/1.2 system-ui,sans-serif;letter-spacing:.26em;text-transform:uppercase}
+.band .hin{font-family:"Kohinoor Devanagari","Nirmala UI","Mangal","Noto Sans Devanagari",sans-serif;letter-spacing:.04em;text-transform:none;font-size:calc(var(--u)*.95);color:var(--gold-hi);margin-right:calc(var(--u)*.8)}
+.band .clock{font-variant-numeric:tabular-nums;letter-spacing:.16em}.band .clock b{color:#fff;margin-right:calc(var(--u)*.9)}
+
+/* header: two crests, INS Sathavahana */
+header{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:calc(var(--u)*2);
+  padding:calc(var(--u)*.95) calc(var(--u)*3) calc(var(--u)*1.1);background:#fff}
+header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent 3%,var(--gold-lo) 20%,var(--gold-hi) 50%,var(--gold-lo) 80%,transparent 97%)}
+.logo{--lh:calc(var(--u)*7.4);height:var(--lh);display:flex;align-items:center;gap:calc(var(--u)*1)}
+.logo.l{justify-self:start}.logo.r{justify-self:end;flex-direction:row-reverse}
+.logo img{height:var(--lh);width:auto;max-width:28vw;object-fit:contain;filter:drop-shadow(0 calc(var(--u)*.25) calc(var(--u)*.6) #0d2a5233)}
+.title{text-align:center}
+.title .kicker{font:700 calc(var(--u)*.9)/1 system-ui,sans-serif;letter-spacing:.42em;text-transform:uppercase;color:var(--gold)}
+.title h1{margin:calc(var(--u)*.5) 0 calc(var(--u)*.4);font-size:calc(var(--u)*3.3);font-weight:600;letter-spacing:.16em;line-height:1;color:var(--navy-900)}
+.title .sub{font:600 calc(var(--u)*.98)/1.3 system-ui,sans-serif;letter-spacing:.26em;text-transform:uppercase;color:var(--slate)}
+
+/* main */
+main{display:flex;flex-direction:column;justify-content:center;gap:calc(var(--u)*1.4);padding:calc(var(--u)*1.5) calc(var(--u)*3.5) calc(var(--u)*1.5);width:100%;max-width:calc(var(--u)*128);margin:0 auto}
+.hello{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*1.6)}
+.hello h2{font-size:calc(var(--u)*1.8);font-weight:600;letter-spacing:.12em;color:var(--navy-900);line-height:1.1;white-space:nowrap}
+.hello .hrule{flex:1;max-width:calc(var(--u)*22);height:2px;background:linear-gradient(90deg,transparent,var(--gold-hi));position:relative}
+.hello .hrule.r{transform:scaleX(-1)}
+.hello .hrule::after{content:"";position:absolute;right:0;top:50%;width:calc(var(--u)*.6);height:calc(var(--u)*.6);background:var(--gold);transform:translate(50%,-50%) rotate(45deg)}
+
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--u)*1.8)}
+.card{position:relative;display:flex;flex-direction:column;text-decoration:none;color:inherit;border-radius:calc(var(--u)*1.2);overflow:hidden;background:#fff;
+  border:1px solid #e3eaf3;box-shadow:0 1px 2px #0d2a520a,0 calc(var(--u)*.8) calc(var(--u)*2.4) #0d2a520d;
+  transition:transform .45s var(--ease),box-shadow .45s var(--ease),border-color .3s;opacity:0;transform:translateY(calc(var(--u)*2));-webkit-tap-highlight-color:transparent}
+.ready .card{animation:cardIn .9s var(--ease) forwards}
+.ready .card:nth-child(2){animation-delay:.1s}.ready .card:nth-child(3){animation-delay:.2s}
+@keyframes cardIn{to{opacity:1;transform:none}}
+.card:hover,.card:focus-visible{transform:translateY(calc(var(--u)*-.4));border-color:#e6c770;box-shadow:0 calc(var(--u)*1.6) calc(var(--u)*3.4) #0d2a521c;outline:none}
+.card:focus-visible{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--gold-hi),0 calc(var(--u)*2.2) calc(var(--u)*4.4) #0d2a5229}
+.card:active{transform:scale(.985);transition-duration:.12s}
+.shot{position:relative;height:calc(var(--u)*10.8);overflow:hidden;display:grid;place-items:center;
+  background:linear-gradient(180deg,#fbfcfe,#f3f7fc);border-bottom:1px solid #edf1f7}
+.shot::before{content:none;position:absolute;inset:0;opacity:.9;
+  background:radial-gradient(circle,#0d2a521a 1px,transparent 1.4px) 0 0/calc(var(--u)*1.4) calc(var(--u)*1.4);
+  -webkit-mask:radial-gradient(70% 80% at 50% 55%,#000 30%,transparent 80%);mask:radial-gradient(70% 80% at 50% 55%,#000 30%,transparent 80%)}
+.shot::after{content:"";position:absolute;left:18%;right:18%;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent,var(--gold-hi),transparent)}
+.ghost{position:absolute;right:calc(var(--u)*1.2);bottom:calc(var(--u)*-1.6);font:700 calc(var(--u)*7)/1 Georgia,serif;color:transparent;-webkit-text-stroke:1px #0a255017;letter-spacing:.02em;pointer-events:none}
+.art{position:relative;z-index:1;height:calc(var(--u)*7.4);width:auto;overflow:visible;transition:transform .8s var(--ease)}
+.card:hover .art,.card:focus-visible .art{transform:scale(1.07)}
+.art .ln{fill:none;stroke:var(--navy-700);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.art .lq{fill:none;stroke:#4f8fe0;stroke-width:2;stroke-dasharray:4 4}
+.art .gd{fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-dasharray:10 8;opacity:.7;animation:dash 1.6s linear infinite paused}
+.card:hover .art .gd{animation-play-state:running}
+@keyframes dash{to{stroke-dashoffset:-36}}
+.art .bub circle{fill:#3d86e6;opacity:0;animation:bub 2.8s ease-in infinite}
+.art .bub circle:nth-child(2){animation-delay:.6s}.art .bub circle:nth-child(3){animation-delay:1.2s}.art .bub circle:nth-child(4){animation-delay:1.8s}.art .bub circle:nth-child(5){animation-delay:2.3s}
+@keyframes bub{10%{opacity:.9}80%{opacity:.7}100%{opacity:0;transform:translateY(-46px)}}
+.art .fan{transform-origin:80px 50px;animation:whirl 5s linear infinite}
+.card:hover .art .fan{animation-duration:1.6s}
+.art .bl{fill:var(--gold-hi);stroke:var(--gold-lo);stroke-width:1}.art .hub{fill:var(--navy-800)}
+@keyframes whirl{to{transform:rotate(360deg)}}
+.art .loop{transform-origin:80px 50px;animation:whirl 9s linear infinite}
+.art .hd{fill:none;stroke:var(--gold);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.art .drop{fill:#2f7fe6;stroke:#1557c4;stroke-width:1.6}
+.medal{position:absolute;left:calc(var(--u)*1);top:calc(var(--u)*1);z-index:1;display:grid;place-items:center;width:calc(var(--u)*2.6);height:calc(var(--u)*2.6);border-radius:50%;
+  font:700 calc(var(--u)*1.05)/1 Georgia,serif;color:var(--navy-900);background:#fff;border:1.5px solid var(--gold-hi);box-shadow:0 2px 6px #0d2a5214}
+.chip3d{position:absolute;right:calc(var(--u)*1);top:calc(var(--u)*1.1);z-index:1;padding:calc(var(--u)*.4) calc(var(--u)*.8);border-radius:999px;background:#fff;border:1px solid #d6e0ec;
+  font:700 calc(var(--u)*.66)/1 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--slate)}
+.body{display:flex;flex-direction:column;gap:calc(var(--u)*.6);padding:calc(var(--u)*1) calc(var(--u)*1.5) calc(var(--u)*1.3);flex:1}
+.body .tag{font:700 calc(var(--u)*.78)/1 system-ui,sans-serif;letter-spacing:.32em;text-transform:uppercase;color:var(--gold)}
+.body h3{font-size:calc(var(--u)*1.6);line-height:1.15;font-weight:650;color:var(--navy-900)}
+.body p{font-size:calc(var(--u)*.98);line-height:1.5;color:var(--slate)}
+.facts{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.45);list-style:none;margin-top:calc(var(--u)*.2)}
+.facts li{padding:calc(var(--u)*.32) calc(var(--u)*.7);border-radius:999px;background:#f3f6fa;border:1px solid #e6ecf4;color:var(--navy-700);font:600 calc(var(--u)*.78)/1.2 system-ui,sans-serif}
+/* Open circuit: light pill at rest; navy flows in on hover / press */
+.open{position:relative;isolation:isolate;margin-top:auto;display:flex;align-items:center;gap:calc(var(--u)*1);min-height:max(48px,calc(var(--u)*3.2));
+  padding:0 calc(var(--u)*.35) 0 calc(var(--u)*1.5);border-radius:999px;overflow:hidden;background:#f2f6fb;border:1px solid #dbe4ef;color:var(--navy-900);
+  font:700 calc(var(--u)*.86)/1 system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;transition:color .4s var(--ease),border-color .4s,transform .2s}
+.body .open{margin-top:calc(var(--u)*.9)}
+.open::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(180deg,var(--navy-700),var(--navy-900));
+  transform:scaleX(0);transform-origin:left;transition:transform .5s var(--ease)}
+.open i{font-style:normal;flex:1}
+.open b{display:grid;place-items:center;width:calc(var(--u)*2.5);height:calc(var(--u)*2.5);min-width:38px;min-height:38px;border-radius:50%;
+  background:var(--navy-900);color:var(--gold-hi);transition:background .4s,color .4s,transform .45s var(--ease)}
+.open svg{width:46%;height:46%}
+.card:hover .open,.card:focus-visible .open,.card:active .open{color:#fff;border-color:var(--navy-900)}
+.card:hover .open::before,.card:focus-visible .open::before,.card:active .open::before{transform:none}
+.card:hover .open b,.card:focus-visible .open b,.card:active .open b{background:linear-gradient(180deg,var(--gold-hi),var(--gold));color:var(--navy-950);transform:translateX(calc(var(--u)*-.1))}
+.card:hover .open b svg,.card:focus-visible .open b svg{animation:nudge 1s var(--ease) infinite}
+@keyframes nudge{50%{transform:translateX(18%)}}
+.card:active .open{transform:scale(.98)}
+
+/* ---------- wow layer: cursor glow, the sea and a submarine on patrol ---------- */
+.page>*:not(.fx){position:relative;z-index:1}
+.fx{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;opacity:0;transition:opacity 1.2s .3s}
+.ready .fx{opacity:1}
+.glow{position:absolute;left:0;top:0;width:46vmax;height:46vmax;margin:-23vmax 0 0 -23vmax;border-radius:50%;
+  background:radial-gradient(circle,#d9b3491c 0%,#2c63ad0d 38%,transparent 70%);transform:translate(var(--gx,50vw),var(--gy,40vh));transition:opacity .6s;will-change:transform}
+.fx .sea{position:absolute;left:0;bottom:0;width:100%;height:16vh}
+.fx .sea path{fill:url(#seaG)}
+.fx .sea.front path{fill:#2c63ad;opacity:.06}
+.fx .w{animation:swell 22s linear infinite}.fx .w2{animation-duration:15s;animation-direction:reverse}
+@keyframes swell{to{transform:translateX(-1600px)}}
+.sub-run{position:absolute;left:0;bottom:calc(16vh*.36);width:max(140px,12vw);animation:patrol 70s linear infinite}
+.subm{width:100%;fill:var(--navy-900);opacity:.14;animation:bob 5s ease-in-out infinite}
+@keyframes patrol{from{transform:translateX(-16vw)}to{transform:translateX(104vw)}}
+@keyframes bob{50%{transform:translateY(5px) rotate(-.6deg)}}
+.ping{position:fixed;z-index:50;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;pointer-events:none;border:2px solid var(--gold-hi);animation:ping2 .9s var(--ease) forwards}
+.ping.b{border-color:var(--navy-600);animation-delay:.12s;opacity:0}
+@keyframes ping2{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(9)}}
+
+/* national tricolour hairline under the navy band */
+.page>.band{position:relative;z-index:3}
+.band::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:3px;z-index:2;background:linear-gradient(90deg,#ff9933 0 33.33%,#fff 33.33% 66.66%,#138808 66.66%)}
+/* title: a gold glint passes over INS SATHAVAHANA */
+.ready .title h1{background:linear-gradient(100deg,var(--navy-900) 0 42%,var(--gold-hi) 49%,#fff6d8 50%,var(--gold-hi) 51%,var(--navy-900) 58% 100%) 0 0/300% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:glint 7s 1s var(--ease) infinite}
+@keyframes glint{0%{background-position:100% 0}35%,100%{background-position:0 0}}
+/* crests come alive under the cursor */
+.logo img{transition:transform .6s var(--ease),filter .6s}
+.logo:hover img{transform:translateY(calc(var(--u)*-.3)) scale(1.06);filter:drop-shadow(0 calc(var(--u)*.6) calc(var(--u)*1) #b8901f55)}
+/* cards: 3-D tilt toward the cursor and a light that follows it */
+.cards{perspective:1400px}
+.card.in{animation:none;opacity:1}
+.card.tilt{transition:transform .12s linear,box-shadow .45s var(--ease),border-color .3s}
+.shot::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;
+  background:radial-gradient(circle calc(var(--u)*14) at var(--px,50%) var(--py,30%),#d9b34926,transparent 70%)}
+.card:hover .shot::before{opacity:1}
+.card .shot,.card .body{transform-style:preserve-3d}
+
+/* footer */
+footer [hidden]{display:none!important}
+footer{display:grid;grid-template-columns:1fr;justify-items:center;align-items:center;gap:calc(var(--u)*2);padding:calc(var(--u)*.7) calc(var(--u)*3) calc(var(--u)*.8);
+  border-top:1px solid #e6edf680;background:transparent;font:600 calc(var(--u)*.85)/1.3 system-ui,sans-serif;color:var(--slate)}
+footer .status{display:flex;align-items:center;gap:calc(var(--u)*.7);letter-spacing:.18em;text-transform:uppercase}
+footer .dot{width:calc(var(--u)*.6);height:calc(var(--u)*.6);border-radius:50%;background:#1fa25a;box-shadow:0 0 0 0 #1fa25a88;animation:ping 2s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 calc(var(--u)*.7) #1fa25a00}100%{box-shadow:0 0 0 0 #1fa25a00}}
+footer .motto-f{text-align:center;color:var(--gold);font-size:calc(var(--u)*1.05)}
+footer .motto-f span{display:block;font:italic 400 calc(var(--u)*.82)/1.3 Georgia,serif;color:var(--slate);letter-spacing:.06em}
+footer .right{justify-self:end}
+.replay{display:inline-flex;align-items:center;gap:calc(var(--u)*.6);background:#fff;border:1.5px solid var(--navy-800);border-radius:999px;padding:calc(var(--u)*.6) calc(var(--u)*1.3);transition:background .3s,color .3s,border-color .3s;
+  color:var(--navy-800);font:700 calc(var(--u)*.78)/1 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;cursor:pointer;min-height:40px}
+.replay:hover,.replay:focus-visible{background:var(--navy-900);border-color:var(--navy-900);color:#fff;outline:none}
+.replay:focus-visible{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--gold-hi)}
+.replay svg{transition:transform .6s var(--ease)}.replay:hover svg{transform:rotate(-300deg)}
+.replay:hover svg,.replay:focus-visible svg{color:var(--gold-hi)}
+.replay svg{width:1.3em;height:1.3em}
+
+/* tablets, portrait screens, phones */
+@media (max-width:1100px),(max-aspect-ratio:1/1){
+  :root{--u:clamp(9px,2.1vw,15px)}
+  .cards{grid-template-columns:1fr;max-width:calc(var(--u)*48);margin:0 auto;width:100%}
+  .card{flex-direction:row}.shot{width:42%;height:auto;min-height:calc(var(--u)*15)}
+  .title h1{font-size:calc(var(--u)*2.6);letter-spacing:.1em}
+  footer{grid-template-columns:1fr;text-align:center;gap:calc(var(--u)*.7)}footer .status,footer .right{justify-self:center}
+}
+@media (max-width:600px){
+  .band{padding:calc(var(--u)*.5) calc(var(--u)*1.2);letter-spacing:.14em}.band .en{display:none}
+  header{padding:calc(var(--u)*1) calc(var(--u)*1.2);gap:calc(var(--u)*.8)}
+  .logo{--lh:calc(var(--u)*4.8)}
+  .title h1{font-size:calc(var(--u)*2.05)}.title .kicker{font-size:calc(var(--u)*.72);letter-spacing:.24em}.title .sub{font-size:calc(var(--u)*.8);letter-spacing:.14em}
+  main{padding:calc(var(--u)*1.6) calc(var(--u)*1.2)}
+  .card{flex-direction:column}.shot{width:100%;min-height:0;height:calc(var(--u)*13)}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body data-ins-page="home">
+
+<div class="backdrop" aria-hidden="true">
+  <svg class="rose" viewBox="-100 -100 200 200">
+    <g fill="none" stroke="#b8901f" stroke-width=".5">
+      <circle r="96"/><circle r="88"/><circle r="60" stroke-dasharray="1 3"/>
+      <path d="M0-96L8-8 96 0 8 8 0 96-8 8-96 0-8-8Z"/><path d="M68-68L6-6 68 68 6 6-68 68-6 6-68-68-6-6Z" opacity=".6"/>
+    </g>
+  </svg>
+  <svg class="sea" viewBox="0 0 2400 200" preserveAspectRatio="none">
+    <path class="w1" d="M0 120 Q150 80 300 120 T600 120 T900 120 T1200 120 T1500 120 T1800 120 T2100 120 T2400 120"/>
+    <path class="w2" d="M0 150 Q150 115 300 150 T600 150 T900 150 T1200 150 T1500 150 T1800 150 T2100 150 T2400 150"/>
+    <path class="w3" d="M0 178 Q150 150 300 178 T600 178 T900 178 T1200 178 T1500 178 T1800 178 T2100 178 T2400 178"/>
+  </svg>
+  <div class="grain"></div>
+</div>
+
+<!-- namaskar welcome: plays on opening, tap anywhere or Skip to go straight in -->
+<section class="intro" id="intro" aria-label="Welcome">
+  <div class="halo"></div>
+  <div class="intro-stage">
+    <div class="crest" style="position:relative">
+      <img src="assets/logo-satavahana.png" alt="INS Satavahana crest" style="height:100%;display:block">
+      <div class="shine"></div>
+    </div>
+    <div class="namaskar deva">नमस्कार<small>Namaskar</small></div>
+    <div class="welcome">Welcome to</div>
+    <div class="intro-title serif">INS SATHAVAHANA</div>
+    <div class="rule"></div>
+    <div class="motto deva">आभ्यासात् सिद्धिः<i>Perfection through practice</i></div>
+  </div>
+  <button class="skip" id="skip" type="button">Skip ›</button>
+  <div class="progress"></div>
+</section>
+
+<div class="page" id="page">
+  <div class="fx" aria-hidden="true">
+    <div class="glow" id="glow"></div>
+    <svg class="sea" viewBox="0 0 1600 160" preserveAspectRatio="none">
+      <defs><linearGradient id="seaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c63ad" stop-opacity=".09"/><stop offset="1" stop-color="#0a2550" stop-opacity=".13"/></linearGradient></defs>
+      <g class="w w1"><path d="M0 70Q100.0 36 200 70T400 70T600 70T800 70T1000 70T1200 70T1400 70T1600 70T1800 70T2000 70T2200 70T2400 70T2600 70T2800 70T3000 70T3200 70V160H0Z"/></g>
+    </svg>
+    <div class="sub-run"><svg class="subm" viewBox="0 0 320 70">
+      <path d="M150 34V18q1-6 9-6h26q6 0 8 6l5 16Z"/><path d="M168 12V0h5v6h6v-6"/>
+      <path d="M16 46q14-12 60-12h170q60 2 70 12-10 10-70 12H76q-46 0-60-12Z"/><path d="M18 46L2 34v24Z"/><path d="M193 22h22v4h-22Z"/>
+    </svg></div>
+    <svg class="sea front" viewBox="0 0 1600 160" preserveAspectRatio="none">
+      <g class="w w2"><path d="M0 92Q80.0 64 160 92T320 92T480 92T640 92T800 92T960 92T1120 92T1280 92T1440 92T1600 92T1760 92T1920 92T2080 92T2240 92T2400 92T2560 92T2720 92T2880 92T3040 92T3200 92V160H0Z"/></g>
+    </svg>
+  </div>
+  <div class="band">
+    <div><span class="hin">भारतीय नौसेना</span><span class="en">Indian Navy · Eastern Naval Command</span></div>
+    <div class="clock" id="clock"><b>--:--</b><span></span></div>
+  </div>
+
+  <header>
+    <div class="logo l">
+      <img src="assets/logo-enc.png" alt="Indian Navy crest — Eastern Naval Command">
+    </div>
+    <div class="title">
+      <div class="kicker">Battery Systems Trainer</div>
+      <h1 class="serif">INS SATHAVAHANA</h1>
+      <div class="sub">Submarine Battery Systems · Training Simulator</div>
+    </div>
+    <div class="logo r">
+      <img src="assets/logo-satavahana.png" alt="INS Satavahana crest">
+    </div>
+  </header>
+
+  <main>
+    <div class="hello"><span class="hrule" aria-hidden="true"></span><h2 class="serif">Select a circuit</h2><span class="hrule r" aria-hidden="true"></span></div>
+
+    <nav class="cards" aria-label="Circuits">
+      <a class="card" href="agitation.html" data-key="1">
+        <div class="shot"><svg class="art a1" viewBox="0 0 160 100" aria-hidden="true"><path class="ln" d="M8 84H40V62"/><rect class="ln" x="52" y="24" width="56" height="64" rx="6"/><path class="ln" d="M66 24v-8h8v8M86 24v-8h8v8"/><path class="lq" d="M56 50h48"/><g class="bub"><circle cx="68" cy="78" r="3.2"/><circle cx="80" cy="82" r="2.4"/><circle cx="92" cy="77" r="3"/><circle cx="74" cy="80" r="2"/><circle cx="86" cy="79" r="2.6"/></g><path class="ln" d="M40 62h12" /><path class="gd" d="M120 40h28M120 52h20M120 64h28"/></svg><span class="medal">1</span><span class="chip3d">3D · Live</span></div>
+        <div class="body">
+          <span class="tag">Circuit 01</span>
+          <h3>Battery Agitation</h3>
+          <p>Air agitation of the battery electrolyte from the MP air main, Port and Starboard.</p>
+          <ul class="facts"><li>Shut-off valves</li><li>Auto &amp; hand reducers</li><li>Pit pressure</li></ul>
+          <span class="open"><i>Open circuit</i><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></b></span>
+        </div>
+      </a>
+      <a class="card" href="ventilation.html" data-key="2">
+        <div class="shot"><svg class="art a2" viewBox="0 0 160 100" aria-hidden="true"><path class="gd" d="M10 36h32M6 50h36M10 64h32"/><circle class="ln" cx="80" cy="50" r="32"/><g class="fan"><path class="bl" d="M80 50c0-14 6-22 14-22c-2 10-6 16-14 22zM80 50c14 0 22 6 22 14c-10-2-16-6-22-14zM80 50c0 14-6 22-14 22c2-10 6-16 14-22zM80 50c-14 0-22-6-22-14c10 2 16 6 22 14z"/><circle class="hub" cx="80" cy="50" r="5"/></g><path class="gd" d="M118 36h32M118 50h36M118 64h32"/></svg><span class="medal">2</span><span class="chip3d">5 Modes</span></div>
+        <div class="body">
+          <span class="tag">Circuit 02</span>
+          <h3>Battery Pit Ventilation</h3>
+          <p>Ventilating the battery pit — closed, into the compartment, blowers and urgent dive.</p>
+          <ul class="facts"><li>H₂ burners</li><li>Supply &amp; exhaust blowers</li><li>Klinket</li></ul>
+          <span class="open"><i>Open circuit</i><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></b></span>
+        </div>
+      </a>
+      <a class="card" href="cooling.html" data-key="3">
+        <div class="shot"><svg class="art a3" viewBox="0 0 160 100" aria-hidden="true"><g class="loop"><path class="ln" d="M80 16a34 34 0 0 1 33 26"/><path class="ln" d="M80 84a34 34 0 0 1-33-26"/><path class="hd" d="M107 38l6 6 4-9M53 62l-6-6-4 9"/></g><path class="drop" d="M80 30c8 11 13 18 13 25a13 13 0 0 1-26 0c0-7 5-14 13-25z"/><path class="gd" d="M10 40h24M14 52h20M10 64h24M126 40h24M126 52h20M126 64h24"/></svg><span class="medal">3</span><span class="chip3d">Closed loop</span></div>
+        <div class="body">
+          <span class="tag">Circuit 03</span>
+          <h3>Battery &amp; Panel Cooling</h3>
+          <p>Distilled-water cooling of the panels, battery breakers and both battery pits.</p>
+          <ul class="facts"><li>Pumps 40/15 · 5/17</li><li>Coolers</li><li>Expansion tank</li></ul>
+          <span class="open"><i>Open circuit</i><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></b></span>
+        </div>
+      </a>
+    </nav>
+  </main>
+
+  <footer>
+    <div class="status" hidden><span class="dot" aria-hidden="true"></span>Simulator ready</div>
+    <div class="motto-f deva">आभ्यासात् सिद्धिः<span>Perfection through practice</span></div>
+    <div class="right" hidden><button class="replay" id="replay" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>Replay welcome</button></div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const intro = document.getElementById('intro'), page = document.getElementById('page');
+  let timer = 0;
+  const enter = () => { clearTimeout(timer); intro.classList.add('done'); page.classList.add('ready'); };
+  const play = () => {                                   // restart the welcome from the top
+    intro.classList.remove('done'); page.classList.remove('ready'); document.querySelectorAll('.card').forEach(c => c.classList.remove('in'));
+    intro.querySelectorAll('*').forEach(el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; });
+    clearTimeout(timer); timer = setTimeout(enter, 6800);
+  };
+  intro.addEventListener('click', enter);
+  document.getElementById('skip').addEventListener('click', e => { e.stopPropagation(); enter(); });
+  addEventListener('keydown', e => { if (!intro.classList.contains('done') && (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ')) enter(); });
+  document.getElementById('replay').addEventListener('click', play);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) enter(); else timer = setTimeout(enter, 6800);
+
+  const clock = document.getElementById('clock'), b = clock.querySelector('b'), s = clock.querySelector('span');
+  const tick = () => { const d = new Date();
+    b.textContent = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    s.textContent = d.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase(); };
+  tick(); setInterval(tick, 15000);
+
+  // ---- wow layer: cursor glow, card tilt + light, sonar ping ----
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const glow = document.getElementById('glow');
+  let gx = innerWidth / 2, gy = innerHeight * .4, tx = gx, ty = gy;
+  addEventListener('pointermove', e => { tx = e.clientX; ty = e.clientY; }, { passive: true });
+  let raf = 0;
+  const follow = () => { gx += (tx - gx) * .14; gy += (ty - gy) * .14;
+    glow.style.setProperty('--gx', gx + 'px'); glow.style.setProperty('--gy', gy + 'px');
+    raf = Math.abs(tx - gx) + Math.abs(ty - gy) > .5 ? requestAnimationFrame(follow) : 0; };
+  if (!calm) { addEventListener('pointermove', () => { if (!raf) raf = requestAnimationFrame(follow); }, { passive: true }); follow(); }
+  document.querySelectorAll('.card').forEach(c => {
+    c.addEventListener('animationend', () => c.classList.add('in'));
+    c.addEventListener('pointermove', e => {
+      const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      c.style.setProperty('--px', e.clientX - r.left + 'px'); c.style.setProperty('--py', e.clientY - r.top + 'px');
+      if (calm || e.pointerType !== 'mouse') return;
+      c.classList.add('tilt');
+      c.style.transform = `translateY(calc(var(--u)*-.6)) rotateX(${(.5 - y) * 4}deg) rotateY(${(x - .5) * 5}deg)`;
+    });
+    c.addEventListener('pointerleave', () => { c.classList.remove('tilt'); c.style.transform = ''; });
+  });
+  addEventListener('pointerdown', e => {                 // sonar ping where you touch
+    if (calm || !intro.classList.contains('done')) return;
+    for (const k of ['', ' b']) { const d = document.createElement('i'); d.className = 'ping' + k;
+      d.style.left = e.clientX + 'px'; d.style.top = e.clientY + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 1200); }
+  });
+  addEventListener('keydown', e => { if (!intro.classList.contains('done') || e.ctrlKey || e.metaKey || e.altKey) return; const c = document.querySelector('.card[data-key="' + e.key + '"]'); if (c) location.href = c.href; });   // 1 / 2 / 3 open a circuit
+})();
+</script>
+<script src="offline-support.js"></script>
+</body>
+</html>

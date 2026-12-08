@@ -59,3 +59,29 @@ header a.ret{display:inline-flex;align-items:center;justify-content:center;flex:
 header .header-title.crowded{visibility:hidden!important}
 @media(max-width:760px){header{flex-wrap:wrap!important;height:auto!important;min-height:0!important;padding:10px 10px 8px!important;gap:8px!important;align-items:center}header .brand{margin-right:auto}header .top-actions{display:contents}header .mode-select{order:9;flex:1 1 100%;margin:0!important;justify-content:center}}
 @media(max-width:760px){body{display:flex;flex-direction:column;height:100dvh}body>header{flex:0 0 auto}body>main{flex:1 1 auto;height:auto!important;min-height:0}}
+/* ===== "Chart table" (Dec 2026): circuits share the entry screen's look — blueprint table, framed chart, navy + gold kit ===== */
+html:has(#circuit),html:has(#circuit) body{background:radial-gradient(ellipse at 50% 0%,#ffffff 0%,transparent 60%),linear-gradient(#0a25500d 1px,transparent 1px) 0 0/120px 120px,linear-gradient(90deg,#0a25500d 1px,transparent 1px) 0 0/120px 120px,linear-gradient(#0a255007 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,#0a255007 1px,transparent 1px) 0 0/24px 24px,linear-gradient(180deg,#eef3f9,#e4ecf5)!important}
+body:has(#circuit)>main{padding:clamp(6px,.75vw,18px);background:transparent!important}
+html body #circuit{border-radius:clamp(10px,1vw,22px);border:1px solid #cfdbe9;box-shadow:0 1px 2px #0d2a520f,0 14px 34px #0d2a5224,inset 0 0 0 1px #ffffff66;isolation:isolate}
+html body #circuit::after{content:"";position:absolute;inset:clamp(6px,.6vw,12px);z-index:6;pointer-events:none;--g:#d9b349;--l:clamp(18px,1.6vw,34px);--t:2px;
+ background:linear-gradient(var(--g),var(--g)) top left/var(--l) var(--t),linear-gradient(var(--g),var(--g)) top left/var(--t) var(--l),linear-gradient(var(--g),var(--g)) top right/var(--l) var(--t),linear-gradient(var(--g),var(--g)) top right/var(--t) var(--l),linear-gradient(var(--g),var(--g)) bottom left/var(--l) var(--t),linear-gradient(var(--g),var(--g)) bottom left/var(--t) var(--l),linear-gradient(var(--g),var(--g)) bottom right/var(--l) var(--t),linear-gradient(var(--g),var(--g)) bottom right/var(--t) var(--l);background-repeat:no-repeat;opacity:.9}
+/* part labels: white plates, navy text, gold edge */
+html body #circuit .drawing-label:not(.muted){background:#fff!important;color:#0a2550!important;border:1px solid #d6e1ee!important;box-shadow:inset 3px 0 0 #d9b349,0 3px 10px #0d2a521c!important}
+html body #circuit .drawing-label:not(.muted) small{color:#8f6d12!important}
+html body #circuit .drawing-label.muted{background:linear-gradient(180deg,#1b4a8a,#0a2550)!important;color:#fff!important;box-shadow:inset 0 -2px 0 #d9b349,0 3px 10px #0a255033!important}
+html body #circuit .pit-tag{color:#1b4a8a!important;text-shadow:0 0 6px #fff,0 0 2px #fff!important}
+/* info buttons */
+html body .battery-info,html body #circuit .vinfo span{background:linear-gradient(180deg,#1b4a8a,#0a2550)!important;color:#d9b349!important;border-color:#d9b349!important;box-shadow:0 3px 10px #0a255040!important}
+html body #circuit .vinfo{background:transparent!important;box-shadow:none!important}
+/* cards: like the entry screen's cards */
+html body .pit-meter,html body .hr-read,html body .vinfo-card>div,html body .vcard,html body .dlegend,html body .cs-panel{background:#fff!important;box-shadow:0 1px 2px #0d2a520a,0 10px 26px #0d2a5222!important}
+html body .pit-meter{border-color:#cfdbe9!important}
+html body .hr-read:not(.ok):not(.off){border-color:#cfdbe9!important}
+html body .pit-meter h3,html body .hr-read .hd,html body .vcard h3,html body .vinfo-card h3,html body .dlegend .lg-h{color:#b8901f!important;letter-spacing:.14em!important}
+/* zoom buttons: navy circles with gold, like Start / Home */
+html body .zoom-ctl button{border-radius:50%!important;background:linear-gradient(180deg,#1b4a8a,#0a2550)!important;color:#fff!important;box-shadow:inset 0 -2px 0 #d9b349,0 6px 16px #0a255040!important;transition:filter .2s,transform .15s}
+html body .zoom-ctl button:hover:not(:disabled){filter:brightness(1.15)}
+html body .zoom-ctl button:disabled{opacity:.35!important}
+html body .zoom-ctl .zl{border-radius:999px!important;border:1px solid #e6c770!important;color:#0a2550!important;background:#fff!important}
+html body #next-step{box-shadow:inset 0 2px 0 #d9b349,0 10px 26px #0a255040!important}
+html body .vm{background:radial-gradient(ellipse at 50% 0%,#ffffff 0%,transparent 60%),linear-gradient(#0a25500d 1px,transparent 1px) 0 0/120px 120px,linear-gradient(90deg,#0a25500d 1px,transparent 1px) 0 0/120px 120px,linear-gradient(#0a255007 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,#0a255007 1px,transparent 1px) 0 0/24px 24px,linear-gradient(180deg,#eef3f9,#e4ecf5)!important}

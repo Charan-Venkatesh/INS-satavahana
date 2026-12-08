@@ -922,8 +922,8 @@ function clientAdditions(){
  const all=visibleBox(scene,b=>b.max.x-b.min.x<2600&&b.max.z-b.min.z<2600);
  const pad=55,x0=pit.min.x-pad,x1=pit.max.x+pad,z0=Math.min(pit.min.z-28,PIT_TOP+10),z1=pit.max.z+pad*1.1,yb=all.min.y-2;
  const pitGroup=new T.Group();scene.add(pitGroup);
- const floor=new T.Mesh(new T.PlaneGeometry(x1-x0,z1-z0),new T.MeshBasicMaterial({color:'#14b8a6',transparent:true,opacity:.09,depthWrite:false}));floor.rotation.x=-Math.PI/2;floor.position.set((x0+x1)/2,yb,(z0+z1)/2);pitGroup.add(floor);
- const wall=new T.MeshStandardMaterial({color:'#2a9d8f',roughness:.45,metalness:.15,emissive:'#2a9d8f',emissiveIntensity:.15}),W=6,H=10;
+ const floor=new T.Mesh(new T.PlaneGeometry(x1-x0,z1-z0),new T.MeshBasicMaterial({color:'#3b6fb5',transparent:true,opacity:.08,depthWrite:false}));floor.rotation.x=-Math.PI/2;floor.position.set((x0+x1)/2,yb,(z0+z1)/2);pitGroup.add(floor);
+ const wall=new T.MeshStandardMaterial({color:'#1b4a8a',roughness:.45,metalness:.15,emissive:'#1b4a8a',emissiveIntensity:.15}),W=6,H=10;
  for(const [cx,cz,w,d] of [[(x0+x1)/2,z0,x1-x0+W,W],[(x0+x1)/2,z1,x1-x0+W,W],[x0,(z0+z1)/2,W,z1-z0+W],[x1,(z0+z1)/2,W,z1-z0+W]]){const m=new T.Mesh(new T.BoxGeometry(w,H,d),wall);m.position.set(cx,yb+H/2,cz);m.castShadow=m.receiveShadow=true;pitGroup.add(m)}
  boundary.visible=false;
  const tag=document.createElement('div');tag.className='pit-tag';tag.textContent='BATTERY PIT';anchor(tag,x0+24,z1-30);

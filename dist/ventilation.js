@@ -28,7 +28,7 @@ const renderer = new T.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(sharpRatio()); renderer.outputColorSpace = T.SRGBColorSpace;
 renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 host.append(renderer.domElement);
-const scene = new T.Scene(); scene.background = new T.Color('#e9eef0');
+const scene = new T.Scene(); scene.background = new T.Color('#ccdaea');
 // Extension shown only in Modes 3 and 4 (engine room + duct under the pit): everything created while TAG = 'ext' goes
 // into extGroup; TAG = 'base' marks what only the normal view shows (58's own overboard outlet).
 let TAG = null, extOn = false;
@@ -76,15 +76,15 @@ const backdrop = (() => {
     fragmentShader: `varying vec2 vP;uniform float uTime,uFlow,uOk,uVent;uniform vec2 uCenter,uHalf;uniform vec3 uMouse;uniform vec4 uRip[${RIPPLES}];
 float gl(vec2 p,float s){vec2 g=abs(fract(p/s-.5)-.5)/fwidth(p/s);return 1.-min(min(g.x,g.y),1.);}
 void main(){vec2 q=(vP-uCenter)/uHalf;float t=uTime,r=length(q*vec2(.85,1.));
- vec3 col=mix(vec3(.995,1.,1.),vec3(.76,.86,.93),smoothstep(.05,1.35,r));
+ vec3 col=mix(vec3(.894,.925,.961),vec3(.80,.855,.918),smoothstep(.05,1.35,r));   /* Dec 2026: same floor as circuits 1 and 3 */
  vec2 a=vec2(.55*sin(t*.071),.35*cos(t*.053)),b=vec2(-.6*cos(t*.047),.4*sin(t*.061+1.3));
- col+=vec3(.05,.07,.08)*exp(-dot(q-a,q-a)*2.2)+vec3(.02,.05,.08)*exp(-dot(q-b,q-b)*2.6);
+ col+=vec3(.012,.016,.02)*exp(-dot(q-a,q-a)*2.2)+vec3(.006,.012,.02)*exp(-dot(q-b,q-b)*2.6);
  float wave=.55+.45*sin(t*.9-r*5.);
- col=mix(col,vec3(.70,.85,.98),.28*uFlow*wave);col=mix(col,vec3(.80,.96,.86),.24*uOk*(.6+.4*sin(t*2.)));col=mix(col,vec3(1.,.80,.78),.36*uVent*(.55+.45*sin(t*3.6)));
+ col=mix(col,vec3(.80,.89,.98),.14*uFlow*wave);
  float lit=0.,md=length(vP-uMouse.xy);lit+=uMouse.z*exp(-md*md/(260.*260.));col+=vec3(.06,.10,.13)*uMouse.z*exp(-md*md/(420.*420.));
  for(int i=0;i<${RIPPLES};i++){vec4 R=uRip[i];float age=t-R.z;if(age<0.||age>2.4)continue;float d=length(vP-R.xy),rad=age*520.,f=1.-age/2.4;
   float ring=exp(-pow((d-rad)/34.,2.))*f*f;col=mix(col,vec3(.38,.72,.97),ring*.45*R.w);lit+=ring*1.6+exp(-d*d/(rad*rad+1.))*f*.4;}
- col=mix(col,vec3(.11,.37,.56),(gl(vP,24.)*.035+gl(vP,120.)*.075)*(1.+2.5*lit));col*=1.-.10*smoothstep(.7,1.5,r);gl_FragColor=vec4(col,1.);}` }));
+ col+=vec3(.03,.045,.06)*min(lit,1.);col*=1.-.10*smoothstep(.7,1.5,r);gl_FragColor=vec4(col,1.);}` }));
   m.rotation.x = -Math.PI / 2; m.position.y = -700; m.renderOrder = -10; m.frustumCulled = false; scene.add(m);
   let next = 0, hover = 0;
   const toWorld = e => { const r = host.getBoundingClientRect(); return new T.Vector3((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height * 2 - 1), 0).unproject(camera); };
@@ -359,7 +359,7 @@ function symFill(g, pts, matl) {                      // filled polygon (plan po
 }
 function symText(text, x, y, size = 15) {
   const c = document.createElement('canvas'), k = 8; c.width = text.length * size * k * .7 + 20; c.height = size * k * 1.3;
-  const g = c.getContext('2d'); g.font = 'bold ' + size * k + 'px "Times New Roman", serif'; g.fillStyle = '#111518'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, c.width / 2, c.height / 2);
+  const g = c.getContext('2d'); g.font = 'bold ' + size * k + 'px Arial, sans-serif'; g.fillStyle = '#111518'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, c.width / 2, c.height / 2);
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
   const m = new T.Mesh(new T.PlaneGeometry(c.width / k, c.height / k), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.copy(P(x, y, SYM_Y)); m.renderOrder = 12; scene.add(m);

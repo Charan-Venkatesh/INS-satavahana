@@ -23,7 +23,7 @@ const ground=mesh(scene,new T.PlaneGeometry(2100,1700),new T.ShadowMaterial({opa
 const network=new AirflowNetwork(scene,{radius:13,particleRadius:3,shellOpacity:.23});network.shellMaterial.color.set('#97c7bd');network.boreMaterial.color.set('#b7dbd2');const pipes=[];
 function pipe(points,branch='common',kind='main',radius=13){const p=network.addPipe(points.map(p=>pos(p[0],p[1],p[2]??23)),{radius,innerRadius:radius*.78,bend:22,collars:false,segmentsPerUnit:.3,color:'#258ed0',rim:1.2,dash:60});if(p){p.branch=branch;p.kind=kind;p.speed=90;p.intensity=.9;p.flow=1;pipes.push(p)}return p}
 // Dark studio look for the circuit (as in the reference rendering): dark backdrop, light drawing labels.
-{const st=document.createElement('style');st.textContent='#circuit{background:radial-gradient(ellipse 75% 70% at 50% 42%,#ffffff 0%,#eef6fb 38%,#d3e6f2 75%,#bcd6e8 100%)}#circuit .drawing-label{color:#1f3a33}#circuit .drawing-label small{color:#4d6168}#circuit .drawing-label.muted{color:#6b7a80}#circuit .canvas-info{display:none}body.inspector-hidden aside{display:none!important}body.inspector-hidden main{grid-template-columns:minmax(0,1fr)!important}aside#inspector{display:none!important}main{grid-template-columns:minmax(0,1fr)!important}html body #controls-toggle{display:none!important}header{position:relative}.header-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;font-size:clamp(17px,2.2vw,32px);font-weight:700;letter-spacing:.3px;color:#1f3a33;white-space:nowrap;pointer-events:none}@media(max-width:520px){.header-title{left:16px;transform:translateY(-50%);font-size:16px}}.part-button,.part-button:hover,.part-button.selected,.part-button:focus{box-shadow:none!important;background:transparent!important;outline:none!important}#view-top,#view-front,#fullscreen{display:none!important}body.front-only .top-actions>:not(#start){display:none!important}body.front-only aside{display:none!important}body.front-only main{grid-template-columns:minmax(0,1fr)!important}';document.head.append(st)}
+{const st=document.createElement('style');st.textContent='#circuit{background:#ccdaea}#circuit .drawing-label{color:#1f3a33}#circuit .drawing-label small{color:#4d6168}#circuit .drawing-label.muted{color:#6b7a80}#circuit .canvas-info{display:none}body.inspector-hidden aside{display:none!important}body.inspector-hidden main{grid-template-columns:minmax(0,1fr)!important}aside#inspector{display:none!important}main{grid-template-columns:minmax(0,1fr)!important}html body #controls-toggle{display:none!important}header{position:relative}.header-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;font-size:clamp(17px,2.2vw,32px);font-weight:700;letter-spacing:.3px;color:#1f3a33;white-space:nowrap;pointer-events:none}@media(max-width:520px){.header-title{left:16px;transform:translateY(-50%);font-size:16px}}.part-button,.part-button:hover,.part-button.selected,.part-button:focus{box-shadow:none!important;background:transparent!important;outline:none!important}#view-top,#view-front,#fullscreen{display:none!important}body.front-only .top-actions>:not(#start){display:none!important}body.front-only aside{display:none!important}body.front-only main{grid-template-columns:minmax(0,1fr)!important}';document.head.append(st)}
 const branches={port:{open:false,auto:false,hand:false,filter:false,value:0,wheel:0},stbd:{open:false,auto:false,hand:false,filter:false,value:0,wheel:0}};
 // Every part starts OFF; after Start each is switched ON by hand (shut-off first). Pause/Reset turn them all OFF.
 const allOff=side=>Object.assign(branches[side],{auto:false,hand:false,filter:false});
@@ -62,7 +62,8 @@ let fitBox=null,pitPressure=0,pitReturnPressure=0;
 // valves vent. It is drawn first and fills the camera frame exactly; it never moves the circuit.
 let backdrop=null;const RIPPLES=8;
 // palettes: centre colour, edge colour, grid colour, grid strength
-const BACKDROPS={sea:[[.995,1,1],[.76,.86,.93],[.11,.37,.56],1],navy:[[.16,.24,.33],[.04,.08,.13],[.55,.75,.95],1.6],steel:[[.86,.88,.89],[.58,.62,.65],[.20,.24,.27],1.3],blueprint:[[.13,.33,.58],[.05,.17,.35],[.85,.93,1],2.2],sand:[[1,.99,.96],[.89,.86,.80],[.45,.38,.28],.9]};
+const BACKDROPS={sea:[[.894,.925,.961],[.80,.855,.918],[.06,.20,.40],0],   /* Dec 2026: one Navy blueprint tone for every screen */
+ navy:[[.16,.24,.33],[.04,.08,.13],[.55,.75,.95],1.6],steel:[[.86,.88,.89],[.58,.62,.65],[.20,.24,.27],1.3],blueprint:[[.13,.33,.58],[.05,.17,.35],[.85,.93,1],2.2],sand:[[1,.99,.96],[.89,.86,.80],[.45,.38,.28],.9]};
 function makeBackdrop(){
  const u={uTime:{value:0},uCenter:{value:new T.Vector2()},uHalf:{value:new T.Vector2(1,1)},uFlow:{value:0},uOk:{value:0},uVent:{value:0},
   uMouse:{value:new T.Vector3(0,0,0)},uC0:{value:new T.Vector3()},uC1:{value:new T.Vector3()},uG:{value:new T.Vector3()},uGa:{value:1},uRip:{value:Array.from({length:RIPPLES},()=>new T.Vector4(0,0,-99,0))}};
@@ -75,12 +76,10 @@ void main(){vec2 q=(vP-uCenter)/uHalf;float t=uTime;
  vec3 col=mix(uC0,uC1,smoothstep(.05,1.35,r));
  // two slow drifting light pools
  vec2 a=vec2(.55*sin(t*.071),.35*cos(t*.053)),b=vec2(-.6*cos(t*.047),.4*sin(t*.061+1.3));
- col+=vec3(.05,.07,.08)*exp(-dot(q-a,q-a)*2.2)+vec3(.02,.05,.08)*exp(-dot(q-b,q-b)*2.6);
+ col+=vec3(.012,.016,.02)*exp(-dot(q-a,q-a)*2.2)+vec3(.006,.012,.02)*exp(-dot(q-b,q-b)*2.6);
  // circuit state washes
  float wave=.55+.45*sin(t*.9-r*5.);
- col=mix(col,vec3(.70,.85,.98),.30*uFlow*wave);
- col=mix(col,vec3(.80,.96,.86),.22*uOk*(.6+.4*sin(t*2.)));
- col=mix(col,vec3(1.,.80,.78),.38*uVent*(.55+.45*sin(t*3.6)));
+ col=mix(col,vec3(.80,.89,.98),.14*uFlow*wave);
  // grid, brighter near the pointer and the ripples
  float lit=0.;
  float md=length(vP-uMouse.xy);lit+=uMouse.z*exp(-md*md/(260.*260.));
@@ -337,7 +336,7 @@ function pipeFlowUpdate(dt){
   u.uReach.value=reach;
   // Half-speed visual bands make the direction easier to follow on the touchscreen.
   if(velocity>0)u.uPhase.value=(u.uPhase.value+dt*.2*(.5+.9*Math.min(1.5,visSpeed(velocity))))%1;
-  chevronUpdate(section,dt,reach>=.98&&velocity>0,velocity,returning);
+  chevronUpdate(section,dt,stage!=='safety'&&reach>=.98&&velocity>0,velocity,returning);   // client 8 Dec 2026: no dark arrow on the pipe into the safety valve
  }
 }
 function clearPipes(list,oldMaterial,components){
@@ -718,8 +717,12 @@ function poseSafety(){
 function plumeUpdate(dt){
  if(!plume)return;const {geo,state,level}=plume,pos=geo.attributes.position.array,alpha=geo.attributes.aAlpha.array,size=geo.attributes.aSize.array,t0=performance.now()/1000;
  const active=pitVenting();
- for(const {intake} of Object.values(plume.valves)){
-  intake.visible=false;   // client 8 Dec 2026: no arrow marks at the safety valve while it takes in air
+ for(const {pivot,intake} of Object.values(plume.valves)){
+  intake.visible=active;   // client 8 Dec 2026: keep the flow arrows below the safety valves while they take in air
+  intake.children.forEach((arrow,i)=>{
+   const progress=(t0*.4+Math.floor(i/3)/3)%1,distance=12+72*(1-progress);
+   arrow.position.set(pivot.x+(i%3-1)*(10+18*(1-progress)),pivot.y+18,pivot.z+distance);
+  });
  }
  if(active&&!plume.wasActive){
   // A single + click must show intake immediately, without waiting for respawn.
@@ -841,7 +844,7 @@ function clientAdditions(){
 #circuit .drawing-label span,#circuit .drawing-label small{text-shadow:0 0 3px #fff,0 0 6px #fff,0 0 10px #fff}
 .pit-meter button{width:2.4em;height:2.4em;border-radius:.6em;border:1px solid #a9c4d6;background:#fff;font:700 1.15em/1 Arial;color:#1d4d6b;padding:0}
 .pit-meter .ps{display:none!important;margin-top:.5em;font-size:.78em;line-height:1.3;color:#2c6b4f;font-weight:600;min-height:2.6em;display:flex;align-items:center;justify-content:center}
-.pit-meter.venting{border-color:#e2574c;box-shadow:0 0 0 .25em #e2574c33,0 .5em 1.6em #12405e26}.pit-meter.venting .ps{color:#c0392b}.pit-meter.venting .pv{color:#c0392b}
+.pit-meter.venting{}.pit-meter.venting .ps{}.pit-meter.venting .pv{}
 .hr-read{position:absolute;transform:translate(-50%,-50%);font-size:clamp(7px,calc(var(--k,1)*24px),56px);width:10.5em;padding:.6em .7em .7em;border-radius:.9em;background:#ffffffee;border:1.5px solid #b4c7d3;box-shadow:0 .4em 1.2em #12405e1f;pointer-events:auto;text-align:center;color:#173f57;font-family:Arial,sans-serif;transition:border-color .25s,box-shadow .25s}
 .hr-read h3{margin:0;font-size:.78em;letter-spacing:.1em;color:#3c6680}
 .hr-read .hv{font:700 1.9em/1.15 Arial,sans-serif;color:#5d7281}.hr-read .hv small{font-size:.45em;font-weight:600;margin-left:.2em}
@@ -864,7 +867,7 @@ function clientAdditions(){
 .hr-read .hv span,.pit-meter .pv span{display:inline-block}
 .hr-read .hv span.pop,.pit-meter .pv span.pop{animation:pop .3s ease-out}
 .hr-read.ok{animation:okGlow 2.2s ease-in-out infinite}
-.pit-meter.venting{animation:ventPulse 1.2s ease-in-out infinite}
+.pit-meter.venting{}   /* client 8 Dec 2026: no red effects when the safety valves open */
 .pit-meter .ndl{transform-box:view-box;transform-origin:60px 60px;transition:transform .45s cubic-bezier(.3,1.4,.5,1)}
 .cs-step.enter{animation:stepIn .45s cubic-bezier(.2,.8,.2,1)}
 .hr-read button,.pit-meter button{transition:transform .12s,background .2s}.hr-read button:active,.pit-meter button:active{transform:scale(.94);background:#e6f0f6}
@@ -897,7 +900,7 @@ function clientAdditions(){
 #circuit .drawing-label.muted{background:#1d4f6e;color:#fff!important;border:0;border-radius:999px;padding:.32em 1em;letter-spacing:.24em;font-weight:700;box-shadow:0 .3em .9em #12405e33}
 .hr-read,.pit-meter{border-top-width:.32em!important;border-top-style:solid!important}
 .hr-read{border-top-color:#8aa0ad!important}.hr-read.ok{border-top-color:#22b45a!important}.hr-read.off{border-top-color:#d23b33!important}
-.pit-meter{border-top-color:#1f7fbf!important}.pit-meter.venting{border-top-color:#e2574c!important}
+.pit-meter{border-top-color:#1f7fbf!important}.pit-meter.venting{border-top-color:#1f7fbf!important}
 .legend-card{position:absolute;transform:translate(-50%,-50%);z-index:5;font:600 clamp(10px,.66vw,16px)/1.3 Arial,sans-serif;color:#173f57;background:#ffffffe6;border:1px solid #cfdde7;border-radius:.9em;padding:.7em .9em;box-shadow:0 .4em 1.2em #12405e1f;pointer-events:none;animation:fadeUp .7s .4s cubic-bezier(.2,.8,.2,1) both}
 .legend-card h4{margin:0 0 .45em;font-size:.82em;letter-spacing:.16em;color:#4a7088}
 .legend-card .row{display:flex;gap:1.1em;margin:.25em 0}.legend-card i{display:inline-block;width:1.6em;height:.5em;border-radius:.25em;margin-right:.4em;vertical-align:middle}

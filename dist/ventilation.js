@@ -657,32 +657,32 @@ TAG = 'ext';
 // ---- below the battery pit (client sketch + drawing): Air Induction Unit → cooler 806 4C → duct along the bottom.
 // M/R valve at the left end, through the engine room (E/R) to the Klinket, under the pit with three outlets up into
 // the pit (↑), and the E/R valve at the right end. Air in this line comes with Modes 3 / 4.
-const DUCT_Y = 1600;
+const DUCT_Y = 20, AIU_X = 380, AIU_Y = 222, CLR_X = 465, CLR_Y = 100, KL_X = 535;   // AIU + cooler outside the engine room, right of 58   // client 8 Dec: section moved to the TOP, upside down (ulta), packed close above the circuit
 for (const n of ['J5', 'D1', 'D2', 'D3']) JUNCTIONS.add(n);
 Object.assign(FACE, { vmr: 24, ver: 24, kl: 27, aclr: 50 });
-pipe('vmr', 'J5', 'aiuQ', [[-440, DUCT_Y], [-60, DUCT_Y]], 'room');   // client v2: M/R sits outside the engine-room box
-pipe('aclr', 'J5', 'aiuQ', [[-60, 1460], [-60, DUCT_Y]], 'room');
-pipe('J5', 'kl', 'aiuQ', [[-60, DUCT_Y], [380, DUCT_Y]], 'room');
-pipe('kl', 'D1', 'aiuQ', [[380, DUCT_Y], [620, DUCT_Y]], 'room');
+pipe('vmr', 'J5', 'aiuQ', [[-440, DUCT_Y], [CLR_X, DUCT_Y]], 'room');   // client v2: M/R sits outside the engine-room box
+pipe('aclr', 'J5', 'aiuQ', [[CLR_X, CLR_Y], [CLR_X, DUCT_Y]], 'room');
+pipe('J5', 'kl', 'aiuQ', [[CLR_X, DUCT_Y], [KL_X, DUCT_Y]], 'room');
+pipe('kl', 'D1', 'aiuQ', [[KL_X, DUCT_Y], [620, DUCT_Y]], 'room');
 pipe('D1', 'D2', 'aiuQ', [[620, DUCT_Y], [1000, DUCT_Y]], 'room');
 pipe('D2', 'D3', 'aiuQ', [[1000, DUCT_Y], [1380, DUCT_Y]], 'room');
 pipe('D3', 'ver', 'aiuQ', [[1380, DUCT_Y], [1880, DUCT_Y]], 'room');
 for (const [i, x] of [[1, 620], [2, 1000], [3, 1380]]) {
-  pipe('D' + i, 'pitUp' + i, 'aiuQ', [[x, DUCT_Y], [x, 1548]], 'room');
-  const g = new T.Group(); g.position.copy(P(x, DUCT_Y + 42, SYM_Y)); scene.add(g);    // ↑ client: marked under the duct, not on the pit outlet
+  pipe('D' + i, 'pitUp' + i, 'aiuQ', [[x, DUCT_Y], [x, DUCT_Y + 52]], 'room');
+  const g = new T.Group(); g.position.copy(P(x, DUCT_Y - 42, SYM_Y)); g.rotation.y = Math.PI; scene.add(g);    // ↑ client: marked under the duct, not on the pit outlet
   symLine(g, 0, 18, 0, -14, 4); symLine(g, 0, -16, -9, -4, 4); symLine(g, 0, -16, 9, -4, 4);
 }
-valve('vmr', -440, DUCT_Y, false, 'M/R valve', 'bottom');
-valve('ver', 1880, DUCT_Y, false, 'E/R valve', 'bottom');
-gateValve('kl', 380, DUCT_Y, 'Klinket', ['KLINKET']);
-diamond(-60, 1460, 'cool');
-blower('aiu', -150, 1330, 122, 'Air Induction Unit blower', tagged('ext', ([fx, fy, fh], [ax, ay, ah]) => {
-  pipe('aiu', 'aclr', 'aiuQ', [[fx, fy, fh], [ax, ay, ah], [-60, ay, ah], [-60, 1460]], 'room');
-  arrow(-205, 1330, 'r', 'room', 'aiuQ', 1); arrows[arrows.length - 1].glide = true;   // air drawn in from outside (glides into the inlet)
+valve('vmr', -440, DUCT_Y, false, 'M/R valve', 'top');
+valve('ver', 1880, DUCT_Y, false, 'E/R valve', 'top');
+gateValve('kl', KL_X, DUCT_Y, 'Klinket', ['KLINKET']);
+diamond(CLR_X, CLR_Y, 'cool');
+blower('aiu', AIU_X, AIU_Y, 122, 'Air Induction Unit blower', tagged('ext', ([fx, fy, fh], [ax, ay, ah]) => {
+  pipe('aiu', 'aclr', 'aiuQ', [[fx, fy, fh], [ax, ay, ah], [CLR_X, ay, ah], [CLR_X, CLR_Y]], 'room');
+  arrow(AIU_X - 55, AIU_Y, 'r', 'room', 'aiuQ', 1); arrows[arrows.length - 1].glide = true;   // air drawn in from outside (glides into the inlet)
 }));
-symText('M/R', -440, DUCT_Y - 44, 17); symText('E/R', 120, DUCT_Y + 40, 17); symText('E/R', 1880, DUCT_Y + 52, 17);
-symText('ENGINE ROOM', -150, 1640, 18); symText('AIR INDUCTION UNIT', -225, 1412, 13); symText('COOLER 806 4C', 40, 1470, 13);
-plume(-138, 1330, -1, 0, 'aiuQ', true, false);   // client: draws air only while the AIU blower runs                                    // mouth on the inlet face (eye at x -150)                                    // client: air being drawn into the AIU blower (Mode 4)
+symText('M/R', -440, DUCT_Y + 44, 17); symText('E/R', 120, DUCT_Y - 40, 17); symText('E/R', 1880, DUCT_Y - 52, 17);
+symText('ENGINE ROOM', -205, 1100, 18); symText('AIR INDUCTION UNIT', AIU_X - 95, AIU_Y - 58, 13); symText('COOLER 806 4C', CLR_X - 105, CLR_Y, 13);
+plume(AIU_X + 12, AIU_Y, -1, 0, 'aiuQ', true, false);   // client: draws air only while the AIU blower runs                                    // mouth on the inlet face (eye at x -150)                                    // client: air being drawn into the AIU blower (Mode 4)
 TAG = null; symText('BATTERY PIT', 1000, 1180, 18); symText('III rd COMPARTMENT', 1000, 1500, 14);
 
 TAG = 'ext';
@@ -725,7 +725,7 @@ plume(-322, 185, -1, 0, 'm3'); arrow(-345, 185, 'l', 'dirty', 'm3', 1); arrow(23
 { const g = new T.Group(); g.position.copy(P(-260, 215, SYM_Y)); scene.add(g); symLine(g, 0, 12, 0, -14, 3.5); symLine(g, 0, -16, -8, -5, 3.5); symLine(g, 0, -16, 8, -5, 3.5); }   // ↑ on the outlet
 symText('EXHAUST BLOWER', -110, TOP + 70, 13); symText('STANDARD BLOWER 127', -60, SUC + 72, 13);
 symText('FROM CARBON DIOXIDE', 118, SUC + 78, 11); symText('AIR PURIFICATION UNIT', 118, SUC + 96, 11);
-{ const pts = [P(-370, 150, 2), P(192, 150, 2), P(192, 1665, 2), P(-370, 1665, 2), P(-370, 150, 2)];   // dashed engine-room boundary
+{ const pts = [P(-370, 150, 2), P(192, 150, 2), P(192, 1130, 2), P(-370, 1130, 2), P(-370, 150, 2)];   // client 8 Dec: plain rectangle round the exhaust section only; the AIU and cooler sit outside it   // dashed engine-room boundary
   const l = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineDashedMaterial({ color: '#1d2327', dashSize: 14, gapSize: 9 })); l.computeLineDistances(); scene.add(l); }
 TAG = 'base';                                            // normal view: 58 vents straight overboard, as before
 pipe('v58', 'overboard', 'draught', [[196, 360], [60, 360]], 'dirty'); plume(60, 360, -1, 0, 'draught'); arrow(30, 360, 'l', 'dirty', 'draught', 1);
@@ -1048,7 +1048,7 @@ const MORE_INFO = [
 SPOTS.push(...MORE_INFO);
 const EXT_SPOTS = new Set(['exb', 'std', 'aiu']);
 SPOTS.push(...[['exb', -50, 305, () => blowerView('exb', 'Exhaust Blower', () => flows.exq)], ['std', -60, 808, () => blowerView('std', 'Standard Blower 127', () => flows.m3)],
-  ['aiu', -160, 1282, () => blowerView('aiu', 'Air Induction Unit blower', () => flows.aiuQ)]].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; }));
+  ['aiu', AIU_X - 10, AIU_Y + 48, () => blowerView('aiu', 'Air Induction Unit blower', () => flows.aiuQ)]].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; }));
 
 // ---- ventilation modes 1, 2 and 5 (3 and 4 follow with the engine-room section)
 // Mode 1 · closed: 103 open (everything else shut) → one blower: 109 + Blower 1 or 110 + Blower 2 → 114 → 117 → 122 → crack 114.
@@ -1190,7 +1190,7 @@ function layout() {
   const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
   if (renderer.getPixelRatio() !== sharpRatio()) renderer.setPixelRatio(sharpRatio());
   renderer.setSize(w, h);
-  let [PW, PH, cx, cz] = extOn ? [2340, 1600, 795 - 1000, 925 - 786] : [1940, 1340, 990 - 1000, 895 - 786]; const aspect = w / h;
+  let [PW, PH, cx, cz] = extOn ? [2340, 1600, 795 - 1000, 735 - 786] : [1940, 1340, 990 - 1000, 895 - 786]; const aspect = w / h;
   PW += 90 + fitPad.l + fitPad.r; PH += 110 + fitPad.t + fitPad.b; cx += (fitPad.r - fitPad.l) / 2; cz += (fitPad.b - fitPad.t) / 2;   // room for labels that stick out past the drawing
   let hw, hh; if (aspect > PW / PH) { hh = PH / 2; hw = hh * aspect; } else { hw = PW / 2; hh = hw / aspect; }
   const hw0 = hw, hh0 = hh; hw /= Z.z; hh /= Z.z; Z.px = Math.max(-hw0 * (1 - 1 / Z.z), Math.min(hw0 * (1 - 1 / Z.z), Z.px)); Z.py = Math.max(-hh0 * (1 - 1 / Z.z), Math.min(hh0 * (1 - 1 / Z.z), Z.py));   // zoom / pan

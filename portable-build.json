@@ -13,7 +13,7 @@
     "assets/logo-enc.png",
     "assets/icon-192.png"
   ],
-  "service_worker_cache": "battery-3d-dd78cec82bcca556",
+  "service_worker_cache": "battery-3d-a391e14294c35269",
   "cached_assets": 32,
   "no_external_runtime_dependencies": true
 }

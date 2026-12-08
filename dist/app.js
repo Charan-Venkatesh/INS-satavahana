@@ -150,7 +150,7 @@ function details(){const el=document.querySelector('#detail');if(!selected){el.i
  if(p.type==='auto'){rows='<div><span>State</span><b'+(circuitOn(p.side)?'>'+(b.auto?'ON · green, reduces to 0.45 kg/cm²':'OFF · red, bypassed: 45 kg/cm² passes'):' style="color:#e74c3c">OFF · circuit is off')+'</b></div><div><span>Drawing setpoint</span><b>0.45 kg/cm²</b></div><div><span>Top geometry</span><b>Square + V</b></div>';controls='<div class="control-row"><button data-action="autoon" class="'+(b.auto?'primary':'')+'">ON</button><button data-action="autooff" class="'+(!b.auto?'primary':'')+'">OFF</button></div><p class="tiny">Tap the auto reducer to switch it ON or OFF.</p>'}
  if(p.type==='hand'){controls='<div class="control-row"><button data-action="handon" class="'+(b.hand?'primary':'')+'">ON · In line</button><button data-action="handoff" class="'+(!b.hand?'primary':'')+'">OFF · Bypassed</button></div><div class="value-readout"><span>Selected setting</span><strong>'+b.value.toFixed(3)+'</strong></div><div class="control-row"><button data-action="decrease" '+(!b.hand||b.value<=.130?'disabled':'')+'>− Decrease</button><button data-action="increase" '+(!b.hand||b.value>=.160?'disabled':'')+'>+ Increase</button></div><p class="tiny">Tap the hand reducer to switch it ON (green, handle straight) or OFF (red, handle across).</p>';rows='<div><span>State</span><b>'+(!b.auto?'Passing 45 kg/cm² (auto reducer OFF)':b.hand?'ON · PG reads 0.13–0.16':'OFF · PG reads 0.45')+'</b></div><div><span>Drawing range</span><b>0.13–0.16 kg/cm²</b></div><div><span>Moving part</span><b>Side handle only</b></div>'}
  if(p.type==='pg'){rows='<div><span>Reading</span><b>'+pgValue(p.side).toFixed(3)+' kg/cm²</b></div><div><span>Set by</span><b>'+(b.hand?'Hand reducer ON (0.13–0.16)':'Auto reducer, hand OFF (0.45)')+'</b></div><div><span>Dial scale</span><b>0–0.6 kg/cm²</b></div><div><span>Dial orientation</span><b>Face up / top view</b></div>';controls='<p class="tiny">Reading follows the demonstration controls. It is not a measured pressure or a validated plant calculation.</p>'}
- if(p.type==='filter'){rows='<div><span>State</span><b'+(circuitOn(p.side)?'>'+(b.filter?'ON · green':'OFF · red'):' style="color:#e74c3c">OFF · circuit is off')+'</b></div><div><span>Top geometry</span><b>Diamond symbol</b></div><div><span>Connection</span><b>Hand reducer → cells</b></div>';controls='<div class="control-row"><button data-action="filteron" class="'+(b.filter?'primary':'')+'">ON</button><button data-action="filteroff" class="'+(!b.filter?'primary':'')+'">OFF</button></div><p class="tiny">Tap the filter to switch it ON or OFF.</p>'}
+ if(p.type==='filter'){rows='<div><span>State</span><b'+(circuitOn(p.side)?'>'+(filterLit(p.side)?'ON · green':b.filter?'Waiting · air held at hand reducer':'OFF · red'):' style="color:#e74c3c">OFF · circuit is off')+'</b></div><div><span>Top geometry</span><b>Diamond symbol</b></div><div><span>Connection</span><b>Hand reducer → cells</b></div>';controls='<div class="control-row"><button data-action="filteron" class="'+(b.filter?'primary':'')+'">ON</button><button data-action="filteroff" class="'+(!b.filter?'primary':'')+'">OFF</button></div><p class="tiny">Tap the filter to switch it ON or OFF.</p>'}
  if(p.type==='safety'){rows='<div><span>Drawing setpoint</span><b>0.20 kg/cm²</b></div><div><span>Pit pressure</span><b id="safety-pit-pressure"></b></div><div><span>Pit relief</span><b id="safety-pit-state"></b></div>';controls='<p class="tiny">Above 0.20 kg/cm², the safety valve routes excess pit pressure into the pipeline until the pit returns to the setpoint.</p><img class="detail-image" src="assets/safety-release-detail.jpg" alt="Perforated safety valve head">'}
  if(p.type==='battery'){rows='<div><span>Terminals</span><b>2 rows × 6</b></div><div><span>Air connection</span><b>Lid inlet with internal downpipe</b></div><div><span>Selected inlet setting</span><b>'+b.value.toFixed(3)+' kg/cm²</b></div><div><span>Bubble calibration</span><b>Awaiting flow / diffuser data</b></div>';controls='<div class="control-row"><button data-action="battery3d" class="primary">ⓘ Open battery 3D view</button></div><img class="detail-image" src="assets/battery-photo-top.jpg" alt="Battery top matching photo 31844"><p class="tiny">The yellow cap stays on the battery lid. One representative battery per branch shows the air connection; actual bank quantity and physical routing remain unverified.</p>'}
  el.innerHTML='<div class="part-index">'+num[p.type]+' / '+side+' BRANCH</div><h2>'+titles[p.type]+'</h2><p class="desc">'+notes[p.type]+'</p><div class="feature-list">'+rows+'</div>'+controls;
@@ -174,12 +174,13 @@ const autoLamps={},LAMP_ON=new T.Color('#22b45a'),LAMP_OFF=new T.Color('#9aa7ae'
 
 function autoReducerLamps(){model3d.traverse(n=>{const m=/^(port|stbd)[ _](?:square[ _]symbol[ _]cap[ _](v|x)|diamond[ _]filter[ _]top)/i.exec(n.name);if(!m||!n.isMesh)return;
  n.material=n.material.clone();n.material.color.copy(LAMP_OFF);if(n.material.emissive)n.material.emissive.copy(LAMP_OFF);(!m[2]?filterLamps:m[2].toLowerCase()==='v'?autoLamps:handLamps)[m[1].toLowerCase()]={mesh:n,col:LAMP_IDLE.clone()}})}
-// Air filter diamond: green while its circuit is ON (Start + shut-off open), red while it is OFF.
-const filterLamps={};
+// Air filter diamond: green only once the air has passed the hand reducer and reached the filter (client 8 Dec 2026:
+// opening the shut-off brings the air up to the hand reducer, where it waits; the filter stays red until then).
+const filterLamps={},filterLit=side=>circuitOn(side)&&branches[side].filter&&fill[side]>=3;
 // Hand reducer X cap: green while ON (in line), red when OFF (bypassed) or its circuit is off; pulses while air passes.
 const handLamps={};
 function lampUpdate(dt){const t=performance.now()/1000,k=Math.min(1,dt*5),target=(on,ready)=>!flowing?LAMP_IDLE:on&&ready?LAMP_ON:LAMP_OFF;
- for(const [lamps,key] of [[autoLamps,'auto'],[handLamps,'hand'],[filterLamps,'filter']])for(const side in lamps){const l=lamps[side],on=key==='hand'?handInBand(side):branches[side][key],ready=key==='hand'?true:circuitOn(side);
+ for(const [lamps,key] of [[autoLamps,'auto'],[handLamps,'hand'],[filterLamps,'filter']])for(const side in lamps){const l=lamps[side],on=key==='hand'?handInBand(side):key==='filter'?filterLit(side):branches[side][key],ready=key==='hand'?true:circuitOn(side);
   l.col.lerp(key==='hand'?(branches[side].value<=0?LAMP_IDLE:on?LAMP_ON:LAMP_RED):target(on,ready),k);l.mesh.material.color.copy(l.col);
   if(l.mesh.material.emissive){l.mesh.material.emissive.copy(l.col);l.mesh.material.emissiveIntensity=key==='hand'?(on?.3+.35*(.5+.5*Math.sin(t*4)):branches[side].value>0?.3:.05):!flowing?.05:.25+(on&&ready?.35*(.5+.5*Math.sin(t*4)):0)}}
  }
@@ -717,12 +718,8 @@ function poseSafety(){
 function plumeUpdate(dt){
  if(!plume)return;const {geo,state,level}=plume,pos=geo.attributes.position.array,alpha=geo.attributes.aAlpha.array,size=geo.attributes.aSize.array,t0=performance.now()/1000;
  const active=pitVenting();
- for(const {pivot,intake} of Object.values(plume.valves)){
-  intake.visible=active;
-  intake.children.forEach((arrow,i)=>{
-   const progress=(t0*.4+Math.floor(i/3)/3)%1,distance=12+72*(1-progress);
-   arrow.position.set(pivot.x+(i%3-1)*(10+18*(1-progress)),pivot.y+18,pivot.z+distance);
-  });
+ for(const {intake} of Object.values(plume.valves)){
+  intake.visible=false;   // client 8 Dec 2026: no arrow marks at the safety valve while it takes in air
  }
  if(active&&!plume.wasActive){
   // A single + click must show intake immediately, without waiting for respawn.
@@ -779,8 +776,8 @@ function handStop(side){if(handHold[side]){clearInterval(handHold[side]);handHol
 function handReadout(side){const r=hand2[side];if(!r)return;const v=branches[side].value,ok=handInBand(side);popText(r.val,v.toFixed(2));r.el.classList.toggle('ok',ok);r.el.classList.toggle('off',v>0&&!ok);r.state.textContent=handHold[side]?'Rising…':v<=0?'Tap reducer to start':ok?'✓ In working range':v>=HAND_MAX?'At 0.50 – press Reset':v<HAND_LO?'Tap again to increase':'Above 0.16 – press Reset';r.bar.style.width=(v/HAND_MAX*100)+'%'}
 
 // The pit control sets a simulated pressure. Above 0.200 the safety valves open and take the excess air into the
-// pipe line, and the pit pressure falls by itself 0.001 kg/cm² every second (0.223 → 0.222 → …) until it is back at
-// 0.200, where the valves seat again (client, 6 December 2026).
+// pipe line. The pressure does not fall by itself: the trainee lowers it with − or the slider, and at 0.200 or below the
+// valves seat again (client, 8 December 2026; replaces the automatic 0.001/s bleed of 6 December).
 const PIT_BLEED=.001;let pitBleedT=0;
 let pitUI=null;
 function setPit(value){
@@ -809,7 +806,6 @@ function renderPit(){
  if(status.textContent!==message)status.textContent=message;
 }
 function updatePitRelief(dt){
- if(pitVenting()){pitBleedT+=dt;if(pitBleedT>=1){pitBleedT-=1;pitPressure=Math.max(SAFETY_SET,Math.round((pitPressure-PIT_BLEED)*1000)/1000);renderPit()}}
  if(!pitVenting()){
   // Residual line pressure settles after the intake seats; avoid a jumping dial.
   pitReturnPressure*=Math.exp(-dt*2);

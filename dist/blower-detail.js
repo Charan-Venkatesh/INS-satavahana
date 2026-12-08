@@ -34,7 +34,7 @@ let dlg, api;
 // open({ title, speed() → actual 0..1, running() → bool, flow() → m³/h, toggle() → warning text or '', setPoint, setSpeed(v), kind: 'blower' | 'pump' })
 export function openBlowerDetail(opts) {
   if (!dlg) build();
-  dlg.querySelector('h2').textContent = opts.title + (opts.kind === 'pump' ? ' — 3D view' : ' — cut-section view');
+  dlg.querySelector('h2').textContent = opts.title + ' — 3D view';
   dlg.querySelector('h3').textContent = opts.title;
   api.source = opts; api.show(opts.kind || 'blower'); api.sync();
   dlg.showModal();
@@ -104,7 +104,7 @@ function build() {
   // both models are loaded once; the one for the opened part is shown
   let rotor = null, kind = 'blower', rate = MAX_REV_PER_S;
   const models = {}, KINDS = {
-    blower: { load: loadBlower, rotor: 'Rotor', rate: MAX_REV_PER_S, target: [-0.15, 0.38, -0.05], r: 2.2, sub: 'P-31 blower · cut-section model · drag to turn, pinch or scroll to zoom', what: 'Fan', q: 'Airflow', hint: 'Power and Speed run this blower on the circuit' },
+    blower: { load: loadBlower, rotor: 'Rotor', rate: MAX_REV_PER_S, target: [-0.15, 0.38, -0.05], r: 2.2, sub: 'P-31 blower · 3D model · drag to turn, pinch or scroll to zoom', what: 'Fan', q: 'Airflow', hint: 'Power and Speed run this blower on the circuit' },
     pump: { load: loadPump, rotor: 'Shaft', rate: PUMP_REV_PER_S, target: [-0.1, 0.25, 0], r: 2.4, sub: 'Cooling-water pump set · Blender model · drag to turn, pinch or scroll to zoom', what: 'Pump', q: 'Water flow', hint: 'Power and Speed run this pump on the circuit' }
   };
   function show(k) {

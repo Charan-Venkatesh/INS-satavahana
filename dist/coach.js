@@ -86,7 +86,8 @@ export function initCoach(A) {
   // assets/voice, listed in index.json. A sentence with no clip is spoken by the browser instead.
   const VDIR = ['assets', 'voice', ''].join('/');
   const norm = t => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  let clips = {}; const clipsReady = fetch(VDIR + 'index.json').then(r => r.ok ? r.json() : {}).then(j => { clips = j; }).catch(() => {});
+  let clips = {}; const loadClips = () => fetch(VDIR + 'index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).then(j => { clips = j || {}; }).catch(() => {});
+  let clipsReady = loadClips();
   const heard = window.__cherryLines = window.__cherryLines || new Set();   // every sentence Cherry says (to record new clips)
   let talkId = 0, audio = null;
   function hush() { talkId++; synth?.cancel(); if (audio) { audio.pause(); audio = null; } bubble.classList.remove('talking'); }
@@ -95,7 +96,7 @@ export function initCoach(A) {
   function playClip(file, my) {
     return new Promise(res => {
       const a = audio = new Audio(VDIR + file); const done = () => { clearTimeout(t); res(); };
-      const t = setTimeout(done, 20000); a.onended = a.onerror = done; a.play().catch(done);
+      const t = setTimeout(done, 20000); a.onended = done; a.onerror = () => { clearTimeout(t); res(false); }; a.play().catch(() => { clearTimeout(t); res(false); });
       const chk = setInterval(() => { if (my !== talkId) { a.pause(); clearInterval(chk); done(); } else if (a.ended) clearInterval(chk); }, 150);
     });
   }
@@ -113,12 +114,14 @@ export function initCoach(A) {
     lastSpoken = text; const lines = sentences(cleanText(text)); lines.forEach(l => heard.add(l));
     if (!voice) return;
     hush(); const my = talkId;
+    if (!Object.keys(clips).length) clipsReady = loadClips();
     await Promise.all([clipsReady, voicesReady]);
+    await wait(60);   // Chrome can drop speech that is started right after cancel()
     bubble.classList.add('talking');
     for (const line of lines) {
       if (my !== talkId || !voice) break;
       const f = clips[norm(line)];
-      if (f) await playClip(f, my); else await synthSay(line, my);
+      if (!(f && await playClip(f, my) !== false)) await synthSay(line, my);
     }
     if (my === talkId) bubble.classList.remove('talking');
   }

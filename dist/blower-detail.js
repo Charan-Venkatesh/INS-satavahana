@@ -105,12 +105,66 @@ function build() {
   let rotor = null, kind = 'blower', rate = MAX_REV_PER_S;
   const models = {}, KINDS = {
     blower: { load: loadBlower, rotor: 'Rotor', rate: MAX_REV_PER_S, target: [-0.15, 0.38, -0.05], r: 2.2, sub: 'P-31 blower · 3D model · drag to turn, pinch or scroll to zoom', what: 'Fan', q: 'Airflow', hint: 'Power and Speed run this blower on the circuit' },
+    gauge: { load: () => Promise.resolve(makeGauge()), rotor: 'Needle', rate: 0, target: [0, 0.06, 0.05], r: 1.5, sub: 'Pressure gauge (PG) · 0–4 kg/cm² · drag to turn, pinch or scroll to zoom', what: 'Gauge', q: 'Pressure', hint: 'Reads the live pressure at this tapping on the circuit' },
     pump: { load: loadPump, rotor: 'Shaft', rate: PUMP_REV_PER_S, target: [-0.1, 0.25, 0], r: 2.4, sub: 'Cooling-water pump set · Blender model · drag to turn, pinch or scroll to zoom', what: 'Pump', q: 'Water flow', hint: 'Power and Speed run this pump on the circuit' }
   };
+  // pressure gauge: chrome case lying face up (as on the drawing), white dial 0-4 kg/cm², glass, needle swung by the live pressure, brass stem and nut to the tapping
+  let gaugeFace = null, gaugeShown = null;
+  function drawFace(v) {
+    const r = Math.round(v * 100); if (r === gaugeShown) return; gaugeShown = r;
+    const { c, tex } = gaugeFace, g = c.getContext('2d');
+    g.clearRect(0, 0, 512, 512); g.save(); g.translate(256, 256); g.scale(2, 2);
+    g.fillStyle = '#f8fbf5'; g.beginPath(); g.arc(0, 0, 126, 0, 7); g.fill(); g.strokeStyle = '#1f3a33'; g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 121, 0, 7); g.stroke();
+    g.lineWidth = 9; g.strokeStyle = '#d9534f'; g.beginPath(); g.arc(0, 0, 106, (135 + 3.5 / 4 * 270) * Math.PI / 180, (135 + 270) * Math.PI / 180); g.stroke();   // red band near full scale
+    g.fillStyle = g.strokeStyle = '#1f3a33'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let k = 0; k <= 40; k++) { const a = (135 + k * 6.75) * Math.PI / 180, big = k % 10 === 0, mid = k % 5 === 0, r1 = big ? 90 : mid ? 96 : 101; g.lineWidth = big ? 3.6 : mid ? 2.4 : 1.2;
+      g.beginPath(); g.moveTo(Math.cos(a) * 112, Math.sin(a) * 112); g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); g.stroke();
+      if (mid) { g.font = (big ? 'bold 19px' : '14px') + ' Arial'; g.fillText((k / 10).toFixed(big ? 0 : 1), Math.cos(a) * 74, Math.sin(a) * 74); } }
+    g.font = 'bold 15px Arial'; g.fillText('kg/cm²', 0, 32); g.font = 'bold 13px Georgia'; g.fillText('PG', 0, -36);
+    g.fillStyle = '#f4f7f6'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(-38, 50, 76, 28, 6); g.fill(); g.stroke();
+    g.fillStyle = '#14302a'; g.font = 'bold 19px Arial'; g.fillText(v.toFixed(2), 0, 65);
+    g.restore(); tex.needsUpdate = true;
+  }
+  function makeGauge() {
+    const grp = new THREE.Group(), R = 0.3, H = 0.11, Y = 0.07;
+    const chrome = new THREE.MeshStandardMaterial({ color: '#e9eef1', metalness: 0.95, roughness: 0.14 }), brass = new THREE.MeshStandardMaterial({ color: '#c9a24a', metalness: 0.9, roughness: 0.3 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 96), chrome); body.position.y = Y; grp.add(body);
+    const back = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R * 0.92, 0.03, 64), chrome); back.position.y = Y - H / 2 - 0.012; grp.add(back);
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(R, 0.022, 20, 96), chrome); bezel.rotation.x = Math.PI / 2; bezel.position.y = Y + H / 2; grp.add(bezel);
+    const c = document.createElement('canvas'); c.width = c.height = 512; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    gaugeFace = { c, tex }; gaugeShown = null; drawFace(0);
+    const face = new THREE.Mesh(new THREE.CircleGeometry(R - 0.012, 96), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); face.rotation.x = -Math.PI / 2; face.position.y = Y + H / 2 + 0.001; grp.add(face);
+    const ink = new THREE.MeshStandardMaterial({ color: '#1f3a33', roughness: 0.4 });
+    const gaugeNeedle = new THREE.Group(); gaugeNeedle.name = 'Needle'; gaugeNeedle.position.y = Y + H / 2 + 0.008; grp.add(gaugeNeedle);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.006, 0.012), ink); arm.position.x = 0.085; gaugeNeedle.add(arm);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.04, 12), ink); tip.rotation.z = -Math.PI / 2; tip.position.x = 0.225; gaugeNeedle.add(tip);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.014, 24), ink); hub.position.y = Y + H / 2 + 0.008; grp.add(hub);
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(R - 0.005, 64), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: 0.12, roughness: 0, clearcoat: 1, depthWrite: false }));
+    glass.rotation.x = -Math.PI / 2; glass.position.y = Y + H / 2 + 0.02; grp.add(glass);
+    // bottom-entry connection, out toward the tapping: stem, hex nut, threaded end
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 24), brass); stem.rotation.x = Math.PI / 2; stem.position.set(0, Y, R + 0.045); grp.add(stem);
+    const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 6), brass); nut.rotation.x = Math.PI / 2; nut.position.set(0, Y, R + 0.11); grp.add(nut);
+    const thr = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.08, 20), brass); thr.rotation.x = Math.PI / 2; thr.position.set(0, Y, R + 0.17); grp.add(thr);
+    return grp;
+  }
+  // pump flanges: the suction and discharge mouths shown open (a dark bore inside each flange face)
+  function openPorts(model) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, '#05080a'); gr.addColorStop(0.55, '#141b20'); gr.addColorStop(0.86, '#3d4a52'); gr.addColorStop(0.93, '#9aa6ad'); gr.addColorStop(1, '#c9d1d6');
+    g.fillStyle = gr; g.beginPath(); g.arc(64, 64, 64, 0, 7); g.fill();
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    for (const [x, y, z, r, axis] of [[0.3, 0.607, 0.124, 0.05, 'y'], [0.526, 0.235, 0, 0.056, 'x']]) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(r, 48), mat); m.position.set(x, y, z);
+      if (axis === 'y') m.rotation.x = -Math.PI / 2; else m.rotation.y = Math.PI / 2;
+      m.name = 'Open_Port'; model.add(m);
+    }
+  }
   function show(k) {
     kind = k; const K = KINDS[k]; rate = K.rate;
     dlg.querySelector('.bl-sub').textContent = K.sub; dlg.querySelector('#bl-what').textContent = K.what; dlg.querySelector('#bl-qname').textContent = K.q; dlg.querySelector('.bl-hint').textContent = K.hint;
     dlg.querySelector('.bl-check').style.display = k === 'blower' ? '' : 'none';
+    for (const q of ['#bl-power', '.bl-row', '#bl-warn']) dlg.querySelector(q).style.display = k === 'gauge' ? 'none' : '';
     outPool.points.visible = inPool.points.visible = k === 'blower' && dlg.querySelector('#bl-air').checked;
     target.set(...K.target); orbit.r = K.r; setView('top', true);
     for (const m of Object.values(models)) m.visible = false;
@@ -120,7 +174,7 @@ function build() {
     else K.load().then(src => {
       const model = src.clone(true); model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       if (k === 'blower') { const out = model.getObjectByName('Air_Outlet'); if (out) OUTLET.y = out.position.y; const inl = model.getObjectByName('Air_Inlet'); if (inl) EYE.copy(inl.position); }
-      else model.position.y = 0.075;                                                  // baseplate sits on the grid
+      else if (k === 'pump') { model.position.y = 0.075; openPorts(model); }                                                 // baseplate sits on the grid
       scene.add(model); models[k] = model; model.visible = false; if (kind === k) use(model);
     });
   }
@@ -205,7 +259,14 @@ function build() {
   function frame(now) {
     if (!dlg.open) { running = false; return; }
     const dt = Math.min(0.05, Math.max(0, last ? (now - last) / 1000 : 0.016)); last = now; simTime += dt;
-    const src = api.source, f = src.speed(), on = src.running();
+    const src = api.source;
+    if (kind === 'gauge') {
+      const v = Math.max(0, src.pressure()); drawFace(v);
+      if (rotor) rotor.rotation.y = -(135 + Math.min(4, v) / 4 * 270) * Math.PI / 180;
+      ui.state.textContent = v > 0.05 ? 'Under pressure' : 'No pressure'; ui.flow.textContent = v.toFixed(2) + ' kg/cm²'; ui.bar.style.width = Math.min(100, v / 4 * 100).toFixed(1) + '%';
+      renderer.render(scene, camera); requestAnimationFrame(frame); return;
+    }
+    const f = src.speed(), on = src.running();
     angle += f * rate * Math.PI * 2 * dt; if (rotor) rotor.rotation.x = angle;
     stepOutlet(outPool, dt, simTime); stepInlet(inPool, dt, Math.max(f, 0.05));
     if (f > 0.03 && kind === 'blower') { emit(outPool, 1600 * f, dt, initOutlet(f)); emit(inPool, 650 * f, dt, initInlet(f)); }
@@ -218,6 +279,6 @@ function build() {
   }
   dlg.querySelector('#bl-close').addEventListener('click', () => dlg.close());
   api = { source: null, resize, show,
-    sync() { const v = Math.round(api.source.setPoint() * 100); ui.speed.value = String(v); ui.speedVal.textContent = v + '%'; ui.warn.textContent = ''; },
+    sync() { if (kind === 'gauge') return; const v = Math.round(api.source.setPoint() * 100); ui.speed.value = String(v); ui.speedVal.textContent = v + '%'; ui.warn.textContent = ''; },
     start() { if (!running) { running = true; last = 0; requestAnimationFrame(frame); } } };
 }

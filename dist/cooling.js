@@ -60,7 +60,7 @@ const mat = {
   red: new T.MeshStandardMaterial({ color: '#c8322b', metalness: .3, roughness: .4 }),
   glass: new T.MeshPhysicalMaterial({ color: '#8fb3c6', metalness: 0, roughness: .06, transparent: true, opacity: .34, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: 1.6 }),   // writes depth: overlapping pipes show one glass surface, so joints blend
   flange: new T.MeshStandardMaterial({ color: '#9aa6ad', metalness: .8, roughness: .35 }),
-  pit: new T.MeshStandardMaterial({ color: '#bfe8e2', metalness: .1, roughness: .9 })
+  pit: new T.MeshStandardMaterial({ color: '#eef2f5', metalness: .05, roughness: .95 })
 };
 
 
@@ -88,7 +88,7 @@ function roundedPath(pts, r = 26) {
 // sleeve over each joint; every 90° bend is a formed elbow with a weld band at each end. Blower ports keep their own
 // flange and inlet duct.
 const FACE = {}, FACE_OF = FACE;                          // filled from each part's own face size once the parts exist
-const JUNCTIONS = new Set(['LJ', 'L1', 'LE', 'LM', 'MT', 'MB', 'UM', 'UE', 'ET', 'EB', 'U3', 'T3', 'J3b', 'U4', 'U5', 'UF', 'J', 'S77', 'SUC', 'SH2', 'S1', 'DH0', 'DH', 'C36', 'C1', 'IXo', 'CMJ', 'BW', 'BG', 'BH', 'LF', 'TF', 'JF', 'MA3', 'P3i', 'P3o', 'PFi', 'PFo', 'TK']);
+const JUNCTIONS = new Set(['LJ', 'L1', 'LE', 'LM', 'MT', 'MB', 'UM', 'UE', 'ET', 'EB', 'U3', 'T3', 'J3b', 'U4', 'U5', 'UF', 'J', 'S77', 'SUC', 'SH2', 'S1', 'DH0', 'DH', 'C36', 'C1', 'IXo', 'CMJ', 'BW', 'BG', 'BH', 'LF', 'TF', 'JF', 'MA3',  'TK']);
 const BLOWERS = new Set(['p1', 'p2']);                     // pump flanges are the model's own
 // Joints as on screen 1: a thin steel flange ring with bolt heads at every face a pipe meets, the pipes themselves
 // clear glass right through tees and bends (no metal balls or sleeves).
@@ -208,6 +208,8 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null, ghost = false } =
   const p = { from, to, key, air, path, len, r, mat: m, streams, chevron, chevs, chevPhase: Math.random(), fill: 0, show: 0, reached: false, lut, N, bubbles, bpos, bal, bgeo, bmat, bpts, snow, spos, sal, sgeo, smat, spts, core, coreMat };
   pipes.push(p); return p;
 }
+// a pipe that carries flow in the model but is not drawn (water passing through a closed box such as a battery pit)
+function hiddenPipe(...a) { const g = new T.Group(); g.visible = false; scene.add(g); const add = scene.add; scene.add = (...o) => g.add(...o); try { return pipe(...a); } finally { scene.add = add; } }
 function pipeUpdate(p, dt, q, color, px, now) {
   p.fill = Math.min(1, Math.max(0, p.fill + (p.reached ? 1 : -1.6) * FILL_SPEED * dt / p.len));
   const flowing = q > 1, target = p.fill > 0 ? (flowing ? 1 : .4) : 0;     // blocked air rests dimly against the closed part
@@ -456,16 +458,9 @@ const batteries = [], PITS = { III: { x0: 652, x1: 843, y0: 1176, y1: 1367, cell
 for (const [name, pit] of Object.entries(PITS)) {
   const w = WX(pit.x1) - WX(pit.x0), h = pit.y1 - pit.y0, c = P((pit.x0 + pit.x1) / 2, (pit.y0 + pit.y1) / 2, -20);
   const floor = new T.Mesh(new T.PlaneGeometry(w, h), mat.pit); floor.rotation.x = -Math.PI / 2; floor.position.copy(c); scene.add(floor);
-  const edge = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(w, h)), new T.LineBasicMaterial({ color: '#2a9d8f' })); edge.rotation.x = -Math.PI / 2; edge.position.copy(c).setY(-19); scene.add(edge);
-  for (const x of pit.cells) {
-    const b = battery3D({ opaque: true, coverColor: 0xf2c418, edgeColor: 0x9a7a08 }), sc = 20,   // as Circuit 2: cream top and ends, green separators on the long sides
-    q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
-    b.group.scale.setScalar(sc); b.group.quaternion.copy(q);
-    const mid = new T.Vector3(0, b.size.H / 2 * sc, 0).applyQuaternion(q);
-    b.group.position.copy(P(x, pit.cy, 30)).sub(mid); scene.add(b.group); b.group.updateMatrixWorld(true);
-    const n1 = b.group.localToWorld(b.nipple.clone()), n2 = b.group.localToWorld(b.nipple.clone().setZ(-b.nipple.z));   // the two ends of the lid: water in at one, out at the other
-    batteries.push({ b, sc, pit: name, x, nip: n1.z < n2.z ? n1 : n2, nout: n1.z < n2.z ? n2 : n1, up: new T.Vector3(0, 1, 0).applyQuaternion(q) });
-  }
+  const wallM = new T.MeshBasicMaterial({ color: '#1d2327' }), W = 5;   // client 8 Dec: a plain box with a dark wall, as in the drawing
+  for (const [ww, hh, dx, dz] of [[w + W, W, 0, -h / 2], [w + W, W, 0, h / 2], [W, h + W, -w / 2, 0], [W, h + W, w / 2, 0]]) { const m = new T.Mesh(new T.PlaneGeometry(ww, hh), wallM); m.rotation.x = -Math.PI / 2; m.position.copy(c).add(new T.Vector3(dx, 1, dz)); scene.add(m); }
+  // client 8 Dec 2026: the pits are drawn as empty boxes (no cells); the supply and return pipes join inside
 }
 
 // ---------------------------------------------------------------- pumps (Blender pump set) seen from the side, as drawn:
@@ -612,11 +607,10 @@ pipe('T3', 'b3i', 'cold', [[900, 712], [856, 712], [856, 836]], 'cold', { r: RB 
 pipe('b3i', 'hx3', 'cold', [[856, 836], [856, 975], [745, 975]], 'cold', { r: RB });
 pipe('hx3', 'b3o', 'warm', [[745, 975], [634, 975], [634, 923]], 'warm', { r: RB });
 pipe('b3o', 'J3b', 'warm', [[634, 923], [634, 640], [600, 640]], 'warm', { r: RB });
-pipe('v17', 'P3i', 'cold', [[900, 790], [900, 1243], [850, 1243]], 'cold', { r: RB });
+pipe('v17', 'P3i', 'cold', [[900, 790], [900, 1243], [843, 1243]], 'cold', { r: RB });   // client 8 Dec: ends at the pit wall
 // pit: cooled water along a supply header over the cells, through every cell, back along a return header to 26
-const coil3 = pipe('P3i', 'P3o', 'cold', [[850, 1243], [835, 1243], [835, 1215], [668, 1215]], 'cold', { r: RB });
-pipe('P3r', 'P3o', 'warm', [[835, 1356], [665, 1356], [650, 1356]], 'warm', { r: RB }).follow = coil3;
-pipe('P3o', 'v26', 'warm', [[650, 1356], [600, 1356], [600, 700]], 'warm', { r: RB });
+const coil3 = hiddenPipe('P3i', 'P3o', 'cold', [[843, 1243], [748, 1243], [748, 1272], [652, 1272]], 'cold', { r: RB });   // through the pit: not drawn (the pit is a closed box)
+pipe('P3o', 'v26', 'warm', [[652, 1272], [600, 1272], [600, 700]], 'warm', { r: RB });   // leaves from the opposite wall
 pipe('v26', 'J3b', 'warm', [[600, 700], [600, 640]], 'warm', { r: RB });
 pipe('J3b', 'U3', 'warm', [[600, 640], [600, UPL]], 'warm', { r: RB });
 // return (upper) line to the coolers
@@ -683,20 +677,12 @@ pipe('bfi', 'hxf', 'cold', [[1476, 790], [1476, 950], [1585, 950]], 'cold', { r:
 pipe('hxf', 'v60', 'warm', [[1585, 950], [1697, 950], [1697, 815]], 'warm', { r: RB });
 pipe('v60', 'JF', 'warm', [[1697, 815], [1697, 729]], 'warm', { r: RB });
 pipe('JF', 'UF', 'warm', [[1697, 729], [1697, UPL]], 'warm', { r: RB });
-pipe('v56', 'PFi', 'cold', [[1438, 700], [1438, 1370], [1510, 1370]], 'cold', { r: RB });
-const coilF = pipe('PFi', 'PFo', 'cold', [[1510, 1370], [1530, 1370], [1530, 1318], [1694, 1318]], 'cold', { r: RB });
-pipe('PFr', 'PFo', 'warm', [[1530, 1446], [1690, 1446], [1712, 1446]], 'warm', { r: RB }).follow = coilF;
-pipe('PFo', 'vfp', 'warm', [[1712, 1446], [1738, 1446], [1738, 920]], 'warm', { r: RB });
+pipe('v56', 'PFi', 'cold', [[1438, 700], [1438, 1370], [1520, 1370]], 'cold', { r: RB });   // client 8 Dec: ends at the pit wall
+const coilF = hiddenPipe('PFi', 'PFo', 'cold', [[1520, 1370], [1610, 1370], [1610, 1340], [1700, 1340]], 'cold', { r: RB });   // through the pit: not drawn
+pipe('PFo', 'vfp', 'warm', [[1700, 1340], [1738, 1340], [1738, 920]], 'warm', { r: RB });   // leaves from the opposite wall
 pipe('vfp', 'JF', 'warm', [[1738, 920], [1738, 729], [1697, 729]], 'warm', { r: RB });
 // each cell is cooled by water from the supply header (gold, in at one end of the lid) and returns it warm to the
 // return header (red, out at the other end), so every cell sits in the closed loop and none is a dead end
-for (const c of batteries) {
-  const coil = c.pit === 'III' ? coil3 : coilF, ys = c.pit === 'III' ? 1215 : 1318, yr = c.pit === 'III' ? 1356 : 1446;
-  const hose = (A, B, key) => { const up = c.up, h = pipe('coil', 'cell', key, null, key, { r: 3.4, curve: new T.CatmullRomCurve3([A, A.clone().add(new T.Vector3(0, 20, 0)), A.clone().lerp(B, .5).add(new T.Vector3(0, 34, 0)), B.clone().addScaledVector(up, 30), B.clone().addScaledVector(up, 4), B.clone()]) }); h.follow = coil; };
-  hose(P(WXinv(c.nip.x), ys, PIPE_Y), c.nip, 'cold');
-  const out = c.nout, R = P(WXinv(out.x), yr, PIPE_Y);
-  const h = pipe('cell', 'coil', 'warm', null, 'warm', { r: 3.4, curve: new T.CatmullRomCurve3([out.clone(), out.clone().addScaledVector(c.up, 4), out.clone().addScaledVector(c.up, 30), out.clone().lerp(R, .5).add(new T.Vector3(0, 34, 0)), R.clone().add(new T.Vector3(0, 20, 0)), R]) }); h.follow = coil;
-}
 // pumps last: their suction and discharge pipes run to the model's own flanges
 pump('p1', 1140, 860, true, 'Pump 40/15', ([sx, sy, sh], [dx, dy, dh]) => {
   pipe('S1', 'p1', 'cold', [[1158, 990], [1060, 990], [1060, sy], [sx - 2, sy, sh]], 'warm', { r: RM });
@@ -719,6 +705,7 @@ gauge([[512, 790], [480, 790], [480, 760]], [480, 718], 'es1'); gauge([[512, 104
 const BG = (c, x, y, side, key, vDown = false) => gauge([[x, c], [x, y], [x + side * 22, y]], [x + side * 58, y], key, '', { cock: [x + side * 22, y], R: 20, vDown });
 BG(903, 722, 878, -1, 'b3i', true); BG(903, 768, 878, 1, 'b3i'); BG(1047, 722, 1062, -1, 'hx3'); BG(1047, 768, 1062, 1, 'hx3');
 BG(878, 1562, 860, -1, 'bfi', true); BG(878, 1608, 860, 1, 'bfi'); BG(1022, 1562, 1045, -1, 'hxf'); BG(1022, 1608, 1045, 1, 'hxf');
+for (const g of gauges.slice(-2)) g.up = true;   // F/E breaker's lower dials: value above, clear of the 'Battery Breaker' name
 gauge([[D1, 778], [1104, 778]], [1088, 814], 'v84', 'PG', { cock: [1104, 778] }); gauge([[D2, 778], [1345, 778], [1345, 786]], [1345, 805], 'v83', '', { cock: [1314, 778], R: 19 });   // tapped off each discharge riser, cock then gauge, as drawn
 gauge([[1228, 575], [1228, 600]], [1228, 628], 'v47'); gauge([[1033, 1112], [1033, 1180]], [1033, 1232], 'ix', 'PG ', { cock: [1033, 1165] }); gauge([[972, 1112], [972, 1180]], [972, 1232], 'ix', 'PG ', { cock: [972, 1165] });   // both from the filter's inlet / outlet, as drawn (compact value tags)   // both from the filter's inlet / outlet, as drawn
 
@@ -752,6 +739,22 @@ function solve() {
     if (p.static) { p.reached = S.running; p.flow = !!p.feed && tankFeeding(); continue; }
     p.flow = p.reached && (back.has(p.to) || isSink(p.to)) && (passes(p.to) || isSink(p.to)) && !(p.x46 === 'af' && c1);   // both coolers open: 46 stands still
   }
+  // flow that exists only because a drain is open (it would stand still with the drains shut): shown moving down the line
+  // pipe by pipe from where it leaves the circulating water, not all at once
+  const loop = new Set([...PUMPS].filter(passes));
+  for (let changed = true; changed;) { changed = false; for (const p of pipes) if (!p.isAir && ok(p) && !loop.has(p.from) && loop.has(p.to) && passes(p.to)) { loop.add(p.from); changed = true; } }
+  for (const p of pipes) p.drainOnly = !!p.flow && !p.static && !(loop.has(p.to) && passes(p.to));
+}
+// the drain front: a drain-only pipe starts moving once the pipe feeding it is moving
+function drainFront(dt) {
+  for (const p of pipes) {
+    if (p.isAir) continue;
+    if (!p.flow) { p.front = 0; p.vflow = false; continue; }
+    if (!p.drainOnly) { p.front = 1; p.vflow = true; continue; }
+    const feed = pipes.filter(u => u.to === p.from && u.flow && !u.isAir), ready = !feed.length || feed.some(u => u.front >= 1);
+    if (ready) p.front = Math.min(1, (p.front || 0) + FILL_SPEED * dt / p.len);   // same pace as the pumped water filling a pipe
+    p.vflow = p.front >= 1;
+  }
 }
 // air line: air from the 53 connection reaches every pipe behind open valves; it moves where it can leave (into the
 // main through 47, or out of the 51 vent)
@@ -769,7 +772,7 @@ const pipeInto = to => pipes.filter(p => p.to === to);
 const flowsAt = n => pipes.some(p => (p.from === n || p.to === n) && p.flow);
 // drains: water spray out of every open drain that has water behind it
 const DRAINS = [['out116', 192, 1128], ['out89', 1138, 1296], ['out51', 1272, 640]];
-for (const [n, x, y] of DRAINS) plume(x, y, 0, 1, () => pipeInto(n).some(p => p.flow) ? 400 : 0);
+for (const [n, x, y] of DRAINS) plume(x, y, 0, 1, () => pipeInto(n).some(p => p.vflow) ? 400 : 0);
 
 // Client: same interface as circuits 1 and 2 (navy header, subtitle, pill tabs, green Start / amber Pause)
 { const st = document.createElement('style'); st.textContent = `
@@ -830,12 +833,12 @@ function guide() {
   else { t = '✓ Water is flowing — blue is the cooled supply, red the warm return; arrows show the direction.'; ok = true; }
   if (guideEl.textContent !== t) guideEl.textContent = t;
   guideEl.classList.toggle('ok', ok);
-  for (const p of parts.values()) p.button.classList.toggle('next', next.includes(p.id));
 }
 const NUM = id => /^v\d+$/.test(id) ? id.slice(1) : { p1: '40/15', p2: '5/17' }[id] || '';
 // which side of its valve each number tag sits on (u/d/l/r and corners); default upper right
-const TAG_SIDE = { v92: 'r', v91: 'l', v89: 'r', v98: 'd', v34: 'r', v36: 'r', v39: 'l', v76: 'l', v77: 'dl', v81: 'd', v83: 'l', v84: 'r', v17: 'd', v26: 'r', v56: 'r', v60: 'r', v47: 'dl', v51: 'dr', v53: 'l', v116: 'dr', v41: 'u', v49: 'u', v35: 'u', v40: 'u', v50: 'u', v54: 'u', v46: 'u' };
-const numEls = [...parts.values()].filter(p => NUM(p.id)).map(p => { const e = document.createElement('div'); e.className = 'vnum' + (p.type === 'pump' ? ' pump' : ''); e.textContent = NUM(p.id); labelsRoot.append(e); return { p, e }; });
+const TAG_SIDE = { v92: 'r', v91: 'l', v89: 'r', v98: 'd', v34: 'r', v36: 'r', v39: 'l', v76: 'l', v77: 'dl', v81: 'd', v83: 'l', v84: 'r', v17: 'd', v26: 'r', v56: 'r', v60: 'r', v47: 'dl', v51: 'dr', v53: 'l', v116: 'd', v41: 'u', v49: 'u', v35: 'u', v40: 'u', v50: 'u', v54: 'u', v46: 'u' };
+const numEls = [...parts.values()].filter(p => NUM(p.id)).map(p => { const e = document.createElement('div'); e.className = 'vnum' + (p.type === 'pump' ? ' pump' : ''); e.textContent = NUM(p.id); if (p.type !== 'pump') { e.style.pointerEvents = 'auto'; e.style.cursor = 'pointer'; e.addEventListener('click', () => p.button.click()); }   // tapping a valve's number works the same as tapping the valve
+  labelsRoot.append(e); return { p, e }; });
 const runEls = ['p1', 'p2'].map(id => { const e = document.createElement('div'); e.className = 'vrun'; labelsRoot.append(e); return { p: parts.get(id), e }; });
 { const st = document.createElement('style'); st.textContent = `.vnum{position:absolute;transform:translate(-50%,-50%);font:800 var(--num,13px)/1 Arial,sans-serif;color:#123a52;background:#ffffffee;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.45em;padding:.2em .42em .2em .36em;box-shadow:0 .15em .5em #12405e22;pointer-events:none;white-space:nowrap}
 .vnum.pump{font-size:calc(var(--num,13px)*1.15)}
@@ -903,9 +906,7 @@ const pumpView = (id, title) => openBlowerDetail({
   toggle: () => { const before = S.on[id]; tapAt[id] = -1e9; tap(id); return S.on[id] === before ? warnEl.textContent : ''; }
 });
 const SPOTS = [
-  ['p1', 1192, 805, () => pumpView('p1', 'Pump 40/15')], ['p2', 1335, 805, () => pumpView('p2', 'Pump 5/17')],
-  ['b3', 843, 1190, () => openBatteryDetail({ side: 'port', pressure: .145, title: 'Battery cell · III battery pit (water cooled)' })],
-  ['bf', 1492, 1300, () => openBatteryDetail({ side: 'stbd', pressure: .145, title: 'Battery cell · F/E battery pit (water cooled)' })]
+  ['p1', 1192, 805, () => pumpView('p1', 'Pump 40/15')], ['p2', 1335, 805, () => pumpView('p2', 'Pump 5/17')]
 ].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; });
 const startBtn = document.querySelector('#start'), resetBtn = document.querySelector('#reset');
 function allOff() { for (const k in S.open) S.open[k] = false; for (const k in S.on) S.on[k] = false; for (const p of parts.values()) if (p.wheel) p.wheelTarget = p.closedAngle; }
@@ -924,7 +925,7 @@ const DTEXT = [
   ['M/R', 280, 372, 'zone'], ['E/R', 495, 372, 'zone'], ['III', 740, 372, 'zone'], ['C/R', 945, 372, 'zone'], ['F/E', 1580, 372, 'zone'],
   // names as on the sheet: plain text in the free space beside each part, not boxes over the pipes
   ['Main motor panel', 178, 842, 'rot nm'], ['Grouper switch', 333, 700, 'rot nm'], ['Port', 445, 905, 'rot nm'], ['Stbd', 472, 905, 'rot nm'],
-  ['Battery Breaker', 745, 800, 'big nm'], ['Battery Breaker', 1585, 1095, 'big nm'], ['Battery Pit', 747, 1392, 'big nm'], ['Battery Pit', 1610, 1258, 'big nm'],
+  ['Battery Breaker', 745, 800, 'big nm'], ['Battery Breaker', 1585, 1095, 'big nm'],
   ['Cooler', 1060, 502, 'nm'], ['Cooler', 1280, 502, 'nm'], ['Expansion tank', 1401, 673, 'rot tank nm'], ['For blowing', 1316, 575, 'left nm'],
   ['Ion-Exchange filter', 1002, 1305, 'nm'], ['90', 1101, 1234, 'b'], ['86', 1185, 1065, 'b'],
   ['P', 1112, 705, 'sym'], ['CM', 986, 730, 'sym'], ['PG', 1088, 854, 'pg'], ['PG', 972, 1270, 'pg'], ['PG', 1033, 1270, 'pg']
@@ -953,6 +954,7 @@ labelsRoot.append(legendEl);
 for (const g of gauges) { const e = document.createElement('div'); e.className = 'gval' + (g.tag.endsWith(' ') ? ' compact' : ''); e.innerHTML = '<span>PG</span><small><b>0.00</b></small>'; /* as circuit 1: name and value (unit is on the dial) */ labelsRoot.append(e); g.chip = e; }
 { const st = document.createElement('style'); st.textContent = `.gval{position:absolute;transform:translate(-50%,0);pointer-events:none;white-space:nowrap;text-align:center;font:700 calc(var(--num,13px)*.9)/1.15 Arial,sans-serif;color:#123a52;background:#ffffffec;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.55em;padding:.25em .55em .3em;box-shadow:0 .25em .7em #12405e22}
 .gval span{display:block}.gval small{display:block;font-size:.92em;color:#8aa0ad;margin-top:.1em}.gval.live small{color:#1f7a70}.gval.compact small{font-size:.75em}
+.gval:not(.inst){font-size:calc(var(--num,13px)*.62);padding:.12em .38em .14em;border-left-width:.22em;border-radius:.4em;line-height:1}.gval:not(.inst) span{display:none}.gval:not(.inst) small,.gval.compact:not(.inst) small{font-size:1em;margin:0;color:#8aa0ad}.gval.live:not(.inst) small{color:#1f7a70}
 #next-step{background:linear-gradient(90deg,#0d2536,#1b5574)!important;border:1px solid #ffffff30}#next-step.ok{background:linear-gradient(90deg,#0f5b3a,#16a34a)!important}
 .vinfo span{border-color:#1d4f6e!important;color:#1d4f6e!important;background:#fff!important;box-shadow:0 .1em .4em #12405e33}`; document.head.append(st); }
 // ---------------------------------------------------------------- live instruments (client: P, CM and the tank level respond)
@@ -1028,12 +1030,7 @@ const coolerCard = (n, a, b, key) => () => infoCard('Cooler ' + n, 'Sea-water co
   ['Water in (warm)', (supplyTemp() + (flowsAt(key) ? 7 : 0)).toFixed(0) + ' °C'], ['Water out (cooled)', supplyTemp().toFixed(0) + ' °C']]);
 const breakerCard = (where, inV, outV, key, coil, pit) => () => infoCard(where + ' battery breaker', 'Water-cooled battery breaker: cooling water passes up two columns and through the exchanger between them (flexible hoses either side), then on to cool the ' + where + ' battery pit.', () => [
   ['Inlet valve', OC(inV)], ['Outlet valve', OC(outV)], ['Breaker water', flowing(key)], ['Battery pit water', coil.flow ? 'Flowing' : 'No flow'], ['Battery pit temperature (t)', tOf(pit)]]);
-SPOTS.push(...[
-  ['ca', 1000, 502, coolerCard(1, 'v35', 'v40', 'ca')], ['cb', 1352, 502, coolerCard(2, 'v54', 'v50', 'cb')],
-  ['hx3', 745, 1066, breakerCard('III', 'b3i', 'b3o', 'hx3', coil3, 'III battery pit')], ['hxf', 1585, 1045, breakerCard('F/E', 'bfi', 'v60', 'hxf', coilF, 'F/E battery pit')],
-  ['ix', 968, 1048, () => infoCard('Ion-exchange filter', 'Takes dissolved salts out of the cooling water. Open 39, 34 and 91 to pass water from the pump discharge through the filter and the salinometer (CM) back to the suction; 98 bypasses the filter, 36 feeds the salinometer directly.', () => [
-    ['Valves 39 / 34 / 91', OC('v39') + ' / ' + OC('v34') + ' / ' + OC('v91')], ['Bypass 98', OC('v98')], ['Water through filter', flowing('ix')], ['Salinity (CM)', INST.sal.toFixed(1) + ' ppm']])]
-].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; }));
+// client: no i on the coolers, battery breakers or ion-exchange filter — only the pumps keep one
 // the live P / CM / L readings open their instrument's card
 const cardP = () => infoCard('P · pressure sensor', 'Pump discharge pressure, measured on the riser above the pumps. It falls when drains are open or the pump slows.', () => [['Pressure now', INST.P.toFixed(2) + ' kg/cm²'], ['Pump running', S.on.p1 ? '40/15' : S.on.p2 ? '5/17' : 'none'], ['Drains open', ['v89', 'v51', 'v116'].filter(k => S.open[k]).map(k => k.slice(1)).join(', ') || 'none'], ['Low-pressure alarm', 'below 2.2 kg/cm²']]);
 const cardCM = () => infoCard('CM · salinometer', 'Measures the salt content of the battery cooling water. It creeps up while the water circulates; passing water through the ion-exchange filter brings it down.', () => [['Salinity now', INST.sal.toFixed(1) + ' ppm'], ['Water through filter', flowing('ix')], ['Normal', 'below 10 ppm'], ['Alarm', 'above 15 ppm']]);
@@ -1042,8 +1039,16 @@ INST_EL.P.e.addEventListener('click', cardP); INST_EL.CM.e.addEventListener('cli
 for (const d of DTEXT) { const t = d.e.textContent; if (t === 'P') d.e.addEventListener('click', cardP); else if (t === 'CM') d.e.addEventListener('click', cardCM); else if (t === 'Expansion tank') d.e.addEventListener('click', cardL); }
 // i buttons ride inside the name they belong to, so they never sit on top of it
 { const byText = (t, n = 0) => DTEXT.filter(d => d.e.textContent === t)[n].e, pumpTag = id => numEls.find(n => n.p.id === id).e;
-  const HOST = { ca: byText('Cooler'), cb: byText('Cooler', 1), hx3: byText('Battery Breaker'), hxf: byText('Battery Breaker', 1), b3: byText('Battery Pit'), bf: byText('Battery Pit', 1), ix: byText('Ion-Exchange filter'), p1: pumpTag('p1'), p2: pumpTag('p2') };
+  const HOST = { p1: pumpTag('p1'), p2: pumpTag('p2') };
   for (const sp of SPOTS) if (HOST[sp.id]) { HOST[sp.id].append(sp.button); sp.inLabel = true; } }
+// double-click a PG (its dial or its chip): the gauge in 3D, reading the live pressure at that tapping
+const gaugeView = g => openBlowerDetail({ kind: 'gauge', title: 'Pressure gauge' + (g.pipeKey === 'ix' ? ' · ion-exchange filter' : /^v8[34]$/.test(g.pipeKey) ? ' · pump discharge' : ''), pressure: () => g.p });
+for (const g of gauges) { g.chip.style.pointerEvents = 'auto'; g.chip.style.cursor = 'zoom-in'; g.chip.title = 'Double-click for the 3D view'; g.chip.addEventListener('dblclick', e => { e.preventDefault(); gaugeView(g); }); }
+circuit.addEventListener('dblclick', e => {
+  const hr = host.getBoundingClientRect(), x = e.clientX - hr.left, y = e.clientY - hr.top; let best = null, bd = 1e9;
+  for (const g of gauges) { const [sx, sy] = screenPoint(g.at[0], g.at[1], PIPE_Y + 6), d = Math.hypot(sx - x, sy - y); if (d < bd) { bd = d; best = g; } }
+  if (best && bd < Math.max(18, 30 * pxPerUnit)) { e.preventDefault(); gaugeView(best); }
+});
 // ---------------------------------------------------------------- layout and screen positions
 const v3 = new T.Vector3();
 function screenPoint(x, y, h = PIPE_Y) { v3.copy(P(x, y, h)).project(camera); return [(v3.x + 1) / 2 * host.clientWidth, (1 - v3.y) / 2 * host.clientHeight]; }
@@ -1079,7 +1084,7 @@ function layout() {
   }
   for (const { p, e } of runEls) { const [sx, sy] = screenPoint(p.x, p.y + 92, 80); Object.assign(e.style, { left: sx + 'px', top: sy + 'px' }); }
   for (const s of SPOTS) { if (s.inLabel) continue; const [sx, sy] = screenPoint(s.x, s.y, 80); Object.assign(s.button.style, { left: sx + 'px', top: sy + 'px' }); }
-  for (const g of gauges) { const [sx, sy] = screenPoint(g.at[0], g.at[1] + (g.up ? -30 : 24), 80); Object.assign(g.chip.style, { left: sx + 'px', top: sy + 'px', transform: g.up ? 'translate(-50%,-100%)' : '', display: 'none' }); }   // the dial itself shows the reading (as circuit 1); no extra box over the drawing: the dial shows the reading; the value box appears once zoomed in
+  for (const g of gauges) { const [sx, sy] = screenPoint(g.at[0], g.at[1] + (g.up ? -24 : 20), 80); Object.assign(g.chip.style, { left: sx + 'px', top: sy + 'px', transform: g.up ? 'translate(-50%,-100%)' : '', display: '' }); }   // the dial itself shows the reading (as circuit 1); no extra box over the drawing: the dial shows the reading; the value box appears once zoomed in
   for (const k in INST_EL) { const d = INST_EL[k], [sx, sy] = screenPoint(d.x, d.y, 80); Object.assign(d.e.style, { left: sx + 'px', top: sy + 'px' }); }
   for (const t of TSENS) { const [sx, sy] = screenPoint(t.x, t.y, 80); Object.assign(t.e.style, { left: sx + 'px', top: sy + 'px' }); }
   for (const d of DTEXT) { const [sx, sy] = screenPoint(d.x, d.y, 80); Object.assign(d.e.style, { left: sx + 'px', top: sy + 'px' }); }
@@ -1111,7 +1116,8 @@ function frame(now) {
   solve(); solveAir(); guide();
   for (const { p, e } of runEls) { const on = S.on[p.id], t = !S.running ? '' : on ? (p.speed > .95 ? 'RUNNING · 1450 rpm' : 'STARTING…') : p.speed > .02 ? 'STOPPING…' : 'STOPPED'; if (e.textContent !== t) e.textContent = t; e.classList.toggle('on', on); e.style.display = t ? '' : 'none'; }
   const px = pxPerUnit * renderer.getPixelRatio();
-  for (const p of pipes) pipeUpdate(p, dt, p.flow ? 500 * Math.max(.3, Math.max(parts.get('p1').speed, parts.get('p2').speed)) : 0, AIR[p.air], px, now);
+  drainFront(dt);
+  for (const p of pipes) pipeUpdate(p, dt, (p.isAir ? p.flow : p.vflow) ? 500 * Math.max(.3, Math.max(parts.get('p1').speed, parts.get('p2').speed)) : 0, AIR[p.air], px, now);
   for (const p of parts.values()) {
     if (p.wheel) p.wheel.rotation.y += (p.wheelTarget - p.wheel.rotation.y) * Math.min(1, dt * 6);
     const target = !S.running ? (p.lamp.idle || LAMP_IDLE) : isOn(p) ? (p.lamp.on || LAMP_ON) : LAMP_OFF;

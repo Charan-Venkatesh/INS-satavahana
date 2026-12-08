@@ -5,6 +5,7 @@ import {createBatteryBubbles} from './battery-bubbles.js';
 import {branchFlow,density} from './airflow-model.js';
 import {openBatteryDetail,photoLid,createVapour,battery3D,facing} from './battery-detail.js';
 import * as T from 'three';
+import {initCoach} from './coach.js';
 import {AirflowNetwork} from './airflow3d.js';
 import {GLTFLoader} from './assets/loaders/GLTFLoader.js';
 const host=document.querySelector('#viewport'),labelsRoot=document.querySelector('#labels'),circuit=document.querySelector('#circuit');
@@ -986,3 +987,25 @@ window.batteryAgitation={getState:()=>({selected,flowing,pitPressure,pitRelief:p
 // leaving the screen frees its graphics memory at once (phones keep the previous page alive otherwise)
 if(webglAvailable)addEventListener('pagehide',()=>{renderer.dispose();renderer.forceContextLoss()});
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});   // coming back to it: rebuild
+
+// ---------------------------------------------------------------- Cherry, the trainer chat (Learning / Training)
+{
+  const SIDE={port:'PORT',stbd:'STBD'},btn=id=>document.querySelector('#labels .part-button[data-part="'+id+'"]');
+  initCoach({
+    circuit:'Circuit 1 · Battery Agitation',
+    intro:'This circuit bubbles low-pressure air through the battery cells to mix the electrolyte, so the acid does not settle in layers.',
+    current(){
+      if(!flowing)return{text:'Press Start. Air at 45 kg/cm² fills the supply header up to both shut-off valves.',ids:['start'],done:false,why:'Start switches the agitation air supply on.'};
+      for(const side of ['port','stbd']){const b=branches[side],S=SIDE[side];
+       if(!b.open)return{text:'Tap the '+S+' shut-off valve. Its wheel turns, and the auto reducer and filter come on with it.',ids:[side+'-shutoff'],done:false,why:'The shut-off valve lets the air into the '+S+' branch. The auto reducer brings the 45 kg/cm² supply down to 0.45 kg/cm², and the filter cleans the air.'};
+       if(!handInBand(side)&&b.value<HAND_LO)return{text:'Tap the '+S+' hand reducer, a few times, until it reads 0.13 to 0.16 kg/cm² and turns green.',ids:[side+'-hand'],done:false,why:'The hand reducer sets the final agitation pressure. 0.13 to 0.16 kg/cm² gently bubbles the air through the cells without forcing out electrolyte.'}}
+      return{text:'Both branches are agitating: air at 0.13 to 0.16 kg/cm² bubbles through the PORT and STBD cells. The PG gauges show the line pressure.',ids:[],done:true};
+    },
+    wrong(){for(const side of ['port','stbd'])if(branches[side].value>HAND_HI+.001&&!handHold[side])return'The '+SIDE[side]+' hand reducer is above 0.16 kg/cm². Press Reset on its card and set it again to 0.13 to 0.16.';return''},
+    perform(id){if(id==='start'){if(!flowing)document.querySelector('#start').click()}else btn(id)?.click()},
+    async prepare(){if(flowing)document.querySelector('#air').click();for(const side of ['port','stbd'])setHand(side,0);return'I have switched the circuit off and set both hand reducers to zero.'},
+    idOf:el=>el.id==='start'||el.id==='air'?'start':el.dataset?.part||null,
+    label:id=>id==='start'?'Start':parts.get(id)?.title||id,
+    settle:800
+  });
+}

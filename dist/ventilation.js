@@ -12,6 +12,7 @@ import {openBlowerDetail} from './blower-detail.js';
 import {loadBlower, MAX_REV_PER_S, SPIN_UP_S, COAST_S} from './blower-model.js';
 import {EST, ALARM, DANGER, ventFlows, stepPit} from './ventilation-model.js';
 import {modePicker} from './mode-picker.js';
+import {initCoach} from './coach.js';
 
 const host = document.querySelector('#viewport'), labelsRoot = document.querySelector('#labels'), circuit = document.querySelector('#circuit');
 const P = (x, y, h = 0) => new T.Vector3(x - 1000, h, y - 786);
@@ -1327,4 +1328,41 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
   openPicker();
   // choosing a mode from the header opens the circuit; choosing "Select mode…" again brings the mode buttons back
   modeSelect.addEventListener('change', () => { if (modeSelect.value) { picker?.close(); picker = null } else if (!picker) openPicker(); });
+}
+
+// ---------------------------------------------------------------- Cherry, the trainer chat (Learning / Training)
+{
+  const WHY = {
+    start: 'Start switches the ventilation circuit on.',
+    fa: 'Flap 103 opens the battery pit to the suction line, so the pit air, with its hydrogen, can be drawn out.',
+    v109: 'Valve 109 lines up Blower 1. Only the valve of the blower that runs is opened.', v110: 'Valve 110 lines up Blower 2. Only the valve of the blower that runs is opened.',
+    b1: 'The blower draws the hydrogen-laden air out of the battery pit. Run only one blower.', b2: 'The blower draws the hydrogen-laden air out of the battery pit. Run only one blower.',
+    v122: 'Valve 122 leads the pit air to the filter, which cleans it before the H2 burners burn off the hydrogen.',
+    vin: 'Valve 118 lets fresh air in from outside.', v134: 'In an urgent dive, valve 134 and the galley blower take the battery air away quickly.', bg: 'The galley blower helps move the air during an urgent dive.',
+    std: 'Standard Blower 127 supplies and exhausts the battery air in Mode 3.', aiu: 'The Air Induction Unit blower brings the air in for Mode 4.'
+  };
+  const BTN = new Map([...parts.values()].map(p => [p.button, p.id]));
+  const want = s => typeof s[2] === 'function' ? s[2]() : s[2];
+  initCoach({
+    circuit: 'Circuit 2 · Battery Pit Ventilation',
+    intro: 'This circuit draws the air out of the battery pit to remove the hydrogen the cells give off, and burns the hydrogen in the H2 burners.',
+    current() {
+      if (!mode) return { text: 'Choose a ventilation mode, 1 to 5, from the list on the screen.', ids: [], done: false, why: 'Each mode is a different way of ventilating the battery pit, depending on the boat\'s situation.' };
+      const { st, i } = progress(), m = MODES[mode];
+      if (i >= st.length) return { text: m.title.split(' · ')[1] + ' is complete.' + (m.note ? ' ' + m.note + '.' : ''), ids: [], done: true };
+      if (!S.running) return { text: 'Press Start to switch the circuit on.', ids: ['start'], done: false, why: WHY.start };
+      const ids = want(st[i]), k = ids[0];
+      return { text: 'Mode ' + mode + ' · Step ' + (i + 1) + ' of ' + st.length + ' · ' + st[i][0], ids, done: false, why: WHY[k] || WHY[{ fb: 'fa' }[k]] || '' };
+    },
+    wrong: () => wrongProcess(),
+    perform(id) { if (id === 'start') { if (!S.running) startBtn.click(); } else parts.get(id)?.button.click(); },
+    async prepare() {
+      const had = mode, m = mode || 1, pick = document.querySelector('.vm-btn[data-m="' + m + '"]');
+      if (pick) pick.click(); else chooseMode(m);
+      return 'I have set up Mode ' + m + ': ' + MODES[m].title.split(' · ')[1] + '.' + (had ? '' : ' To see another mode, choose it first.');
+    },
+    idOf: el => el === startBtn ? 'start' : BTN.get(el) || null,
+    label: id => id === 'start' ? 'Start' : parts.get(id)?.title || id,
+    settle: 500
+  });
 }

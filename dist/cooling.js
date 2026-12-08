@@ -11,6 +11,7 @@ let Z = { z: 1, px: 0, py: 0 };   // zoom state (zoom-control.js)
 import * as T from 'three';
 import {battery3D, facing, openBatteryDetail} from './battery-detail.js';
 import {openBlowerDetail} from './blower-detail.js';
+import {initCoach} from './coach.js';
 import {loadPump, PUMP_REV_PER_S, PUMP_SPIN_UP_S, PUMP_COAST_S} from './pump-model.js';
 
 const host = document.querySelector('#viewport'), labelsRoot = document.querySelector('#labels'), circuit = document.querySelector('#circuit');
@@ -806,6 +807,7 @@ const guideEl = document.createElement('div'); guideEl.id = 'next-step'; guideEl
 const SYS = [['ma1', 'ma2'], ['mb1', 'mb2'], ['ep1', 'ep2'], ['es1', 'es2']];   // panel inlet / outlet pairs
 const processNow = () => o('v53') || o('v47') ? 5 : o('v34') ? 4 : o('v39') || o('v36') ? 3 : o('v81') || o('v83') ? 2 : 1;
 const VNAME = { b3i: 'the III breaker inlet', b3o: 'the III breaker outlet', bfi: 'the F/E breaker inlet', vfp: 'the F/E pit outlet', v17: '17 (III pit inlet)', v26: '26 (III pit outlet)', v56: '56 (F/E pit inlet)', v60: '60 (F/E breaker outlet)' };
+let guideNow = { text: '', ids: [], done: false };
 function guide() {
   let t = '', ok = false, next = [];
   const cmode = processNow();
@@ -832,7 +834,7 @@ function guide() {
   else if (!o('v76') && (next = ['v76'])) t = 'Open 76 so the 40 L expansion tank can feed the pump side when the circuit loses water.';
   else { t = '✓ Water is flowing — blue is the cooled supply, red the warm return; arrows show the direction.'; ok = true; }
   if (guideEl.textContent !== t) guideEl.textContent = t;
-  guideEl.classList.toggle('ok', ok);
+  guideEl.classList.toggle('ok', ok); guideNow = { text: t, ids: next, done: ok };
 }
 const NUM = id => /^v\d+$/.test(id) ? id.slice(1) : { p1: '40/15', p2: '5/17' }[id] || '';
 // which side of its valve each number tag sits on (u/d/l/r and corners); default upper right
@@ -1141,3 +1143,36 @@ requestAnimationFrame(frame);
 // leaving the screen frees its graphics memory at once (phones keep the previous page alive otherwise)
 addEventListener('pagehide', () => { renderer.dispose(); renderer.forceContextLoss(); });
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   // coming back to it: rebuild
+
+// ---------------------------------------------------------------- Cherry, the trainer chat (Learning / Training)
+{
+  const WHY = {
+    start: 'Start switches the cooling circuit on, so the pumps and valves can be worked.',
+    p1: 'Pump 40/15 is the larger pump. It cools the panels, the battery breakers and the battery cells.',
+    p2: 'Pump 5/17 is the smaller pump. It cools the panels only.',
+    v84: 'Discharge valve 84 lets the water from pump 40/15 go up the supply main.',
+    v81: 'Valve 81 is the suction of pump 5/17.', v83: 'Valve 83 is the discharge of pump 5/17; it sends the water up the main.',
+    v41: 'Isolating valve 41 sends the cooled water to the III, E/R and M/R side.', v49: 'Isolating valve 49 sends the cooled water to the F/E side.',
+    ma1: 'The system valves, inlet and outlet, let the cooled water through the panel and back, taking heat away from the equipment.',
+    b3i: 'The battery breaker carries the battery current and gets hot; the cooling water takes that heat away.', bfi: 'The battery breaker carries the battery current and gets hot; the cooling water takes that heat away.',
+    v17: 'Valves 17 and 26 pass the cooling water through the III battery pit to cool the cells.', v56: 'Valve 56 and the F/E pit outlet pass the cooling water through the F/E battery pit to cool the cells.',
+    v35: 'The cooler takes the heat out of the warm return water with sea water, before it goes back to the pump.', v54: 'The cooler takes the heat out of the warm return water with sea water, before it goes back to the pump.',
+    v46: 'Valve 46 cross-connects the two warm returns, so one cooler can take both while the other is shut.',
+    v76: 'Valve 76 lets the 40 litre expansion tank feed the pump side, making up water the loop loses.',
+    v39: 'Valve 39 takes water from the pump outlet to the salinometer and ion-exchange filter.', v53: 'Valve 53 lets compressed air into the blowing line.', v47: 'Valve 47 blows the air into the supply main to clear a blocked line.'
+  };
+  const SAME = { ma2: 'ma1', mb1: 'ma1', mb2: 'ma1', ep1: 'ma1', ep2: 'ma1', es1: 'ma1', es2: 'ma1', b3o: 'b3i', v60: 'bfi', v26: 'v17', vfp: 'v56', v40: 'v35', v50: 'v54' };
+  const BTN = new Map([...parts.values()].map(p => [p.button, p.id]));
+  initCoach({
+    circuit: 'Circuit 3 · Battery and Panel Cooling',
+    intro: 'This circuit sends cooled distilled water round a closed loop to cool the battery pits, the battery breakers and the panels.',
+    current() { guide(); const ids = !S.running ? ['start'] : guideNow.ids, k = ids[0]; return { text: guideNow.text, ids, done: guideNow.done, why: k ? WHY[k] || WHY[SAME[k]] || '' : '' }; },
+    wrong: () => warnEl.className === '' && warnEl.style.opacity === '1' ? warnEl.textContent.replace(/^⚠\s*/, '') : '',
+    transientWrong: true,
+    perform(id) { if (id === 'start') { if (!S.running) startBtn.click(); } else parts.get(id)?.button.click(); },
+    async prepare() { resetBtn?.click(); return 'I have reset the circuit: all valves are closed and the pumps are stopped.'; },
+    idOf: el => el === startBtn ? 'start' : BTN.get(el) || null,
+    label: id => id === 'start' ? 'Start' : parts.get(id)?.title || id,
+    settle: 500
+  });
+}

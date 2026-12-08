@@ -1158,16 +1158,6 @@ modeSelect.addEventListener('change', () => { if (modeSelect.value) chooseMode(+
 @media(max-width:1399px){header .header-title{display:none!important}}`; document.head.append(st); }
 // Client: "match Circuit 1" - same navy header, pill tabs, Start/Pause colours and white name-tag port numbers (no coloured fill).
 { const st = document.createElement('style'); st.textContent = `
-header{background:linear-gradient(90deg,#0d2536 0%,#14405a 55%,#1b5574 100%)!important;border-bottom:0!important;box-shadow:0 4px 18px #0b2a3d40;position:relative;z-index:30}
-header .header-title{color:#fff!important;text-shadow:0 2px 8px #0008;line-height:1.1!important}
-header .header-title::after{content:'INS SATHAVAHANA · CIRCUIT 2';display:block;font:700 clamp(9px,.62vw,16px)/1.9 Arial,sans-serif;letter-spacing:.28em;color:#8fc8e8;text-align:center;text-shadow:none}
-header .screens a{background:#ffffff14!important;border-color:#ffffff38!important;color:#d6e8f3!important;transition:background .2s}
-header .screens a:hover{background:#ffffff26!important}
-header .screens a[aria-current=page]{background:#fff!important;border-color:#fff!important;color:#0f2a3d!important}
-header #start{background:linear-gradient(180deg,#2bd06a,#16a34a)!important;border:0!important;color:#fff!important;border-radius:12px!important;font-weight:800!important;letter-spacing:.04em}
-header #start[aria-pressed="true"]{background:linear-gradient(180deg,#f5b544,#d98a14)!important}
-header #reset{background:#ffffff14!important;border:1px solid #ffffff38!important;color:#e6f1f8!important;border-radius:12px!important;font-weight:700}
-header #reset:hover{background:#ffffff26!important}
 .mode-select{color:#8fc8e8}
 .mode-select select{border-color:#ffffff55;background-color:#ffffff;color:#0f2a3d}
 .mode-select.on select{background-color:#fff;color:#0f2a3d;border-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%231d4f6e' stroke-width='2.4' fill='none'/%3E%3C/svg%3E")}

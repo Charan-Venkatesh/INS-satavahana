@@ -48,6 +48,24 @@ ${[1, 2, 3, 4, 5, 6, 7, 8].map(i => `.vm-grid li:nth-child(${i}){animation-delay
 .vm-btn.urgent:hover{border-color:#c2410c}
 .vm-btn.urgent .vm-k{background:#c2410c}
 @media(max-width:560px){.vm-grid:not(.list) li{flex-basis:calc(50% - 6px)}.vm-grid.list .vm-btn{flex-wrap:wrap;gap:10px 14px}.vm-grid.list .vm-btn small{margin-left:66px}.vm-btn{min-height:130px}.vm-k{width:48px;height:48px;font-size:22px}}
+/* INS Sathavahana look (Dec 2026): matches the entry screen — white, navy, gold */
+.vm{background:#fff;color:#0a2550}
+.vm-in>.vm-ask:first-child{display:flex;align-items:center;justify-content:center;gap:clamp(12px,1.4vw,22px);font:600 clamp(22px,2vw,40px)/1.1 "Trajan Pro","Cinzel","Optima","Palatino Linotype",Palatino,Georgia,serif;letter-spacing:.12em;color:#0a2550}
+.vm-in>.vm-ask:first-child::before,.vm-in>.vm-ask:first-child::after{content:"";flex:0 1 clamp(60px,12vw,220px);height:2px;background:linear-gradient(90deg,transparent,#d9b349)}
+.vm-in>.vm-ask:first-child::after{transform:scaleX(-1)}
+.vm-btn{border:1px solid #e3eaf3;border-radius:16px;background:#fff;box-shadow:0 1px 2px #0d2a520a,0 8px 22px #0d2a520d;transition:border-color .3s,transform .35s cubic-bezier(.22,.9,.24,1),box-shadow .35s}
+.vm-btn:hover,.vm-btn:focus-visible{border-color:#e6c770;background:#fff;transform:translateY(-3px);box-shadow:0 14px 30px #0d2a521c;outline:none}
+.vm-k{background:#fff;color:#0a2550;border:2px solid #d9b349;font:700 24px Georgia,serif;box-shadow:0 2px 6px #0d2a5214}
+.vm-grid.list .vm-k{width:48px;height:48px;font-size:22px}
+.vm-btn b{color:#0a2550;font-weight:650}
+.vm-grid.list .vm-btn small{color:#53698a;font-weight:700;letter-spacing:.08em;padding:.35em .8em;border-radius:999px;background:#f3f6fa;border:1px solid #e6ecf4;margin-left:auto}
+.vm-grid.list .vm-btn::after{content:"";flex:0 0 auto;width:40px;height:40px;border-radius:50%;background:#0a2550 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d9b349' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E") center/50% no-repeat;transition:background-color .3s,transform .35s}
+.vm-grid.list .vm-btn:hover::after{background-color:#b8901f;transform:translateX(3px)}
+.vm-btn.urgent{border-color:#f3d2bf;background:#fffaf6}
+.vm-btn.urgent:hover{border-color:#c2410c}
+.vm-btn.urgent .vm-k{background:#fff;color:#c2410c;border-color:#c2410c}
+.vm-grid.list .vm-btn.urgent small{color:#c2410c;background:#fff1e8;border-color:#f6d6c3}
+@media(max-width:560px){.vm-grid.list .vm-btn::after{display:none}}
 @media(prefers-reduced-motion:reduce){.vm,.vm *{animation:none!important;transition:none!important}}`;
   document.head.append(st);
 }

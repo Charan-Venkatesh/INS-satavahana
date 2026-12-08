@@ -891,14 +891,6 @@ function clientAdditions(){
 
  // ---- UI refresh (client: "work on this UI"): navy header, name-tag labels, state-coloured cards, legend. Screen 1 only.
  {const st=document.createElement('style');st.textContent=`
-header{background:linear-gradient(90deg,#0d2536 0%,#14405a 55%,#1b5574 100%)!important;border-bottom:0!important;box-shadow:0 4px 18px #0b2a3d40;position:relative;z-index:30}
-header .header-title{color:#fff!important;text-shadow:0 2px 8px #0008;line-height:1.1!important}
-header .header-title::after{content:'INS SATHAVAHANA · CIRCUIT 1';display:block;font:700 clamp(9px,.62vw,16px)/1.9 Arial,sans-serif;letter-spacing:.28em;color:#8fc8e8;text-align:center;text-shadow:none}
-header .screens a{background:#ffffff14!important;border-color:#ffffff38!important;color:#d6e8f3!important;transition:background .2s}
-header .screens a:hover{background:#ffffff26!important}
-header .screens a[aria-current=page]{background:#fff!important;border-color:#fff!important;color:#0f2a3d!important}
-header #start{background:linear-gradient(180deg,#2bd06a,#16a34a)!important;border:0!important;color:#fff!important;border-radius:12px!important;font-weight:800!important;letter-spacing:.04em}
-header #start[aria-pressed="true"]{background:linear-gradient(180deg,#f5b544,#d98a14)!important}
 #circuit .drawing-label{background:#ffffffec;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.6em;padding:.35em .7em .4em;box-shadow:0 .3em .9em #12405e22;color:#123a52!important;line-height:1.2;font-size:clamp(10px,.82vw,40px)}
 #circuit .drawing-label span,#circuit .drawing-label small{text-shadow:none!important}
 #circuit .drawing-label small{color:#1f7a70!important;font-weight:700!important;margin-top:.15em!important;font-size:.82em}

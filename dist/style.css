@@ -14,3 +14,39 @@
 #start{background:#245b4a;color:white;min-width:100px;font-weight:700}
 /* Big screens (TV): --ui is set by zoom-control.js to the screen size over 1920×1080, never below 1 */
 :root{--ui:1}header,.zoom-ctl,.vm-in,.vinfo-card>div,dialog,aside{zoom:var(--ui)}@media(min-width:1001px){main{height:calc(100dvh - 102px*var(--ui));grid-template-columns:minmax(0,1fr) calc(350px*var(--ui))}}
+
+/* ===== INS Sathavahana chrome (Dec 2026): circuits match the entry screen — white, navy, gold. Loaded with the
+   page so nothing old shows first; the old JS-injected header colours were removed. ===== */
+html,:root{background:#f4f7fb!important;color:#0d2a52}
+header{background:#fff!important;border-bottom:0!important;box-shadow:0 2px 16px #0d2a5214!important;position:relative;z-index:30}
+header::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#061631,#103468 50%,#061631);pointer-events:none}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent 2%,#8f6d12 20%,#d9b349 50%,#8f6d12 80%,transparent 98%);pointer-events:none}
+header .header-title{color:#0a2550!important;text-shadow:none!important;font-family:"Trajan Pro","Cinzel","Optima","Palatino Linotype",Palatino,Georgia,serif!important;font-weight:700!important;letter-spacing:.07em!important;line-height:1.1!important}
+header .header-title::before{content:"INS SATHAVAHANA \00B7  CIRCUIT " attr(data-c);display:block;margin-bottom:.35em;font:700 clamp(8px,.6vw,16px)/1 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;letter-spacing:.34em;color:#b8901f;text-align:center}
+header .header-title::after{content:none!important}
+header .screens a{background:#f2f6fb!important;border:1px solid #dbe4ef!important;color:#103468!important;border-radius:999px!important;font-weight:700!important;letter-spacing:.03em;transition:background .25s,border-color .25s,color .25s,box-shadow .25s}
+header .screens a:hover,header .screens a:focus-visible{background:#fff!important;border-color:#d9b349!important;outline:none}
+header .screens a[aria-current=page]{background:linear-gradient(180deg,#1b4a8a,#0a2550)!important;border-color:#0a2550!important;color:#fff!important;box-shadow:inset 0 -2px 0 #d9b349}
+header .screens a.home{aspect-ratio:1;justify-content:center;padding:0!important;background:#0a2550!important;border-color:#0a2550!important;color:#d9b349!important}
+header .screens a.home:hover{background:#1b4a8a!important}
+header #start{background:linear-gradient(180deg,#1b4a8a,#0a2550)!important;border:0!important;color:#fff!important;border-radius:999px!important;font-weight:800!important;letter-spacing:.08em;box-shadow:inset 0 -2px 0 #d9b349,0 4px 12px #0a255033;transition:filter .2s,transform .15s}
+header #start:hover{filter:brightness(1.12)}header #start:active{transform:scale(.97)}
+header #start[aria-pressed="true"]{background:linear-gradient(180deg,#e2be55,#b8901f)!important;color:#061631!important;box-shadow:inset 0 -2px 0 #8f6d12,0 4px 12px #b8901f44}
+header #reset{background:#fff!important;border:1.5px solid #103468!important;color:#103468!important;border-radius:999px!important;font-weight:700!important;transition:background .25s,color .25s}
+header #reset:hover{background:#0a2550!important;color:#fff!important}
+/* loading cover: shown until the circuit has drawn itself */
+#boot{position:fixed;inset:0;z-index:99999;display:grid;place-content:center;justify-items:center;gap:clamp(10px,1.6vh,22px);
+  background:radial-gradient(120% 90% at 50% 0%,#fff 0%,#f6f8fc 55%,#e9eff7 100%);transition:opacity .45s ease,visibility .45s}
+#boot img{height:min(17vh,160px);width:auto;filter:drop-shadow(0 6px 14px #0d2a5230)}
+#boot b{font:700 clamp(20px,2.6vw,52px)/1 "Trajan Pro","Cinzel","Optima","Palatino Linotype",Palatino,Georgia,serif;letter-spacing:.14em;color:#0a2550}
+#boot span{font:700 clamp(10px,.85vw,18px)/1 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;letter-spacing:.32em;text-transform:uppercase;color:#b8901f}
+#boot i{display:block;width:min(30vw,280px);height:3px;border-radius:3px;background:#e3eaf3;overflow:hidden;position:relative}
+#boot i::after{content:"";position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,transparent,#d9b349,transparent);animation:bootbar 1.1s ease-in-out infinite}
+@keyframes bootbar{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+html.ui-ready #boot{opacity:0;visibility:hidden;pointer-events:none}
+@media(max-width:1400px){header .screens .long{display:none}}
+header .brand{display:flex;align-items:center;gap:clamp(8px,.9vw,20px)}
+header .top-actions{align-items:center}
+header img.crest{height:clamp(40px,3.3vw,84px);width:auto;flex:0 0 auto;filter:drop-shadow(0 2px 5px #0d2a5230);transition:transform .4s}
+header img.crest:hover{transform:scale(1.06)}
+@media(max-width:1099px){header img.crest{display:none}}

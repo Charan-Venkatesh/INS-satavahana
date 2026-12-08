@@ -773,15 +773,7 @@ for (const [n, x, y] of DRAINS) plume(x, y, 0, 1, () => pipeInto(n).some(p => p.
 
 // Client: same interface as circuits 1 and 2 (navy header, subtitle, pill tabs, green Start / amber Pause)
 { const st = document.createElement('style'); st.textContent = `
-header{background:linear-gradient(90deg,#0d2536 0%,#14405a 55%,#1b5574 100%)!important;border-bottom:0!important;box-shadow:0 4px 18px #0b2a3d40;position:relative;z-index:30}
-header .header-title{color:#fff!important;text-shadow:0 2px 8px #0008;line-height:1.1!important}
-header .header-title::after{content:'INS SATHAVAHANA · CIRCUIT 3';display:block;font:700 clamp(9px,.62vw,16px)/1.9 Arial,sans-serif;letter-spacing:.28em;color:#8fc8e8;text-align:center;text-shadow:none}
-header .screens a{background:#ffffff14!important;border-color:#ffffff38!important;color:#d6e8f3!important}
-header .screens a[aria-current=page]{background:#fff!important;border-color:#fff!important;color:#0f2a3d!important}
-header #start{background:linear-gradient(180deg,#2bd06a,#16a34a)!important;border:0!important;color:#fff!important;border-radius:12px!important;font-weight:800!important}
-header #start[aria-pressed="true"]{background:linear-gradient(180deg,#f5b544,#d98a14)!important}
-header #reset{background:#ffffff14!important;border:1px solid #ffffff38!important;color:#e6f1f8!important;border-radius:12px!important;font-weight:700}
-@media(max-width:1399px){header .header-title{display:none!important}}`; document.head.append(st); }
+@media(max-width:1099px){header .header-title{display:none!important}}`; document.head.append(st); }
 { const st = document.createElement('style'); st.textContent = `#circuit{overflow:hidden!important}
 #circuit::-webkit-scrollbar{height:12px}#circuit::-webkit-scrollbar-thumb{background:#1d4f6e;border-radius:6px}#circuit::-webkit-scrollbar-track{background:#dcebf4}
 #viewport{inset:0 auto 0 0!important;height:100%}#labels{inset:0 auto 0 0!important}

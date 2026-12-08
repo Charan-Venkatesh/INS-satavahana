@@ -1136,7 +1136,7 @@ function setExt(on) {
   for (const p of parts.values()) if (p.tag === 'ext' && p.button) p.button.style.display = on ? '' : 'none';
   for (const o of SPOTS) if (EXT_SPOTS.has(o.id)) o.button.style.display = on ? '' : 'none';
   document.querySelectorAll('.port-no').forEach((el, i) => { const id = PORTS[i][0]; if (parts.get(id)?.tag === 'ext') el.style.display = on ? '' : 'none'; });
-  layout();
+  fitToLabels();
 }
 // Client: on this screen the modes are chosen from a selector in the header (the floating mode card is not shown).
 const modeSel = document.createElement('label'); modeSel.className = 'mode-select';
@@ -1185,12 +1185,13 @@ setInterval(() => { drawModes(); drawModeBar(); }, 250); drawModes(); drawModeBa
 // ---------------------------------------------------------------- layout and screen positions
 const v3 = new T.Vector3();
 function screenPoint(x, y, h = PIPE_Y) { v3.copy(P(x, y, h)).project(camera); return [(v3.x + 1) / 2 * host.clientWidth, (1 - v3.y) / 2 * host.clientHeight]; }
-let pxPerUnit = 1;
+let pxPerUnit = 1, fitPad = { l: 0, r: 0, t: 0, b: 0 };
 function layout() {
   const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
   if (renderer.getPixelRatio() !== sharpRatio()) renderer.setPixelRatio(sharpRatio());
   renderer.setSize(w, h);
-  const [PW, PH, cx, cz] = extOn ? [2340, 1600, 795 - 1000, 925 - 786] : [1940, 1340, 990 - 1000, 895 - 786], aspect = w / h;
+  let [PW, PH, cx, cz] = extOn ? [2340, 1600, 795 - 1000, 925 - 786] : [1940, 1340, 990 - 1000, 895 - 786]; const aspect = w / h;
+  PW += 90 + fitPad.l + fitPad.r; PH += 110 + fitPad.t + fitPad.b; cx += (fitPad.r - fitPad.l) / 2; cz += (fitPad.b - fitPad.t) / 2;   // room for labels that stick out past the drawing
   let hw, hh; if (aspect > PW / PH) { hh = PH / 2; hw = hh * aspect; } else { hw = PW / 2; hh = hw / aspect; }
   const hw0 = hw, hh0 = hh; hw /= Z.z; hh /= Z.z; Z.px = Math.max(-hw0 * (1 - 1 / Z.z), Math.min(hw0 * (1 - 1 / Z.z), Z.px)); Z.py = Math.max(-hh0 * (1 - 1 / Z.z), Math.min(hh0 * (1 - 1 / Z.z), Z.py));   // zoom / pan
   Object.assign(camera, { left: cx + Z.px - hw, right: cx + Z.px + hw, top: -(cz + Z.py) + hh, bottom: -(cz + Z.py) - hh }); camera.updateProjectionMatrix(); backdrop.fit();
@@ -1216,9 +1217,22 @@ function layout() {
   circuit.style.setProperty('--k', String(pxPerUnit));
 }
 setExt(false);                                            // start in the normal view (needs the layout helpers above)
-new ResizeObserver(layout).observe(host);
-window.visualViewport?.addEventListener('resize', layout);
-layout();
+// widen the view just enough that every label and tag stays inside the screen (only at the normal, un-zoomed view)
+function fitToLabels() {
+  fitPad = { l: 0, r: 0, t: 0, b: 0 }; layout(); if (Z && Z.z > 1.001) return;
+  for (let pass = 0; pass < 2; pass++) {
+    const c = circuit.getBoundingClientRect(), o = { l: 0, r: 0, t: 0, b: 0 }, M = 14;
+    for (const e of circuit.querySelectorAll('#labels > *')) {
+      if (e.offsetParent === null) continue; const r = e.getBoundingClientRect(); if (!r.width) continue;
+      o.l = Math.max(o.l, c.left + M - r.left); o.r = Math.max(o.r, r.right - (c.right - M)); o.t = Math.max(o.t, c.top + M - r.top); o.b = Math.max(o.b, r.bottom - (c.bottom - M));
+    }
+    if (o.l + o.r + o.t + o.b < 1) break;
+    const k = 1 / pxPerUnit; for (const s of 'lrtb') fitPad[s] += o[s] * k * 1.05; layout();
+  }
+}
+new ResizeObserver(fitToLabels).observe(host);
+window.visualViewport?.addEventListener('resize', fitToLabels);
+layout(); requestAnimationFrame(fitToLabels); setTimeout(fitToLabels, 1500);
 Z = attachZoom(renderer.domElement, { worldPerPx: () => 1 / pxPerUnit, apply: layout });   // client: zoom + pan
 
 // ---------------------------------------------------------------- loop

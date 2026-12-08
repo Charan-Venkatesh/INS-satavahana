@@ -358,7 +358,8 @@ footer .right{justify-self:end}
   document.getElementById('skip').addEventListener('click', e => { e.stopPropagation(); enter(); });
   addEventListener('keydown', e => { if (!intro.classList.contains('done') && (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ')) enter(); });
   document.getElementById('replay').addEventListener('click', play);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) enter(); else timer = setTimeout(enter, 6800);
+  const fromCircuit = /\/(agitation|ventilation|cooling)\.html/.test(document.referrer) && document.referrer.indexOf(location.origin) === 0;   // coming back from a circuit: straight to the list
+  if (fromCircuit || matchMedia('(prefers-reduced-motion: reduce)').matches) enter(); else timer = setTimeout(enter, 6800);
 
   const clock = document.getElementById('clock'), b = clock.querySelector('b'), s = clock.querySelector('span');
   const tick = () => { const d = new Date();

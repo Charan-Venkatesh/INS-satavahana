@@ -50,6 +50,12 @@ header .top-actions{align-items:center}
 header img.crest{height:clamp(40px,3.3vw,84px);width:auto;flex:0 0 auto;filter:drop-shadow(0 2px 5px #0d2a5230);transition:transform .4s}
 header img.crest:hover{transform:scale(1.06)}
 @media(max-width:1099px){header img.crest{display:none}}
-header .screens a.back{aspect-ratio:auto;gap:.45em;padding:0 1.1em 0 .8em!important;letter-spacing:.12em;text-transform:uppercase}
-header .screens a.back svg{transition:transform .3s}header .screens a.back:hover svg{transform:translateX(-3px)}
-@media(max-width:700px){header .screens a.back .bk{display:none}header .screens a.back{aspect-ratio:1;padding:0!important}}
+header a.back{background:#fff!important;border:1.5px solid #0a2550!important;color:#0a2550!important}
+header a.back:hover{background:#0a2550!important;color:#d9b349!important}
+header a.back svg{transition:transform .3s}header a.back:hover svg{transform:translateX(-2px)}
+header a.ret{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:44px;height:44px;border-radius:50%;text-decoration:none;transition:background .25s,color .25s}
+@media(min-width:2500px){header a.ret{width:76px;height:76px}header a.ret svg{width:34px;height:34px}}
+@media(max-width:760px){header .header-title,body.vm-on header .header-title{display:none!important}header .screens{gap:5px}header .screens a{min-height:40px;padding:0 12px}header a.ret{width:40px;height:40px}}
+header .header-title.crowded{visibility:hidden!important}
+@media(max-width:760px){header{flex-wrap:wrap!important;height:auto!important;min-height:0!important;padding:10px 10px 8px!important;gap:8px!important;align-items:center}header .brand{margin-right:auto}header .top-actions{display:contents}header .mode-select{order:9;flex:1 1 100%;margin:0!important;justify-content:center}}
+@media(max-width:760px){body{display:flex;flex-direction:column;height:100dvh}body>header{flex:0 0 auto}body>main{flex:1 1 auto;height:auto!important;min-height:0}}

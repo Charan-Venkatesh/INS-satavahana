@@ -55,7 +55,15 @@ function dialFace(c,size,value=null){const k0=size/256;c.clearRect(0,0,size,size
  c.restore()}
 const dialCanvases={};
 let viewMode='top';
-let fitBox=null,pitPressure=0,pitReturnPressure=0;
+let fitBox=null,fitBase=null,pitPressure=0,pitReturnPressure=0;
+// Screen fit (Dec 2026): the drawing's labels sit outside the 3D model, so after laying out, measure how far any label
+// spills past the screen edges and widen the frame by that much (twice, as labels shrink slightly with the drawing).
+function fitToLabels(){if(!fitBase||(Z&&Z.z>1.001)){layout();return}fitBox={...fitBase};layout();
+ for(let pass=0;pass<2;pass++){const c=circuit.getBoundingClientRect(),o={l:0,r:0,t:0,b:0},M=14;
+  for(const e of labelsRoot.children){if(e.offsetParent===null)continue;const r=e.getBoundingClientRect();if(!r.width)continue;
+   o.l=Math.max(o.l,c.left+M-r.left);o.r=Math.max(o.r,r.right-(c.right-M));o.t=Math.max(o.t,c.top+M-r.top);o.b=Math.max(o.b,r.bottom-(c.bottom-M))}
+  if(o.l+o.r+o.t+o.b<1)break;const k=zoomWPP;
+  fitBox.w+=(o.l+o.r)*k;fitBox.h+=(o.t+o.b)*k;fitBox.cx+=(o.r-o.l)/2*k;fitBox.cz+=(o.b-o.t)/2*k;layout()}}
 // Interactive backdrop: a live shader floor under the circuit. Soft sea-blue light drifts slowly over a faint
 // engineering grid; a touch sends out a ripple and a soft light follows the pointer. The whole floor reacts to the
 // circuit: cool blue wash after Start, green glow while a hand reducer is in range, red pulse while the safety
@@ -214,7 +222,7 @@ document.querySelector('#fullscreen').onclick=async()=>{try{if(document.fullscre
 // No OrbitControls, drag handlers, zoom or camera animation. Resize only fits the same plan.
 function screenPoint(x,z){const v=pos(x,z,45).project(camera);const r=host.getBoundingClientRect(),parent=circuit.getBoundingClientRect();return {x:r.left-parent.left+(v.x+1)*r.width/2,y:r.top-parent.top+(1-v.y)*r.height/2}}
 function layout(){if(renderer.getPixelRatio&&renderer.getPixelRatio()!==sharpRatio())renderer.setPixelRatio(sharpRatio());const w=host.clientWidth,h=host.clientHeight,aspect=w/h;const planW=fitBox?fitBox.w:1900,planH=fitBox?fitBox.h:1490;const height0=Math.max(planH,planW/aspect),zz=viewMode!=='front'?Z.z:1,height=height0/zz;Z.px=Math.max(-height0*aspect/2*(1-1/zz),Math.min(height0*aspect/2*(1-1/zz),Z.px));Z.py=Math.max(-height0/2*(1-1/zz),Math.min(height0/2*(1-1/zz),Z.py));zoomWPP=height/h;/* zoom / pan */if(fitBox&&viewMode!=='front'){camera.position.set(fitBox.cx+Z.px,3000,fitBox.cz+Z.py);camera.lookAt(fitBox.cx+Z.px,0,fitBox.cz+Z.py)}camera.left=-height*aspect/2;camera.right=height*aspect/2;camera.top=height/2;camera.bottom=-height/2;camera.updateProjectionMatrix();camera.updateMatrixWorld();renderer.setSize(w,h);for(const l of labelNodes){const p=screenPoint(l.x,l.z);l.el.style.left=p.x+'px';l.el.style.top=p.y+'px'}circuit.style.setProperty('--k',String(w/(height*aspect)));paintBackdrop();for(const l of hotspots){const p=screenPoint(l.x,l.z),k=w/(height*aspect),size=l.size*k;Object.assign(l.el.style,{left:p.x+'px',top:p.y+'px',width:size+'px',height:(l.h||l.size)*k+'px'})}}
-if('ResizeObserver' in window)new ResizeObserver(layout).observe(host);else window.addEventListener('resize',layout);Z=attachZoom(renderer.domElement,{worldPerPx:()=>zoomWPP,apply:layout});/* client: zoom + pan */host.addEventListener('wheel',e=>e.preventDefault(),{passive:false});host.addEventListener('contextmenu',e=>e.preventDefault());
+if('ResizeObserver' in window)new ResizeObserver(()=>fitToLabels()).observe(host);else window.addEventListener('resize',()=>fitToLabels());Z=attachZoom(renderer.domElement,{worldPerPx:()=>zoomWPP,apply:layout});/* client: zoom + pan */host.addEventListener('wheel',e=>e.preventDefault(),{passive:false});host.addEventListener('contextmenu',e=>e.preventDefault());
 // Load the actual assembled Blender scene. The earlier layout geometry is hidden.
 let actualModelReady=false,nativeAir=null,nativeAirFrames=[],nativeAirPhase=0;const nativeReleaseStreaks=[];
 const loading=document.createElement('div');loading.id='assembly-loading';loading.textContent='Loading assembled 3D parts…';circuit.append(loading);
@@ -966,8 +974,8 @@ function clientAdditions(){
  if(window.__legendCard&&hands.port&&hands.stbd){const a=hands.port.getCenter(new T.Vector3()),b=hands.stbd.getCenter(new T.Vector3());anchor(window.__legendCard,(a.x+b.x)/2,a.z)}   // empty centre of the drawing
  // Fit the fixed top view to the circuit and its pit box with a slim margin.
  const fit=all.clone().union(new T.Box3(new T.Vector3(x0-W,yb,z0-W),new T.Vector3(x1+W,yb+H,z1+W)));
- const fw=fit.max.x-fit.min.x,fh=fit.max.z-fit.min.z;fitBox={cx:(fit.min.x+fit.max.x)/2,cz:(fit.min.z+fit.max.z)/2,w:fw*1.04,h:fh*1.04};document.querySelector('#viewport').style.inset='10px 8px 10px';
- layout();
+ const fw=fit.max.x-fit.min.x,fh=fit.max.z-fit.min.z;fitBox={cx:(fit.min.x+fit.max.x)/2,cz:(fit.min.z+fit.max.z)/2,w:fw*1.04,h:fh*1.04};fitBase={...fitBox};document.querySelector('#viewport').style.inset='10px 8px 10px';
+ fitToLabels();
 }
 
 let last=performance.now();function animate(now){const dt=Math.min(.05,(now-last)/1000);last=now;updatePitRelief(dt);updateFlow();wheelUpdate(dt);backdropUpdate(dt);for(const battery of integratedBatteries)battery.update(dt);if(webglAvailable){if(actualModelReady)nativeAirUpdate(dt);else network.update(flowing?dt:0)}renderer.render(scene,camera);requestAnimationFrame(animate)}

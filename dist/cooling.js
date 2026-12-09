@@ -1165,11 +1165,44 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
   initCoach({
     circuit: 'Circuit 3 · Battery and Panel Cooling',
     intro: 'This circuit sends cooled distilled water round a closed loop to cool the battery pits, the battery breakers and the panels.',
-    current() { guide(); const ids = !S.running ? ['start'] : guideNow.ids, k = ids[0]; return { text: guideNow.text, ids, done: guideNow.done, why: k ? WHY[k] || WHY[SAME[k]] || '' : '' }; },
+    // client 10 Dec: Learning follows the same complete procedure as Training (every system, both pumps, salinometer,
+    // ion exchanger, air blowing), step by step; a step is done when its valves / pumps are in the state it asks for.
+    plan() {
+      if (this._plan) return this._plan;
+      const now = {}, steps = [];
+      for (const sec of this.tour) for (const st of sec.steps) {
+        if (!st.ids.length) continue;
+        let chunk = [];                                      // a step that taps the same part twice (open 51, then shut it) becomes two steps
+        const flush = () => { if (!chunk.length) return; const want = {}; for (const id of chunk) want[id] = now[id]; steps.push({ ids: chunk, want, after: { ...now }, text: st.text, why: st.why, part: sec.title }); chunk = []; };
+        for (const id of st.ids) { if (chunk.includes(id)) flush(); now[id] = id === 'start' ? true : !now[id]; chunk.push(id); }
+        flush();
+      }
+      return this._plan = steps;
+    },
+    stateOf: id => id === 'start' ? !!S.running : id === 'p1' || id === 'p2' ? !!S.on[id] : !!S.open[id],
+    pos() {
+      const P = this.plan(); if (!S.running) this._k = 0; let k = this._k || 0;
+      while (k < P.length && P[k].ids.every(id => this.stateOf(id) === P[k].want[id])) k++;
+      return this._k = k;
+    },
+    current() {
+      guide(); const P = this.plan(), k = this.pos();
+      if (k >= P.length) return { text: this.tourEnd.text, ids: [], done: true };
+      const st = P[k], ids = st.ids.filter(id => this.stateOf(id) !== st.want[id]);
+      return { text: 'Step ' + (k + 1) + ' of ' + P.length + ' · ' + st.text, ids, done: false, why: st.why || WHY[ids[0]] || WHY[SAME[ids[0]]] || '' };
+    },
+    whyNot(id) {
+      const P = this.plan(), k = this.pos(), j = P.findIndex((s, i) => i > k && s.ids.includes(id));
+      const t = id === 'start' ? 'Start' : parts.get(id)?.title || id, v = /^(Valve \d+|Pump [\d/]+)/.exec(t);
+      const name = v ? v[1] : 'The ' + t.replace(' · ', ' ').replace(/^(III|F\/E)\b/, '$1');   // spoken short name: 'Valve 49', 'The Main motor panel inlet valve'
+      return j < 0 ? 'Not that one. ' + name + ' is not needed now.' : 'Not yet. ' + name + ' comes at step ' + (j + 1) + ' of ' + P.length + '. You are on step ' + (k + 1) + '.';
+    },
+    // tapping a part out of order again puts it back as it was: that is a correction, not another mistake
+    undid(id) { const P = this.plan(), k = this.pos(); if (k >= P.length || P[k].ids.includes(id)) return false; const before = k ? P[k - 1].after : {}; return this.stateOf(id) === !!before[id]; },
     wrong: () => warnEl.className === '' && warnEl.style.opacity === '1' ? warnEl.textContent.replace(/^⚠\s*/, '') : '',
     transientWrong: true,
     perform(id) { if (id === 'start') { if (!S.running) startBtn.click(); } else parts.get(id)?.button.click(); },
-    async prepare() { resetBtn?.click(); return 'I have reset the circuit: all valves are closed and the pumps are stopped.'; },
+    async prepare() { resetBtn?.click(); this._k = 0; return 'I have reset the circuit: all valves are closed and the pumps are stopped.'; },
     // client: Training shows the whole circuit, not only the first panel — every system, both pumps, salinometer, ion exchange, air blowing
     tour: [
       { title: 'Pump 40/15', say: 'Pump 40/15 is the larger pump. It cools the panels, the battery breakers and the battery cells.', steps: [

@@ -781,7 +781,8 @@ const handHold={};
 // 0 → 0.05 → 0.10 → 0.13 → 0.14 → 0.15 → 0.16, then +0.01 per tap up to 0.50. Green at 0.13–0.16. Reset → 0.
 const HAND_SEQ=[.05,.10,.13,.14,.15,.16];
 function handTarget(v){for(const t of HAND_SEQ)if(t>v+.001)return t;return Math.min(HAND_MAX,r2(v+HAND_STEP))}
-function handToggle(side){const b=branches[side];if(handHold[side]||b.value>=HAND_MAX)return;const target=handTarget(b.value);
+function handToggle(side){const b=branches[side];if(!circuitOn(side)){circuitWarning(side);return}   // test 10 Dec: no air to set before Start and the shut-off valve
+ if(handHold[side]||b.value>=HAND_MAX)return;const target=handTarget(b.value);
  handHold[side]=setInterval(()=>{setHand(side,Math.min(target,b.value+HAND_STEP));if(b.value>=target-.001){handStop(side);handReadout(side)}},60);handReadout(side)}
 function handPressable(el,side){el.addEventListener('pointerdown',e=>{if(e.button>0)return;handToggle(side)})}
 function handStop(side){if(handHold[side]){clearInterval(handHold[side]);handHold[side]=null}}

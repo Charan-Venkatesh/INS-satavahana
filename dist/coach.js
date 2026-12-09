@@ -195,18 +195,20 @@ export function initCoach(A) {
   function note(text) { const m = document.createElement('div'); m.className = 'm sys'; m.textContent = text; log.append(m); log.scrollTop = log.scrollHeight; }
   function say(kind, chip, main, why = '', onLine) { main = tidy(main); why = tidy(why); const m = add(kind, chip, main, why); return speak(main + (why ? '\n' + why : ''), m, onLine); }
 
-  // ---- voice: Cherry's own recorded voice (female, made once with the Mac's Samantha voice, no API), one clip per
-  // sentence in assets/voice listed in index.json; a sentence with no clip is spoken by the browser (female voices only)
+  // ---- voice: SHIVAI's own recorded voice (male, made once with the Mac's Rishi voice, no API), one clip per
+  // sentence in assets/voice listed in index.json; a sentence with no clip is spoken by the browser (male voices preferred)
   const synth = window.speechSynthesis;
   const FEMALE = [/Aria.*Natural/i, /Jenny.*Natural/i, /Ava.*(Natural|Premium|Enhanced)/i, /Google US English/i, /Samantha/i, /^Ava\b/i, /Allison/i, /Susan/i, /Zira/i, /Aria/i, /Jenny/i,
     /Google UK English Female/i, /Serena/i, /Karen/i, /Tessa/i, /Moira/i, /Veena/i, /Heera/i, /Neerja/i, /Flo \(English \(United States/i, /Kathy/i, /female/i];
   const MALE = /\b(Alex|Albert|Fred|Ralph|Junior|Daniel|Rishi|Eddy|Reed|Rocko|Grandpa|Aaron|Arthur|Gordon|Tom|Evan|Nathan|Oliver|Guy|Davis|Andrew|Brian|Christopher|Eric|Roger|Steffan|Ryan|Thomas|Mark|David|George|Ravi|Prabhat|Prakash|Lee|James|William|Liam|Connor|Mitchell|Male)\b/i;
+  // client 10 Dec: SHIVAI speaks with a male voice (clips recorded with the Mac's Rishi, Indian English)
+  const PREFER = [/Rishi/i, /Ravi/i, /Prabhat/i, /Aman/i, /Google UK English Male/i, /Daniel/i, /Guy.*Natural/i, /Andrew.*Natural/i, /Christopher/i, /Reed/i, /Eddy/i, /Aaron/i, MALE];
   const NOVELTY = /Bad News|Good News|Bahh|Bells|Boing|Bubbles|Cellos|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Grandma/i;
   let chosen = null;
   function pickVoice() {
-    if (chosen) return chosen; const vs = (synth?.getVoices() || []).filter(v => /^en/i.test(v.lang) && !MALE.test(v.name) && !NOVELTY.test(v.name)); if (!vs.length) return null;
-    for (const re of FEMALE) { const v = vs.find(v => re.test(v.name)); if (v) return (chosen = v); }
-    return (chosen = vs.find(v => /en-(US|IN|GB)/i.test(v.lang)) || vs[0]);
+    if (chosen) return chosen; const vs = (synth?.getVoices() || []).filter(v => /^en/i.test(v.lang) && !NOVELTY.test(v.name)); if (!vs.length) return null;
+    for (const re of PREFER) { const v = vs.find(v => re.test(v.name)); if (v) return (chosen = v); }
+    return (chosen = vs.find(v => /en-(IN|GB|US)/i.test(v.lang) && !FEMALE.some(re => re.test(v.name))) || vs[0]);
   }
   synth?.addEventListener?.('voiceschanged', () => { chosen = null; });
   const voicesReady = new Promise(res => { if (!synth || synth.getVoices().length) return res(); synth.addEventListener?.('voiceschanged', res, { once: true }); setTimeout(res, 2000); });
@@ -221,7 +223,7 @@ export function initCoach(A) {
   const sentences = t => t.split(/(?<=[.!?:])\s+|\n+/).map(x => x.trim()).filter(x => /[a-z0-9]/i.test(x));
   function playClip(file, my) {
     return new Promise(res => {
-      const a = audio = new Audio(VDIR + file); const done = () => { clearTimeout(t); res(); };
+      const a = audio = new Audio(VDIR + file + '?v=m1')   /* voice version: a new voice never plays an old cached clip */; const done = () => { clearTimeout(t); res(); };
       const t = setTimeout(done, 20000); a.onended = done; a.onerror = () => { clearTimeout(t); res(false); }; a.play().catch(() => { clearTimeout(t); res(false); });
       const chk = setInterval(() => { if (my !== talkId) { a.pause(); clearInterval(chk); done(); } else if (a.ended) clearInterval(chk); }, 150);
     });
@@ -334,8 +336,14 @@ export function initCoach(A) {
     const before = A.current(), id = A.idOf(el), wasWrong = A.wrong();
     clearTimeout(pending); pending = setTimeout(() => judge(before, id, wasWrong), A.settle || 450);
   }, true);
+  // a slider dragged on the circuit (e.g. pit pressure) is checked too, not only taps
+  let lastWrong = '';
+  document.addEventListener('change', e => {
+    if (mode !== 'learn' || box.contains(e.target) || !e.target.matches?.('input')) return;
+    clearTimeout(pending); pending = setTimeout(() => judge(A.current(), null, lastWrong), A.settle || 450);
+  }, true);
   function judge(before, id, wasWrong) {
-    const after = A.current(), w = A.wrong(), name = id ? A.label(id) : '';
+    const after = A.current(), w = A.wrong(), name = id ? A.label(id) : ''; lastWrong = w;
     if (!id && after.text === before.text && w === wasWrong) return;          // a tap on something that is not part of the circuit
     const a = stepOf(after.text), b = stepOf(before.text);
     if (name) note('You tapped ' + name);

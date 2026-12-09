@@ -1000,7 +1000,7 @@ const TSENS = [
   ['Cooled water (pump discharge)', 1114, 615, null, 0, 0]
 ].map(([name, x, y, flow, rise, hot]) => { const e = document.createElement('div'); e.className = 'dtext tval'; e.innerHTML = 't<small>30 °C</small>'; labelsRoot.append(e); const t = { name, x, y, flow, rise, hot, e, T: 30 };
   e.addEventListener('click', () => infoCard('t · thermocouple', name + ': temperature of the cooling water at this thermocouple.', () => [['Temperature now', t.T.toFixed(0) + ' °C'], ['Water', t.flow ? (t.flow() ? 'Flowing' : 'No flow') : (pipes.some(p => p.flow) ? 'Flowing' : 'No flow')], ['Warning', 'above 40 °C'], ['Alarm', 'above 45 °C']])); return t; });
-{ const st = document.createElement('style'); st.textContent = `.dtext.tval{font:700 calc(var(--num,13px)*1.2)/1 'Times New Roman',serif;line-height:1;background:none;border:0;box-shadow:none;padding:.1em .2em;color:#15191c;pointer-events:auto;cursor:pointer}.dtext.tval small{display:none;position:absolute;left:50%;top:100%;transform:translateX(-50%);white-space:nowrap}.dtext.tval.live small,.dtext.tval.warn small,.dtext.tval.alarm small{display:block}.dtext.tval small{margin-top:.15em;font:800 calc(var(--num,13px)*.85)/1.1 Arial,sans-serif;color:#1f7a70;background:#ffffffe6;border:1px solid #cfdde7;border-radius:.4em;padding:.12em .3em}
+{ const st = document.createElement('style'); st.textContent = `.dtext.tval{font:700 calc(var(--num,13px)*1.2)/1 'Times New Roman',serif;line-height:1;background:none;border:0;box-shadow:none;padding:.1em .2em;color:#15191c;pointer-events:auto;cursor:pointer}.dtext.tval small{display:none;position:absolute;left:50%;top:100%;transform:translateX(-50%);white-space:nowrap}.dtext.tval small{display:none!important}.dtext.tval{pointer-events:none!important;cursor:default}.dtext.tval small{margin-top:.15em;font:800 calc(var(--num,13px)*.85)/1.1 Arial,sans-serif;color:#1f7a70;background:#ffffffe6;border:1px solid #cfdde7;border-radius:.4em;padding:.12em .3em}
 .dtext.tval.warn small{color:#a86a00;border-color:#e8a21a}.dtext.tval.alarm small{color:#fff;background:#e08a12;border-color:#e08a12;animation:instAlarm 1s ease-in-out infinite}`; document.head.append(st); }
 const supplyTemp = () => !S.running ? 30 : coolerPath() && pipes.some(p => p.flow) ? 26 : 35;
 function temps(dt) {
@@ -1010,7 +1010,7 @@ function temps(dt) {
     t.T += (want - t.T) * Math.min(1, dt * .12);
     const hot = t.T > 45, warm = t.T > 40, v = t.T.toFixed(0) + ' °C', sm = t.e.querySelector('small');
     if (sm.textContent !== v) sm.textContent = v; t.e.classList.toggle('live', S.running); t.e.classList.toggle('alarm', hot); t.e.classList.toggle('warn', warm && !hot);
-    instAlarm('T' + t.name, hot && !!t.flow, 'High temperature at ' + t.name + ' (' + t.T.toFixed(0) + ' °C) — open its cooling-water valves.');
+    if (false) instAlarm('T' + t.name, hot && !!t.flow, 'High temperature at ' + t.name + ' (' + t.T.toFixed(0) + ' °C) — open its cooling-water valves.');
   }
 }
 // ---------------------------------------------------------------- info cards (as on screen 2), refreshed live while open
@@ -1028,10 +1028,9 @@ function infoCard(title, text, rows) {
 }
 const OC = k => S.open[k] ? 'OPEN' : 'CLOSED', tOf = name => TSENS.find(t => t.name === name).T.toFixed(0) + ' °C', flowing = n => flowsAt(n) ? 'Flowing' : 'No flow';
 const coolerCard = (n, a, b, key) => () => infoCard('Cooler ' + n, 'Sea-water cooled heat exchanger on the warm return line. Water coming back from the panels and battery pits gives up its heat here before the pumps send it out again. Valve 46 cross-connects the two warm returns: shut in normal running, opened so one cooler takes both returns while the other is shut for maintenance.', () => [
-  ['Inlet valve ' + a.slice(1), OC(a)], ['Outlet valve ' + b.slice(1), OC(b)], ['Cross-connection 46', OC('v46')], ['Water', flowing(key)],
-  ['Water in (warm)', (supplyTemp() + (flowsAt(key) ? 7 : 0)).toFixed(0) + ' °C'], ['Water out (cooled)', supplyTemp().toFixed(0) + ' °C']]);
+  ['Inlet valve ' + a.slice(1), OC(a)], ['Outlet valve ' + b.slice(1), OC(b)], ['Cross-connection 46', OC('v46')], ['Water', flowing(key)]]);   // client 10 Dec: no temperatures on Circuit 3
 const breakerCard = (where, inV, outV, key, coil, pit) => () => infoCard(where + ' battery breaker', 'Water-cooled battery breaker: cooling water passes up two columns and through the exchanger between them (flexible hoses either side), then on to cool the ' + where + ' battery pit.', () => [
-  ['Inlet valve', OC(inV)], ['Outlet valve', OC(outV)], ['Breaker water', flowing(key)], ['Battery pit water', coil.flow ? 'Flowing' : 'No flow'], ['Battery pit temperature (t)', tOf(pit)]]);
+  ['Inlet valve', OC(inV)], ['Outlet valve', OC(outV)], ['Breaker water', flowing(key)], ['Battery pit water', coil.flow ? 'Flowing' : 'No flow']]);
 // client: no i on the coolers, battery breakers or ion-exchange filter — only the pumps keep one
 // the live P / CM / L readings open their instrument's card
 const cardP = () => infoCard('P · pressure sensor', 'Pump discharge pressure, measured on the riser above the pumps. It falls when drains are open or the pump slows.', () => [['Pressure now', INST.P.toFixed(2) + ' kg/cm²'], ['Pump running', S.on.p1 ? '40/15' : S.on.p2 ? '5/17' : 'none'], ['Drains open', ['v89', 'v51', 'v116'].filter(k => S.open[k]).map(k => k.slice(1)).join(', ') || 'none'], ['Low-pressure alarm', 'below 2.2 kg/cm²']]);
@@ -1171,6 +1170,52 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
     transientWrong: true,
     perform(id) { if (id === 'start') { if (!S.running) startBtn.click(); } else parts.get(id)?.button.click(); },
     async prepare() { resetBtn?.click(); return 'I have reset the circuit: all valves are closed and the pumps are stopped.'; },
+    // client: Training shows the whole circuit, not only the first panel — every system, both pumps, salinometer, ion exchange, air blowing
+    tour: [
+      { title: 'Pump 40/15', say: 'Pump 40/15 is the larger pump. It cools the panels, the battery breakers and the battery cells.', steps: [
+        { ids: ['start'], text: 'Press Start to switch the cooling circuit on.', why: 'Nothing opens by itself. Every valve is opened by hand.' },
+        { ids: ['p1'], text: 'Start pump 40/15. The water comes up to discharge valve 84 and waits there.', why: 'Only one pump runs at a time.' },
+        { ids: ['v84'], text: 'Open discharge valve 84. The water goes up the supply main to valves 41 and 49.', why: WHY.v84 },
+        { ids: ['v41'], text: 'Open isolating valve 41.', why: WHY.v41 },
+        { ids: ['v49'], text: 'Open isolating valve 49.', why: WHY.v49 },
+        { ids: ['ma1', 'ma2'], text: 'In M/R, open the main motor panel inlet and outlet valves.', why: WHY.ma1 },
+        { ids: ['mb1', 'mb2'], text: 'Open the grouper switch inlet and outlet valves.', why: 'The grouper switch is cooled side by side with the main motor panel.' },
+        { ids: ['ep1', 'ep2'], text: 'In E/R, open the Port panel inlet and outlet valves.', why: 'The E/R panels take heat from the generator switchboards.' },
+        { ids: ['es1', 'es2'], text: 'Open the Stbd panel inlet and outlet valves.', why: 'The Port and Stbd panels are cooled side by side.' },
+        { ids: ['b3i', 'b3o'], text: 'Open the III battery breaker inlet and outlet valves.', why: WHY.b3i },
+        { ids: ['v17', 'v26'], text: 'Open valves 17 and 26 to cool the III battery pit.', why: WHY.v17 },
+        { ids: ['bfi', 'v60'], text: 'Open the F/E battery breaker inlet valve and outlet valve 60.', why: WHY.bfi },
+        { ids: ['v56', 'vfp'], text: 'Open valve 56 and the F/E pit outlet valve to cool the F/E battery pit.', why: WHY.v56 },
+        { ids: ['v35', 'v40'], text: 'Open cooler valves 35 and 40. The warm return from III, E/R and M/R goes through cooler 1.', why: WHY.v35 },
+        { ids: ['v54', 'v50'], text: 'Open cooler valves 54 and 50. The warm return from F/E goes through cooler 2.', why: 'Both coolers send the cooled water back to the pump suction.' },
+        { ids: ['v76'], text: 'Open valve 76 so the 40 litre expansion tank can feed the pump side.', why: WHY.v76 + ' Valve 77 is used to top the tank up.' },
+        { ids: [], show: 'p1', text: 'Now every part of the circuit is cooled. Blue is the cooled supply and red is the warm return.', why: 'The arrows show the direction of the flow.' }] },
+      { title: 'Cooler change-over', say: 'If one cooler has to be shut for maintenance, valve 46 lets the other cooler take both returns.', steps: [
+        { ids: ['v54', 'v50'], text: 'Shut cooler valves 54 and 50 to take cooler 2 out of service.', why: 'The F/E return now has no cooler of its own.' },
+        { ids: ['v46'], text: 'Open cross-connection valve 46. The F/E return crosses over to cooler 1.', why: WHY.v46 },
+        { ids: ['v46', 'v54', 'v50'], text: 'Shut 46, then open 54 and 50 again. Both coolers are back in service.', why: 'Valve 46 is normally kept shut.' }] },
+      { title: 'Salinometer', say: 'The salinometer, CM, checks that the distilled water stays pure.', steps: [
+        { ids: ['v39'], text: 'Open valve 39. Water from the pump outlet goes towards the salinometer.', why: WHY.v39 },
+        { ids: ['v36', 'v91'], text: 'Open valves 36 and 91. The water passes the salinometer and returns to the pump suction.', why: 'CM shows the salinity. A rise means sea water is getting into the loop.' }] },
+      { title: 'Ion exchanger', say: 'The ion-exchange filter takes the ions out of the water, so the distilled water does not conduct electricity.', steps: [
+        { ids: ['v36', 'v34'], show: 'v34', text: 'Shut valve 36 and open valve 34. The water now runs through the ion-exchange filter, past the salinometer and back to the suction.', why: 'Bypass valve 98 stays shut, so the water goes through the filter and not round it.' },
+        { ids: ['v34', 'v39', 'v91'], text: 'Shut valves 34, 39 and 91 once the water is pure again.', why: 'The loop is back to normal cooling.' }] },
+      { title: 'Pump 5/17', say: 'Pump 5/17 is the smaller pump. It cools the panels only, so the battery pits are shut first.', steps: [
+        { ids: ['p1'], text: 'Stop pump 40/15.', why: 'Only one pump runs at a time.' },
+        { ids: ['v84'], text: 'Shut discharge valve 84.', why: 'Only one pump is lined up at a time.' },
+        { ids: ['v17', 'v26', 'v56', 'vfp'], text: 'Shut the battery pit valves 17, 26, 56 and the F/E pit outlet.', why: 'The battery cells need pump 40/15. With pump 5/17 only the panels and breakers are cooled.' },
+        { ids: ['p2'], text: 'Start pump 5/17. The water comes up to valves 81 and 83.', why: WHY.p2 },
+        { ids: ['v81', 'v83'], text: 'Open suction valve 81 and discharge valve 83. Pump 5/17 sends the water on to the panels.', why: WHY.v83 }] },
+      { title: 'Air blowing', say: 'Air blowing clears a blocked line with compressed air.', steps: [
+        { ids: ['p2'], text: 'Stop pump 5/17 before blowing.', why: 'The line is blown with the pump stopped.' },
+        { ids: ['v53'], text: 'Open valve 53 to let compressed air into the blowing line.', why: WHY.v53 },
+        { ids: ['v47'], text: 'Open valve 47. The air, shown in purple, blows into the supply main and clears the blockage.', why: WHY.v47 },
+        { ids: ['v47', 'v53'], text: 'Shut 47 and 53 once the line is clear.', why: 'The blowing line is closed off again.' },
+        { ids: ['v51', 'v51'], text: 'Open vent valve 51 to let the air out of the blowing line, then shut it.', why: 'This leaves no trapped air in the line.' }] },
+      { title: 'Drains', say: 'Finally, the drains.', steps: [
+        { ids: [], show: 'v116', text: 'Valve 116 drains the M/R return.', why: 'Valves 92 and 89 drain the ion-exchange filter line. The drains are opened only when the circuit is emptied.' }] }
+    ],
+    tourEnd: { text: 'You have now seen the whole cooling circuit: both pumps, every panel, both battery pits, the coolers, the salinometer, the ion exchanger and air blowing.' },
     idOf: el => el === startBtn ? 'start' : BTN.get(el) || null,
     label: id => id === 'start' ? 'Start' : parts.get(id)?.title || id,
     settle: 500

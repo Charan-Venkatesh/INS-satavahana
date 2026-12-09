@@ -68,7 +68,7 @@ body.cherry-open .vm{right:var(--chw)!important}
 #cherry .m-chip::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
 #cherry .m.intro .m-chip{color:#1d3f75;background:#e5edf9}
 #cherry .m.ok{border-color:#c6efd3}#cherry .m.ok .m-chip{color:#15803d;background:#dcfce7}
-#cherry .m.bad{border-color:#fbd0cc}#cherry .m.bad .m-chip{color:#b42318;background:#fee4e2}
+#cherry .m.bad{border-color:#f3a39b;border-left:5px solid #d92d20;background:#fef3f2}#cherry .m.bad .m-chip{color:#fff;background:#d92d20}#cherry .m.bad .m-main{color:#b42318}#cherry .m.bad.old{opacity:.8}
 #cherry .m-main{margin:0;font-size:15.5px;font-weight:600;color:#0f1f3a;white-space:pre-wrap}
 #cherry .m-why{margin:7px 0 0;font-size:14px;color:#4d607c;white-space:pre-wrap}
 #cherry .m-why:empty{display:none}
@@ -354,6 +354,7 @@ export function initCoach(A) {
     const cancelled = () => my !== runId;
     if (A.prepare) await A.prepare(); if (cancelled()) return;
     await say('intro', 'Training mode', 'Let me show you how this is done.', (A.intro ? A.intro + '\n' : '') + 'Watch the circuit as I go.'); if (cancelled()) return;
+    if (A.tour) { await runTour(my, cancelled); if (!cancelled()) { running = false; setQuick(); } return; }
     let first = true;
     let last = '', same = 0;
     for (let n = 0; n < 80; n++) {
@@ -377,6 +378,29 @@ export function initCoach(A) {
       await wait(A.settle ? A.settle + 600 : 1000);
     }
     if (!cancelled()) { running = false; setQuick(); }
+  }
+  // A.tour: [{ title, say, steps: [{ text, why, ids: [ids to tap in order], show: id to point at }] }]
+  async function runTour(my, cancelled) {
+    const all = A.tour.flatMap(sec => sec.steps), total = all.length; let n = 0;
+    const hold = async () => { while (paused && !cancelled()) await wait(200); };
+    for (const [si, sec] of A.tour.entries()) {
+      if (cancelled()) return; await hold();
+      progress({ step: n + 1, total }); point(null);
+      await say('intro', 'Part ' + (si + 1) + ' · ' + sec.title, sec.say); if (cancelled()) return;
+      for (const [ti, st] of sec.steps.entries()) {
+        await hold(); if (cancelled()) return; n++;
+        progress({ step: n, total }); point(st.show || st.ids?.[0] || null);
+        const lead = ti === 0 ? 'Let us begin.' : pick('lead'), nLead = sentences(cleanText(lead)).length;
+        let acted = false;
+        const act = async () => { if (acted || cancelled()) return; acted = true; for (const id of st.ids || []) { await hold(); if (cancelled()) return; point(id); A.perform(id); await wait(A.settle ? A.settle + 250 : 700); } };
+        let doing = null;
+        await say('step', 'Step ' + n + ' of ' + total, lead + ' ' + st.text, st.why || '', i => { if (i >= nLead + 1 && !doing) doing = act(); });
+        if (cancelled()) return; await hold(); await (doing || act()); if (cancelled()) return;
+        await wait(500);
+      }
+    }
+    point(A.tourEnd?.show || null); progress(null, true);
+    await say('ok', 'Complete', (A.tourEnd?.text || 'That is every part of the circuit.') + ' That is the complete procedure.', 'Now switch to Learning and try it yourself.');
   }
   function pause() { paused = true; hush(); setQuick(); note('Paused'); }
   function resume() { paused = false; setQuick(); }

@@ -693,29 +693,29 @@ TAG = 'ext';
 // from 128 and from the CO₂ air purification unit through 129. Mode 3: pit → 123 → 58 → 128 → 127 → 125 → overboard.
 for (const n of ['K1', 'K2', 'XJ', 'LJ', 'T6']) JUNCTIONS.add(n);
 Object.assign(FACE, { v124: 24, v125: 24, v126: 20, v128: 24, v129: 24, vexA: 24, vexB: 24 });
-const TOP = 360, OUT_Y = 250, LOW = 600, SUC = 700;
+const TOP = 360, OUT_Y = 250, LOW = 620, SUC = 880, V128_Y = 700;   // client 9 Dec: lower section spread out (was LOW 600 / SUC 700, too tight)
 pipe('v58', 'K1', f => f.m3 + f.exq, [[196, TOP], [40, TOP]], 'dirty');
 pipe('K1', 'vexA', 'exq', [[40, TOP], [-20, TOP]], 'dirty');
 pipe('vexA', 'exb', 'exq', [[-20, TOP], [-110, TOP]], 'dirty');
 pipe('vexB', 'XJ', 'exq', [[-205, OUT_Y], [-260, OUT_Y]], 'dirty');
 pipe('XJ', 'out3', f => f.m3 + f.exq, [[-260, OUT_Y], [-260, 185], [-320, 185]], 'dirty');   // overboard
-pipe('K1', 'v128', 'm3', [[40, TOP], [40, 530]], 'dirty');
-pipe('v128', 'K2', 'm3', [[40, 530], [40, SUC]], 'dirty');
+pipe('K1', 'v128', 'm3', [[40, TOP], [40, V128_Y]], 'dirty');
+pipe('v128', 'K2', 'm3', [[40, V128_Y], [40, SUC]], 'dirty');
 pipe('co2', 'v129', 'co2', [[184, SUC], [120, SUC]], 'room');   // ends just inside the engine-room box line
 pipe('v129', 'K2', 'co2', [[120, SUC], [40, SUC]], 'room');
 pipe('K2', 'std', f => f.m3 + f.co2, [[40, SUC], [-60, SUC]], 'dirty');
 pipe('T6', 'LJ', 'm3', [[-160, LOW], [-260, LOW]], 'dirty');
-pipe('T6', 'v126', 'ex', [[-160, LOW], [-160, LOW + 55]], 'dirty');                                // cracked vent, 50 L/min
-pipe('LJ', 'v124', 'none', [[-260, LOW], [-320, LOW]], 'dirty');
+pipe('T6', 'v126', 'ex', [[-160, LOW], [-160, LOW + 95]], 'dirty');                                // cracked vent, 50 L/min
+pipe('LJ', 'v124', 'none', [[-260, LOW], [-325, LOW]], 'dirty');
 pipe('LJ', 'v125', 'm3', [[-260, LOW], [-260, 430]], 'dirty');
 pipe('v125', 'XJ', 'm3', [[-260, 430], [-260, OUT_Y]], 'dirty');
 valve('vexA', -20, TOP, false, 'Exhaust blower inlet valve', 'bottom');   // client: same valve style as 126
 valve('vexB', -205, OUT_Y, false, 'Exhaust blower outlet valve', 'top');
 valve('v129', 120, SUC, false, 'Valve 129 (CO₂ unit)', 'top');
-valve('v128', 40, 530, true, 'Valve 128', 'right');
+valve('v128', 40, V128_Y, true, 'Valve 128', 'right');
 valve('v125', -260, 430, true, 'Valve 125', 'left');
-valve('v124', -320, LOW, false, 'Valve 124', 'top');
-valve('v126', -160, LOW + 55, true, 'Valve 126', 'right');
+valve('v124', -325, LOW, false, 'Valve 124', 'top');
+valve('v126', -160, LOW + 95, true, 'Valve 126', 'right');
 blower('exb', -110, TOP, 105, 'Exhaust Blower', tagged('ext', ([fx, fy, fh], [ax, ay, ah]) => {
   pipe('exb', 'vexB', 'exq', [[fx, fy, fh], [fx, OUT_Y, ah], [-205, OUT_Y]], 'dirty');
 }), true);
@@ -724,8 +724,8 @@ blower('std', -60, SUC, 105, 'Standard Blower 127', tagged('ext', ([fx, fy, fh],
 }), true);;
 plume(-322, 185, -1, 0, 'm3'); arrow(-345, 185, 'l', 'dirty', 'm3', 1); arrow(235, SUC, 'l', 'room', 'co2', 1);
 { const g = new T.Group(); g.position.copy(P(-260, 215, SYM_Y)); scene.add(g); symLine(g, 0, 12, 0, -14, 3.5); symLine(g, 0, -16, -8, -5, 3.5); symLine(g, 0, -16, 8, -5, 3.5); }   // ↑ on the outlet
-symText('EXHAUST BLOWER', -110, TOP + 70, 13); symText('STANDARD BLOWER 127', -60, SUC + 72, 13);
-symText('FROM CARBON DIOXIDE', 118, SUC + 78, 11); symText('AIR PURIFICATION UNIT', 118, SUC + 96, 11);
+symText('EXHAUST BLOWER', -110, TOP + 70, 13); symText('STANDARD BLOWER 127', -90, SUC + 78, 13);
+symText('FROM CARBON DIOXIDE', 118, SUC + 84, 11); symText('AIR PURIFICATION UNIT', 118, SUC + 102, 11);
 { const pts = [P(-370, 150, 2), P(192, 150, 2), P(192, 1130, 2), P(-370, 1130, 2), P(-370, 150, 2)];   // client 8 Dec: plain rectangle round the exhaust section only; the AIU and cooler sit outside it   // dashed engine-room boundary
   const l = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineDashedMaterial({ color: '#1d2327', dashSize: 14, gapSize: 9 })); l.computeLineDistances(); scene.add(l); }
 TAG = 'base';                                            // normal view: 58 vents straight overboard, as before
@@ -949,7 +949,7 @@ function pin(el, x, y) { labelsRoot.append(el); const a = { el, x, y }; anchored
 // ---- every valve port number on the drawing
 const PORTS = [['v58', '58', 196, 398], ['fa', '103', 490, 398], ['fb', '103', 490, 628], ['v109', '109', 1140, 378], ['v110', '110', 1150, 708],
   ['v114', '114', 1580, 408], ['v117', '117', 1500, 960], ['vin', '118', 1688, 950], ['v122', '122', 440, 1055], ['v123', '123', 222, 1000],
-  ['v134', '134', 575, 1045], ['fg', 'Galley flap', 605, 785], [null, '101', 340, 936], ['v124', '124', -320, 645], ['v125', '125', -305, 430], ['v126', '126', -160, LOW + 100], ['v128', '128', 88, 530], ['v129', '129', 120, 640]];
+  ['v134', '134', 575, 1045], ['fg', 'Galley flap', 605, 785], [null, '101', 340, 936], ['v124', '124', -325, LOW - 45], ['v125', '125', -305, 430], ['v126', '126', -112, LOW + 95], ['v128', '128', 88, V128_Y], ['v129', '129', 120, SUC - 48]];
 for (const [id, n, x, y] of PORTS) { const el = document.createElement('div'); el.className = 'port-no'; el.textContent = n; pin(el, x, y).port = id; }
 // Client, 6 Dec 2026: the "Galley flap" name shows only while the pointer is over the flap (or for a moment after a tap).
 {
@@ -1048,7 +1048,7 @@ const MORE_INFO = [
 ].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; });
 SPOTS.push(...MORE_INFO);
 const EXT_SPOTS = new Set(['exb', 'std', 'aiu']);
-SPOTS.push(...[['exb', -50, 305, () => blowerView('exb', 'Exhaust Blower', () => flows.exq)], ['std', -60, 808, () => blowerView('std', 'Standard Blower 127', () => flows.m3)],
+SPOTS.push(...[['exb', -50, 305, () => blowerView('exb', 'Exhaust Blower', () => flows.exq)], ['std', -60, SUC + 108, () => blowerView('std', 'Standard Blower 127', () => flows.m3)],
   ['aiu', AIU_X - 10, AIU_Y + 48, () => blowerView('aiu', 'Air Induction Unit blower', () => flows.aiuQ)]].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; }));
 
 // ---- ventilation modes 1, 2 and 5 (3 and 4 follow with the engine-room section)

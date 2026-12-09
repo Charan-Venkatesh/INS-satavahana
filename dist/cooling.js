@@ -432,7 +432,7 @@ function diamond3(x, y, kind, size = 44, tall = 1.55) {
       for (const sg of [-1, 1]) { const tx = m + sg * 5, ty = m + sg * 5; c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx + sg * k, ty + sg * k - sg * 15); c.lineTo(tx + sg * k - sg * 15, ty + sg * k); c.closePath(); c.fill(); }
     }
     else if (kind === 'filter') { c.setLineDash([12, 10]); c.beginPath(); c.moveTo(s - 8, 8); c.lineTo(8, s - 8); c.stroke(); }   // ion-exchange filter: dashed line across the flow, as drawn
-    else { c.setLineDash([12, 10]); c.beginPath(); c.moveTo(8, 8); c.lineTo(s - 8, s - 8); c.stroke(); }
+    else { c.beginPath(); c.moveTo(s - 8, 8); c.lineTo(8, s - 8); c.stroke(); }   // panel coolers (client 9 Dec): one straight solid line top to bottom, along the flow
   });
   const side = new T.MeshBasicMaterial({ color: '#1d2327' }), face = new T.MeshBasicMaterial({ map: top, toneMapped: false });
   const b = new T.Mesh(new T.BoxGeometry(size, 3, size), [side, side, face, side, side, side]);

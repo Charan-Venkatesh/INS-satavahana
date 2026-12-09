@@ -84,6 +84,10 @@ body.cherry-open .vm{right:var(--chw)!important}
 #cherry .ch-quick button:active{transform:scale(.98)}
 #cherry .ch-quick button.main{background:#0a2550;border-color:#0a2550;color:#fff}
 #cherry .ch-quick button.main:hover{background:#14407c}
+#cherry-point{position:fixed;z-index:79;display:none;pointer-events:none;border-radius:50%;border:3px solid #d9b349;box-shadow:0 0 0 5px #d9b34940,0 0 26px 4px #d9b34999;animation:chPt 1.3s ease-in-out infinite}
+#cherry-point b{position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;padding:4px 10px;border-radius:999px;background:#0a2550;color:#fff;font:700 12.5px/1.3 Inter,system-ui,Arial,sans-serif;letter-spacing:.02em;box-shadow:0 4px 12px #0a255040;border:1px solid #d9b349}
+#cherry-point.up b{top:auto;bottom:calc(100% + 8px)}
+@keyframes chPt{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
 @media(max-width:700px){:root{--chw:48vw}#cherry{font-size:13.5px}#cherry .ch-modes small{display:none}#cherry .ch-quick{grid-template-columns:1fr 1fr}#cherry-bubble{height:46px;font-size:14px;padding-right:14px}}
 @media(prefers-reduced-motion:reduce){#cherry *,#cherry{animation:none!important;transition:none!important}}`;
 
@@ -127,6 +131,34 @@ export function initCoach(A) {
   const $ = q => box.querySelector(q);
   const log = $('.ch-log'), quick = $('.ch-quick'), voiceBtn = $('.ch-voice'), stt = $('.ch-stt'), prog = $('.ch-prog');
   let mode = '', voice = true, runId = 0, paused = false, running = false, talking = false;
+
+  // ---- pointing: a gold ring and name tag on the part Cherry is talking about (follows zoom and pan)
+  const ring = document.createElement('div'); ring.id = 'cherry-point'; ring.innerHTML = '<b></b>'; document.body.append(ring);
+  let pointEl = null, pointRaf = 0;
+  function findPart(id) {
+    if (!id) return null;
+    if (id === 'start') return document.getElementById('start');
+    for (const el of document.querySelectorAll('button, [role=button]')) {
+      if (box.contains(el) || el === bubble) continue;
+      let k = null; try { k = A.idOf(el); } catch {}
+      if (k === id) { const r = el.getBoundingClientRect(); if (r.width && r.height) return el; }
+    }
+    return null;
+  }
+  function track() {
+    pointRaf = 0; if (!pointEl || !pointEl.isConnected) { ring.style.display = 'none'; return; }
+    const r = pointEl.getBoundingClientRect(), wide = r.width > r.height * 1.4;   // wide buttons (Start) get a rounded box, parts a circle
+    const w = wide ? r.width + 16 : Math.max(56, Math.min(130, Math.max(r.width, r.height) + 22)), h = wide ? r.height + 16 : w;
+    Object.assign(ring.style, { display: 'block', width: w + 'px', height: h + 'px', borderRadius: wide ? '16px' : '50%', left: (r.left + r.width / 2 - w / 2) + 'px', top: (r.top + r.height / 2 - h / 2) + 'px' });
+    ring.classList.toggle('up', r.top + r.height / 2 > innerHeight - 140);
+    pointRaf = requestAnimationFrame(track);
+  }
+  function point(id) {
+    pointEl = findPart(id);
+    ring.querySelector('b').textContent = pointEl ? (id === 'start' ? 'Start' : A.label(id)) : '';
+    if (pointEl && !pointRaf) pointRaf = requestAnimationFrame(track);
+    if (!pointEl) ring.style.display = 'none';
+  }
 
   // ---- status line, progress bar
   function status() {
@@ -221,16 +253,27 @@ export function initCoach(A) {
       if (marks) { spans.forEach((x, j) => { x.classList.toggle('said', j < i); x.classList.toggle('now', j === i); }); log.scrollTop = log.scrollHeight; }
       const f = clips[norm(lines[i])];
       if (!(f && await playClip(f, my) !== false)) await synthSay(lines[i], my);
+      if (i < lines.length - 1) await wait(220);              // a breath between sentences, like a person
     }
     if (my === talkId) { onLine?.(lines.length); talking = false; status(); if (marks) { el.classList.remove('live'); liveEl = null; } }
   }
   voiceBtn.onclick = () => { voice = !voice; voiceBtn.innerHTML = voice ? ICON.on : ICON.off; voiceBtn.setAttribute('aria-pressed', String(voice)); if (!voice) hush(); };
 
+  // ---- a teacher's words: varied, warm, never the same line twice in a row
+  const LINES = {
+    praise: ['Good.', 'Well done.', 'That is right.', 'Nicely done.', 'Exactly right.', 'Perfect.'],
+    lead: ['Next step.', 'Now watch this one.', 'Moving on.', 'Here is the next step.', 'Now the next one.'],
+    yet: ['Not that one yet.', 'Hold on, that comes later.', 'Careful, not that one yet.'],
+    nudge: ['Take your time.', 'No hurry.', 'Whenever you are ready.']
+  };
+  const used = {};
+  const pick = k => { const a = LINES[k]; let i = Math.floor(Math.random() * a.length); if (a.length > 1 && i === used[k]) i = (i + 1) % a.length; used[k] = i; return a[i]; };
+
   // ---- open / close: the panel docks at the side and the circuit makes room for it
-  const setOpen = open => { box.classList.toggle('open', open); document.body.classList.toggle('cherry-open', open); fitTop(); dispatchEvent(new Event('resize')); };
+  const setOpen = open => { if (!open) { point(null); clearTimeout(idleT); } box.classList.toggle('open', open); document.body.classList.toggle('cherry-open', open); fitTop(); dispatchEvent(new Event('resize')); };
   bubble.onclick = () => {
     setOpen(true); status();
-    if (!mode && !log.childElementCount) { say('intro', 'Welcome', 'Hello, I am Cherry.', 'Choose Learning to operate the circuit yourself while I guide you, or Training to watch me operate it step by step.'); setQuick(); }
+    if (!mode && !log.childElementCount) { say('intro', 'Welcome', 'Hello, I am Cherry, your trainer.', 'Choose Training to watch me operate the circuit first, or Learning to operate it yourself while I guide you.'); setQuick(); }
   };
   $('.ch-x').onclick = () => { setOpen(false); stopTraining(true); hush(); };
   box.querySelectorAll('.ch-modes button').forEach(b => b.onclick = () => setMode(b.dataset.k));
@@ -244,22 +287,39 @@ export function initCoach(A) {
     status();
   }
   function setMode(k) {
-    if (mode === k) return; stopTraining(true); mode = k;
+    if (mode === k) return; stopTraining(true); clearTimeout(idleT); point(null); mode = k;
     box.querySelectorAll('.ch-modes button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
     if (k === 'learn') startLearning(); else startTraining();
   }
 
   // ---- learning: guide, then judge every tap
-  function startLearning() {
-    const s = stepOf(A.current().text); setQuick(); progress(s);
-    say('intro', 'Learning mode', 'Your turn. You operate, I watch every tap and tell you if it is right or wrong.', 'First: ' + s.text);
+  let slips = 0, t0 = 0, idleT = 0, idleN = 0;
+  function idle() {
+    clearTimeout(idleT); if (mode !== 'learn') return;
+    idleT = setTimeout(() => {
+      const c = A.current(); if (mode !== 'learn' || c.done || talking) return idle();
+      const s = stepOf(c.text); idleN++; point(c.ids[0]);
+      if (idleN === 1) say('intro', 'A little help', pick('nudge') + ' ' + 'The next step is:', s.text);
+      else say('intro', 'Here it is', 'Let me show you where it is.', s.text);
+      idle();
+    }, idleN ? 30000 : 22000);
   }
-  function why() { const c = A.current(), s = stepOf(c.text); say('intro', 'Why this step', c.done ? 'All steps are done.' : c.why || 'This step: ' + s.text); }
+  function startLearning() {
+    const c = A.current(), s = stepOf(c.text); setQuick(); progress(s); slips = 0; idleN = 0; t0 = Date.now(); point(c.ids[0]);
+    say('intro', 'Learning mode', 'Now it is your turn. Operate the circuit yourself, and I will check every step with you.', 'First: ' + s.text);
+    idle();
+  }
+  function recap() {
+    const n = slips, min = Math.max(1, Math.round((Date.now() - t0) / 60000));
+    return (n ? 'You made ' + n + (n === 1 ? ' mistake.' : ' mistakes.') : 'You made no mistakes. Excellent work.') + ' It took you about ' + min + (min === 1 ? ' minute.' : ' minutes.');
+  }
+  function why() { const c = A.current(), s = stepOf(c.text); if (!c.done) point(c.ids[0]); say('intro', 'Why this step', c.done ? 'All steps are done.' : c.why || 'This step: ' + s.text); }
   function nextHint() {
     const c = A.current(), w = A.wrong(), s = stepOf(c.text); progress(s, c.done);
     if (w) say('bad', 'Not right', 'Not right. ' + w, s.text);
     else if (c.done) say('ok', 'Complete', 'All steps are done.', s.text);
-    else say('step', badge(s), 'Next: ' + s.text);
+    else { point(c.ids[0]); say('step', badge(s), 'Next: ' + s.text); }
+    idle();
   }
   let pending = null;
   document.addEventListener('click', e => {
@@ -273,13 +333,13 @@ export function initCoach(A) {
     if (!id && after.text === before.text && w === wasWrong) return;          // a tap on something that is not part of the circuit
     const a = stepOf(after.text), b = stepOf(before.text);
     if (name) note('You tapped ' + name);
-    progress(a, after.done);
-    if (w && w !== wasWrong) { say('bad', 'Not right', 'Not right. ' + w, a.text); return; }
-    if (!w && wasWrong && !A.transientWrong) { say('ok', 'Corrected', 'Corrected.', after.done ? '' : 'Next: ' + a.text); return; }
+    progress(a, after.done); idleN = 0; idle();
+    if (w && w !== wasWrong) { slips++; point(after.ids[0]); say('bad', 'Not right', 'Not right. ' + w, a.text); return; }
+    if (!w && wasWrong && !A.transientWrong) { point(after.ids[0]); say('ok', 'Corrected', 'That is better.', after.done ? '' : 'Next: ' + a.text); return; }
     const progressed = after.text !== before.text || (id && before.ids.includes(id));
-    if (after.done && !before.done) { say('ok', 'Complete', 'Correct. ' + a.text, 'Well done: every step is complete.'); return; }
-    if (progressed && !w) { say('ok', 'Correct', 'Correct.', 'Next: ' + a.text); return; }
-    if (id && !before.done) say('bad', 'Not the next step', 'That is not the next step.', 'Do this first: ' + b.text);
+    if (after.done && !before.done) { point(null); clearTimeout(idleT); say('ok', 'Complete', pick('praise') + ' ' + a.text, 'You have completed every step. ' + recap()); return; }
+    if (progressed && !w) { point(after.ids[0]); say('ok', 'Correct', pick('praise'), 'Next: ' + a.text); return; }
+    if (id && !before.done) { slips++; point(before.ids[0]); say('bad', 'Not the next step', pick('yet'), 'Do this first: ' + b.text); }
   }
 
   // ---- training: Cherry says each instruction, does it at once, then explains why while it works
@@ -287,18 +347,21 @@ export function initCoach(A) {
     if (running) return; running = true; paused = false; const my = ++runId; setQuick();
     const cancelled = () => my !== runId;
     if (A.prepare) await A.prepare(); if (cancelled()) return;
-    await say('intro', 'Training mode', 'Watch me. ' + (A.intro || '')); if (cancelled()) return;
+    await say('intro', 'Training mode', 'Let me show you how this is done.', (A.intro ? A.intro + '\n' : '') + 'Watch the circuit as I go.'); if (cancelled()) return;
+    let first = true;
     let last = '', same = 0;
     for (let n = 0; n < 80; n++) {
       while (paused && !cancelled()) await wait(200);
       if (cancelled()) return;
       const c = A.current(), s = stepOf(c.text);
-      if (c.done) { progress(s, true); await say('ok', 'Complete', s.text + ' The demonstration is complete.', 'Switch to Learning to try it yourself.'); break; }
+      if (c.done) { point(null); progress(s, true); await say('ok', 'Complete', s.text + ' That is the complete procedure.', 'Now switch to Learning and try it yourself.'); break; }
       if (c.text === last) { if (++same > 10) { await say('bad', 'Stopped', 'I could not complete this step: ' + s.text); break; } }
       else {
         same = 0; last = c.text; progress(s);
         let acted = false; const act = () => { if (acted || cancelled() || paused) return; acted = true; if (c.ids.length) A.perform(c.ids[0]); };
-        await say('step', badge(s), s.text, c.why || '', i => { if (i >= 1) act(); });   // done right after the instruction is said
+        const lead = first ? 'Let us begin.' : pick('lead'); first = false; point(c.ids[0]);
+        const nLead = sentences(cleanText(lead)).length;
+        await say('step', badge(s), lead + ' ' + s.text, c.why || '', i => { if (i >= nLead + 1) act(); });   // done right after the instruction is said
         if (cancelled()) return; while (paused && !cancelled()) await wait(200); if (cancelled()) return;
         act(); await wait(A.settle ? A.settle + 600 : 1000); if (cancelled()) return;
         continue;
@@ -311,7 +374,7 @@ export function initCoach(A) {
   }
   function pause() { paused = true; hush(); setQuick(); note('Paused'); }
   function resume() { paused = false; setQuick(); }
-  function stopTraining(quiet) { if (!running) return; runId++; running = false; paused = false; hush(); if (!quiet) note('Demonstration stopped'); setQuick(); }
+  function stopTraining(quiet) { point(null); if (!running) return; runId++; running = false; paused = false; hush(); if (!quiet) note('Demonstration stopped'); setQuick(); }
 
   status();
   return { say };

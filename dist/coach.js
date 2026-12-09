@@ -340,10 +340,14 @@ export function initCoach(A) {
     const a = stepOf(after.text), b = stepOf(before.text);
     if (name) note('You tapped ' + name);
     progress(a, after.done); point(null);
-    if (w && w !== wasWrong) { slips++; say('bad', 'Not right', 'Not right. ' + w); return; }
+    if (w && w !== wasWrong) { if (!A.softWrong?.(w)) slips++; say('bad', 'Not right', 'Not right. ' + w); return; }
     if (!w && wasWrong && !A.transientWrong) { say('ok', 'Corrected', 'That is better.'); return; }
     const progressed = after.text !== before.text || (id && before.ids.includes(id));
-    if (after.done && !before.done) { point(null); clearTimeout(idleT); say('ok', 'Complete', pick('praise') + ' ' + a.text, 'You have completed every step. ' + recap()); return; }
+    if (after.done && !before.done) { point(null); clearTimeout(idleT);
+      say('ok', 'Complete', pick('praise') + ' ' + a.text, 'You have completed every step. ' + recap()).then(async () => {   // then explain what they are looking at (e.g. the battery pit)
+        for (const e of A.explain || []) { if (mode !== 'learn') break; point(e.show || null); await say('step', e.chip || 'Explained', e.text.replace(/ Watch:.*$/, ''), e.why || ''); }
+        point(null); });
+      return; }
     if (progressed && !w) { say('ok', 'Correct', pick('praise')); return; }
     if (id && !before.done) { slips++; say('bad', 'Not the next step', pick('yet')); }
   }
@@ -361,7 +365,16 @@ export function initCoach(A) {
       while (paused && !cancelled()) await wait(200);
       if (cancelled()) return;
       const c = A.current(), s = stepOf(c.text);
-      if (c.done) { point(c.ids[0] || null); progress(s, true); await say('ok', 'Complete', s.text + ' That is the complete procedure.', 'Now switch to Learning and try it yourself.'); break; }
+      if (c.done) {
+        point(c.ids[0] || null); progress(s, true);
+        if (!A.explain) { await say('ok', 'Complete', s.text + ' That is the complete procedure.', 'Now switch to Learning and try it yourself.'); break; }
+        await say('ok', 'Running', s.text); if (cancelled()) return;
+        for (const e of A.explain || []) {                    // after the procedure: what the trainee is looking at (e.g. the battery pit)
+          while (paused && !cancelled()) await wait(200); if (cancelled()) return;
+          point(e.show || null); let did = false; await say('step', e.chip || 'Explained', e.text, e.why || '', i => { if (i >= 1 && !did && e.do) { did = true; e.do(); } }); if (cancelled()) return; if (!did && e.do) e.do(); await wait(400);
+        }
+        point(null); await say('ok', 'Complete', 'That is the complete procedure.', 'Now switch to Learning and try it yourself.'); break;
+      }
       if (c.text === last) { if (++same > 10) { await say('bad', 'Stopped', 'I could not complete this step: ' + s.text); break; } }
       else {
         same = 0; last = c.text; progress(s);

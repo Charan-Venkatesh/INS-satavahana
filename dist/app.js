@@ -812,7 +812,7 @@ function renderPit(){
  popText(val,reading);
  if(slider.value!==reading)slider.value=reading;
  needle.style.transform='rotate('+(-135+pitPressure*270)+'deg)';
- root.classList.toggle('venting',vent);
+ root.classList.toggle('venting',vent);root.classList.toggle('over',pitPressure>SAFETY_SET+1e-9);   // client 10 Dec: above 0.200 shows red
  const message=vent?'Safety valves open · excess pressure routed into the pipe line':
   'Pit relief seated · opens above 0.20 kg/cm²';
  if(status.textContent!==message)status.textContent=message;
@@ -877,6 +877,7 @@ function clientAdditions(){
 .hr-read .hv span.pop,.pit-meter .pv span.pop{animation:pop .3s ease-out}
 .hr-read.ok{animation:okGlow 2.2s ease-in-out infinite}
 .pit-meter.venting{}   /* client 8 Dec 2026: no red effects when the safety valves open */
+.pit-meter.over{border-color:#d92d20;box-shadow:0 0 0 .15em #d92d2033,0 .5em 1.6em #12405e26}.pit-meter.over .pv,.pit-meter.over .pv small{color:#d92d20}   /* client 10 Dec 2026: pit pressure above 0.200 in red */
 .pit-meter .ndl{transform-box:view-box;transform-origin:60px 60px;transition:transform .45s cubic-bezier(.3,1.4,.5,1)}
 .cs-step.enter{animation:stepIn .45s cubic-bezier(.2,.8,.2,1)}
 .hr-read button,.pit-meter button{transition:transform .12s,background .2s}.hr-read button:active,.pit-meter button:active{transform:scale(.94);background:#e6f0f6}
@@ -999,14 +1000,27 @@ addEventListener('pageshow',e=>{if(e.persisted)location.reload()});   // coming 
       for(const side of ['port','stbd']){const b=branches[side],S=SIDE[side];
        if(!b.open)return{text:'Tap the '+S+' shut-off valve. Its wheel turns, and the auto reducer and filter come on with it.',ids:[side+'-shutoff'],done:false,why:'The shut-off valve lets the air into the '+S+' branch. The auto reducer brings the 45 kg/cm² supply down to 0.45 kg/cm², and the filter cleans the air.'};
        if(!handInBand(side)&&b.value<HAND_LO)return{text:'Tap the '+S+' hand reducer, a few times, until it reads 0.13 to 0.16 kg/cm² and turns green.',ids:[side+'-hand'],done:false,why:'The hand reducer sets the final agitation pressure. 0.13 to 0.16 kg/cm² gently bubbles the air through the cells without forcing out electrolyte.'}}
-      return{text:'Both branches are agitating: air at 0.13 to 0.16 kg/cm² bubbles through the PORT and STBD cells. The PG gauges show the line pressure. The pit pressure meter shows the air pressure inside the battery pit. It must stay below 0.2 kg/cm². If it goes higher, the safety valves open and release the extra air.',ids:['pit'],done:true};
+      return{text:'Both branches are agitating: air at 0.13 to 0.16 kg/cm² bubbles through the PORT and STBD cells. The PG gauges show the line pressure.',ids:[],done:true};
     },
-    wrong(){for(const side of ['port','stbd'])if(branches[side].value>HAND_HI+.001&&!handHold[side])return'The '+SIDE[side]+' hand reducer is above 0.16 kg/cm². Press Reset on its card and set it again to 0.13 to 0.16.';return''},
+    wrong(){for(const side of ['port','stbd'])if(branches[side].value>HAND_HI+.001&&!handHold[side])return'The '+SIDE[side]+' hand reducer is above 0.16 kg/cm². Press Reset on its card and set it again to 0.13 to 0.16.';
+      if(pitPressure>SAFETY_SET+1e-9)return'The pit pressure is above 0.2 kg/cm². The safety valves are taking in the extra air from the pit. Lower the pit pressure below 0.2.';
+      for(const side of ['port','stbd']){const v=branches[side].value;if(v>0&&v<HAND_LO-.001&&!handHold[side])return'The '+SIDE[side]+' hand reducer reads only '+v.toFixed(2)+' kg/cm². That is below 0.13 to 0.16. Tap it again to raise it.'}   // client: too low is shown in red too
+      return''},
+    softWrong:w=>/reads only/.test(w),
+   // a pressure still being raised: shown in red, not counted as a mistake
     perform(id){if(id==='start'){if(!flowing)document.querySelector('#start').click()}else btn(id)?.click()},
     async prepare(){if(flowing)document.querySelector('#air').click();for(const side of ['port','stbd'])setHand(side,0);return'I have switched the circuit off and set both hand reducers to zero.'},
     idOf:el=>el.id==='start'||el.id==='air'?'start':el.dataset?.part||null,
-    label:id=>id==='start'?'Start':id==='pit'?'Pit pressure':parts.get(id)?.title||id,
-    find:id=>id==='pit'?document.querySelector('.pit-meter'):null,
+    label:id=>id==='start'?'Start':id==='pit'?'Pit pressure':id==='cells-info'?'Battery details':parts.get(id)?.title||id,
+    find:id=>id==='pit'?document.querySelector('.pit-meter'):id==='cells-info'?document.querySelector('.battery-info'):null,
+    // client: explain the battery pit itself after the demonstration
+    explain:[
+      {chip:'The battery pit',show:'port-battery',text:'This is the battery pit. It holds the battery cells, PORT on one side and STBD on the other.',why:'Each cell is filled with electrolyte, a mix of sulphuric acid and water, which stores the electrical charge.'},
+      {chip:'Air to the cells',show:'stbd-battery',text:'The agitation air goes to the cells through the line marked To the Cells. A small pipe runs into every cell.',why:'The air bubbles up through the electrolyte and stirs it, so the acid does not settle in layers at the bottom of the cell.'},
+      {chip:'Inside a cell',show:'cells-info',text:'Tap the i beside the cells to look inside a cell and watch the air bubbling through it.'},
+      {chip:'Pit pressure',show:'pit',text:'The pit pressure meter shows the air pressure inside the battery pit. It must stay below 0.2 kg/cm².',why:'The air that comes out of the cells collects in the pit, so the pressure is watched all the time.'},
+      {chip:'Safety valves',show:'port-safety',do:()=>setPit(.25),text:'The safety valves sit below the battery pit, one on each side, and take in the air from the pit. Watch: I raise the pit pressure to 0.25 kg/cm². The reading turns red.',why:'Above 0.2 kg/cm² the safety valves open, take in the extra air from the pit and send it back to the pipeline, so the pit is never over-pressed.'},
+      {chip:'Safety valves',show:'pit',do:()=>setPit(0),text:'When the pit pressure is back below 0.2 kg/cm², the safety valves close again.'}],
     settle:800
   });
 }

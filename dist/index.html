@@ -176,6 +176,10 @@ main{display:flex;flex-direction:column;justify-content:center;gap:calc(var(--u)
 .sub-run{position:absolute;left:0;bottom:calc(16vh*.36);width:max(140px,12vw);animation:patrol 70s linear infinite}
 .subm{width:100%;fill:var(--navy-900);opacity:.14;animation:bob 5s ease-in-out infinite}
 @keyframes patrol{from{transform:translateX(-16vw)}to{transform:translateX(104vw)}}
+/* client 9 Dec: a second submarine from the opposite side, a little deeper */
+.sub-run.back{bottom:calc(16vh*.1);width:max(120px,10vw);animation:patrolBack 88s linear infinite;animation-delay:-30s}
+.sub-run.back .subm{transform-origin:center;scale:-1 1;opacity:.11;animation-duration:6s}
+@keyframes patrolBack{from{transform:translateX(104vw)}to{transform:translateX(-16vw)}}
 @keyframes bob{50%{transform:translateY(5px) rotate(-.6deg)}}
 .ping{position:fixed;z-index:50;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;pointer-events:none;border:2px solid var(--gold-hi);animation:ping2 .9s var(--ease) forwards}
 .ping.b{border-color:var(--navy-600);animation-delay:.12s;opacity:0}
@@ -280,6 +284,10 @@ footer .right{justify-self:end}
       <g class="w w1"><path d="M0 70Q100.0 36 200 70T400 70T600 70T800 70T1000 70T1200 70T1400 70T1600 70T1800 70T2000 70T2200 70T2400 70T2600 70T2800 70T3000 70T3200 70V160H0Z"/></g>
     </svg>
     <div class="sub-run"><svg class="subm" viewBox="0 0 320 70">
+      <path d="M150 34V18q1-6 9-6h26q6 0 8 6l5 16Z"/><path d="M168 12V0h5v6h6v-6"/>
+      <path d="M16 46q14-12 60-12h170q60 2 70 12-10 10-70 12H76q-46 0-60-12Z"/><path d="M18 46L2 34v24Z"/><path d="M193 22h22v4h-22Z"/>
+    </svg></div>
+    <div class="sub-run back"><svg class="subm" viewBox="0 0 320 70">
       <path d="M150 34V18q1-6 9-6h26q6 0 8 6l5 16Z"/><path d="M168 12V0h5v6h6v-6"/>
       <path d="M16 46q14-12 60-12h170q60 2 70 12-10 10-70 12H76q-46 0-60-12Z"/><path d="M18 46L2 34v24Z"/><path d="M193 22h22v4h-22Z"/>
     </svg></div>

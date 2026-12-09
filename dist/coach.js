@@ -1,18 +1,20 @@
-// Cherry: the trainer chat bubble on every circuit (client, 8 December 2026).
-// Two modes, chosen at the top of the chat window:
+// Cherry: the trainer chat on every circuit (client, December 2026).
+// Two modes, chosen at the top of the side panel:
 //   Learning: the trainee operates the circuit. Cherry says what to do next and how, and after every tap says whether it
 //             was right, or what was wrong and how to put it right.
-//   Training: Cherry runs the circuit by itself, step by step, explaining each step aloud (browser speech) as it does it.
-// Trainees do not type: Cherry guides them the whole way (client). Everything is scripted and works offline.
+//   Training: Cherry runs the circuit by itself: she says each instruction, does it, then explains why while it works.
+// Trainees do not type: Cherry guides them the whole way. Everything is scripted and works offline.
+// The panel docks at the right and the circuit makes room for it (never covered). What is shown is exactly what is
+// said: each sentence appears as Cherry speaks it (client: "align the chat and voice at a time"). No emoji symbols.
 //
 // initCoach({
-//   circuit,            name shown to the AI, e.g. 'Circuit 3 · Battery and Panel Cooling'
-//   intro,              one or two sentences Cherry says when a mode starts
-//   current(),          → { text, ids, done, why }: the next step in words, the part id(s) that do it, done when all
-//                         steps are done, and optionally why the step is done (said in Training and on "Why?")
+//   circuit,            e.g. 'Circuit 3 · Battery and Panel Cooling'
+//   intro,              one or two sentences Cherry says when Training starts
+//   current(),          → { text, ids, done, why }: the next step in words ('Mode 1 · Step 2 of 7 · …' prefixes become
+//                         the step badge and progress bar), the part id(s) that do it, done when all steps are done, why
 //   wrong(),            → '' or what is wrong right now (wrong process)
 //   perform(id),        does one tap of that part (training), 'start' presses Start
-//   prepare(),          optional, async: get the circuit ready for a demonstration (reset, choose a mode); may return a line to say
+//   prepare(),          optional, async: get the circuit ready for a demonstration (reset, choose a mode)
 //   idOf(el),           the part id of a tapped element (or null)
 //   label(id),          the part's name in words
 //   settle,             ms to wait after a tap before judging it (default 450)
@@ -20,57 +22,149 @@
 // })
 
 const css = `
-#cherry-bubble{position:fixed;right:14px;top:calc(var(--ch-top,80px) + 12px);z-index:80;width:56px;height:56px;border-radius:50%;border:3px solid #d9b349;background:#0a2550;color:#fff;cursor:pointer;display:grid;place-items:center;box-shadow:0 8px 24px #0a255055;font:700 26px/1 system-ui;padding:0;transition:transform .2s}
-#cherry-bubble:hover{transform:scale(1.06)}#cherry-bubble small{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font:700 12px/1 system-ui;color:#0a2550;background:#fff;border:1px solid #d9b349;border-radius:999px;padding:3px 8px;white-space:nowrap}
-#cherry-bubble.talking{animation:cherryTalk 1s ease-in-out infinite}@keyframes cherryTalk{50%{box-shadow:0 0 0 8px #d9b34955}}
-#cherry{position:fixed;right:14px;top:calc(var(--ch-top,80px) + 92px);z-index:81;width:min(250px,calc(100vw - 28px));max-height:min(300px,38dvh);display:none;flex-direction:column;border-radius:18px;background:#fff;border:1px solid #d6dfeb;box-shadow:0 18px 50px #0a25503a;overflow:hidden;font:13.5px/1.4 system-ui,Arial,sans-serif;color:#13233a}
-#cherry.open{display:flex}
-#cherry .ch-head{display:flex;align-items:center;gap:8px;padding:7px 10px;background:#0a2550;color:#fff;border-bottom:3px solid #d9b349}
-#cherry .ch-av{width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:18px;flex:none}
-#cherry .ch-head b{display:block;font-size:15px}#cherry .ch-head span{font-size:11px;color:#c9d6ea}
-#cherry .ch-head button{margin-left:auto;min-width:34px;min-height:34px;border:1px solid #ffffff44;border-radius:10px;background:transparent;color:#fff;font-size:18px;cursor:pointer}
-#cherry .ch-head button+button{margin-left:6px}
-#cherry .ch-modes{display:flex;gap:6px;padding:7px 8px;background:#f3f6fa;border-bottom:1px solid #e3e9f2}
-#cherry .ch-modes button{flex:1;min-height:40px;border:2px solid #d6dfeb;border-radius:12px;background:#fff;color:#0a2550;font:700 14px system-ui;cursor:pointer}
-#cherry .ch-modes button small{display:block;font-weight:500;font-size:11px;color:#5a6f8c}
-#cherry .ch-modes button.on{background:#0a2550;border-color:#0a2550;color:#fff}#cherry .ch-modes button.on small{color:#d9b349}
-#cherry .ch-log{flex:1 1 auto;min-height:0;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:6px;background:#fbfcfe}
-#cherry .m{max-width:100%;padding:7px 10px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}
-#cherry .m.c{align-self:flex-start;background:#eef3fa;border:1px solid #dde6f2;border-top-left-radius:4px}
-#cherry .m.u{align-self:flex-end;background:#0a2550;color:#fff;border-top-right-radius:4px}
-#cherry .m.ok{background:#e7f6ec;border-color:#b8e2c6}#cherry .m.bad{background:#fdecea;border-color:#f3c2bd}#cherry .m.step{border-left:4px solid #d9b349}
-#cherry .ch-log>.m:not(:last-child){display:none}#cherry.has-mode .ch-modes small{display:none}#cherry.has-mode .ch-modes button{min-height:32px;font-size:13px}#cherry .ch-head>div>span{display:none}
-#cherry .m.typing{color:#5a6f8c;font-style:italic}
-#cherry .ch-quick{display:flex;flex-wrap:wrap;gap:5px;padding:6px 8px 0}
-#cherry .ch-quick button{min-height:34px;padding:0 10px;border:1px solid #d6dfeb;border-radius:999px;background:#fff;color:#0a2550;font:600 13px system-ui;cursor:pointer}
-#cherry .ch-quick button.main{background:#d9b349;border-color:#d9b349;color:#0a2550}
-#cherry .ch-quick{padding-bottom:8px}
-@media(max-width:560px){#cherry-bubble{width:48px;height:48px;font-size:22px}#cherry{top:calc(var(--ch-top,80px) + 80px)}}`;
+:root{--chw:clamp(320px,26vw,460px)}
+#cherry-bubble{position:fixed;right:16px;top:calc(var(--ch-top,80px) + 14px);z-index:80;display:flex;align-items:center;gap:10px;height:52px;padding:0 20px 0 8px;border-radius:999px;border:2px solid #d9b349;background:#0a2550;color:#fff;cursor:pointer;box-shadow:0 10px 26px #0a255040;font:700 16px/1 Inter,system-ui,Arial,sans-serif;letter-spacing:.02em;transition:transform .2s,box-shadow .2s}
+#cherry-bubble:hover{transform:translateY(-2px);box-shadow:0 14px 30px #0a255055}
+#cherry-bubble .ch-mono{width:36px;height:36px;font-size:17px}
+body.cherry-open #cherry-bubble{display:none}
+.ch-mono{display:grid;place-items:center;border-radius:50%;background:#fff;color:#0a2550;border:2px solid #d9b349;font:700 20px/1 Georgia,'Times New Roman',serif;flex:none}
+#cherry{position:fixed;right:0;top:var(--ch-top,80px);bottom:0;z-index:81;width:var(--chw);display:none;flex-direction:column;background:#f6f8fb;border-left:1px solid #dbe3ee;box-shadow:-14px 0 34px #0a25501a;font:15px/1.55 Inter,system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#0f1f3a;-webkit-font-smoothing:antialiased}
+#cherry.open{display:flex;animation:chIn .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes chIn{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+html body.cherry-open>main{padding-right:calc(var(--chw) + 8px)!important}
+body.cherry-open .zoom-ctl{right:calc(var(--chw) + 18px)!important}
+body.cherry-open .vm{right:var(--chw)!important}
+#cherry button{font-family:inherit;-webkit-tap-highlight-color:transparent}
+#cherry svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#cherry .ch-head{display:flex;align-items:center;gap:12px;padding:14px 16px;background:linear-gradient(135deg,#0a2550 0%,#14407c 100%);color:#fff;border-bottom:2px solid #d9b349}
+#cherry .ch-head .ch-mono{width:44px;height:44px;position:relative}
+#cherry .ch-head .ch-mono::after{content:'';position:absolute;right:-2px;bottom:-2px;width:12px;height:12px;border-radius:50%;background:#22c55e;border:2px solid #0a2550}
+#cherry .ch-who{flex:1;min-width:0}
+#cherry .ch-who b{display:block;font-size:17px;font-weight:700;letter-spacing:.01em}
+#cherry .ch-st{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#c7d4ea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cherry .ch-eq{display:none;align-items:flex-end;gap:2px;height:12px}
+#cherry.talking .ch-eq{display:inline-flex}
+#cherry .ch-eq i{width:3px;height:100%;border-radius:2px;background:#e9c867;animation:chEq .8s ease-in-out infinite;transform-origin:bottom}
+#cherry .ch-eq i:nth-child(2){animation-delay:.15s}#cherry .ch-eq i:nth-child(3){animation-delay:.3s}#cherry .ch-eq i:nth-child(4){animation-delay:.45s}
+@keyframes chEq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+#cherry .ch-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;border:1px solid #ffffff30;background:#ffffff12;color:#fff;cursor:pointer;transition:background .2s}
+#cherry .ch-icon:hover{background:#ffffff24}
+#cherry .ch-modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:14px 16px 0;padding:4px;border-radius:14px;background:#e6ecf4}
+#cherry .ch-modes button{border:0;border-radius:11px;background:transparent;padding:9px 6px;color:#4a5d78;font-size:15px;font-weight:700;cursor:pointer;transition:background .2s,color .2s,box-shadow .2s}
+#cherry .ch-modes button small{display:block;margin-top:1px;font-size:11.5px;font-weight:500;color:#7f91aa}
+#cherry .ch-modes button.on{background:#fff;color:#0a2550;box-shadow:0 1px 3px #0a255026,0 0 0 1px #d9b34966}
+#cherry .ch-modes button.on small{color:#a07c1c}
+#cherry .ch-prog{display:none;margin:12px 16px 0}
+#cherry .ch-prog.on{display:block}
+#cherry .ch-prog span{display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#53698a}
+#cherry .ch-prog em{font-style:normal}
+#cherry .ch-prog b{display:block;height:6px;margin-top:6px;border-radius:99px;background:#e1e8f1;overflow:hidden}
+#cherry .ch-prog b i{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#d9b349,#e9c867);transition:width .5s ease}
+#cherry .ch-log{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
+#cherry .m{background:#fff;border:1px solid #e3e9f2;border-radius:16px;padding:13px 15px;box-shadow:0 1px 2px #0a25500d,0 4px 14px #0a25500a;animation:mIn .3s ease both;transition:opacity .3s}
+@keyframes mIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#cherry .m.old{opacity:.55}
+#cherry .m-chip{display:inline-flex;align-items:center;gap:6px;margin-bottom:8px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.4;letter-spacing:.08em;text-transform:uppercase;color:#7a5a0c;background:#fbf2d6}
+#cherry .m-chip::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+#cherry .m.intro .m-chip{color:#1d3f75;background:#e5edf9}
+#cherry .m.ok{border-color:#c6efd3}#cherry .m.ok .m-chip{color:#15803d;background:#dcfce7}
+#cherry .m.bad{border-color:#fbd0cc}#cherry .m.bad .m-chip{color:#b42318;background:#fee4e2}
+#cherry .m-main{margin:0;font-size:15.5px;font-weight:600;color:#0f1f3a;white-space:pre-wrap}
+#cherry .m-why{margin:7px 0 0;font-size:14px;color:#4d607c;white-space:pre-wrap}
+#cherry .m-why:empty{display:none}
+#cherry .m.live .s:not(.said):not(.now){display:none}
+#cherry .m .s{transition:background .25s}
+#cherry .m.live .s.now{background:linear-gradient(transparent 58%,#fde9a6 58%);animation:sIn .25s ease}
+@keyframes sIn{from{opacity:0}to{opacity:1}}
+#cherry .m.sys{align-self:center;padding:2px 0;background:none;border:0;box-shadow:none;font-size:12.5px;color:#7f91aa;animation:none}
+#cherry .ch-quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;padding:12px 16px 16px;border-top:1px solid #e3e9f2;background:#fff}
+#cherry .ch-quick:empty{display:none}
+#cherry .ch-quick button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 12px;border:1px solid #d6dfeb;border-radius:12px;background:#fff;color:#0a2550;font-size:14.5px;font-weight:600;cursor:pointer;transition:background .2s,border-color .2s,transform .1s}
+#cherry .ch-quick button:hover{border-color:#b9c7da;background:#f6f8fb}
+#cherry .ch-quick button:active{transform:scale(.98)}
+#cherry .ch-quick button.main{background:#0a2550;border-color:#0a2550;color:#fff}
+#cherry .ch-quick button.main:hover{background:#14407c}
+@media(max-width:700px){:root{--chw:48vw}#cherry{font-size:13.5px}#cherry .ch-modes small{display:none}#cherry .ch-quick{grid-template-columns:1fr 1fr}#cherry-bubble{height:46px;font-size:14px;padding-right:14px}}
+@media(prefers-reduced-motion:reduce){#cherry *,#cherry{animation:none!important;transition:none!important}}`;
+
+const ICON = {
+  on: '<svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+  off: '<svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>',
+  why: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
+  again: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
+  hear: '<svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M9 5v14"/><path d="M15 5v14"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></svg>',
+  stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>'
+};
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const SYM = /[✓✗⚠👆▶■⏸🍒🎓🎬]️?\s*/gu;                       // symbols the circuit texts may carry: never shown, never said
+const tidy = t => String(t || '').replace(SYM, '').replace(/[ \t]+\n/g, '\n').trim();
+const PREFIX = /^(?:Mode (\d+)\s*·\s*)?Step (\d+)(?: of (\d+))?\s*·\s*/i;   // 'Mode 1 · Step 2 of 7 · ' → badge + progress
+function stepOf(text) {
+  const t = tidy(text), m = PREFIX.exec(t);
+  return m ? { text: t.slice(m[0].length), mode: m[1], step: +m[2], total: m[3] ? +m[3] : 0 } : { text: t };
+}
+const badge = s => s.step ? (s.mode ? 'Mode ' + s.mode + ' · ' : '') + 'Step ' + s.step + (s.total ? ' of ' + s.total : '') : 'Next step';
 
 export function initCoach(A) {
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
-  const bubble = document.createElement('button'); bubble.id = 'cherry-bubble'; bubble.type = 'button'; bubble.setAttribute('aria-label', 'Open Cherry, the trainer chat');
-  bubble.innerHTML = '🍒<small>Cherry</small>';
-  const box = document.createElement('section'); box.id = 'cherry'; box.setAttribute('aria-label', 'Cherry · trainer chat');
-  box.innerHTML = `<div class="ch-head"><div class="ch-av">🍒</div><div><b>Cherry</b><span>Your trainer · ${esc(A.circuit)}</span></div>
-<button type="button" class="ch-voice" aria-pressed="true" title="Voice on / off">🔊</button><button type="button" class="ch-x" aria-label="Close">×</button></div>
+  const bubble = document.createElement('button'); bubble.id = 'cherry-bubble'; bubble.type = 'button'; bubble.setAttribute('aria-label', 'Open Cherry, your trainer');
+  bubble.innerHTML = '<span class="ch-mono">C</span>Cherry';
+  const box = document.createElement('section'); box.id = 'cherry'; box.setAttribute('aria-label', 'Cherry · your trainer');
+  box.innerHTML = `<div class="ch-head"><span class="ch-mono" aria-hidden="true">C</span><div class="ch-who"><b>Cherry</b><span class="ch-st"><span class="ch-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="ch-stt"></span></span></div>
+<button type="button" class="ch-icon ch-voice" aria-pressed="true" aria-label="Voice on or off">${ICON.on}</button><button type="button" class="ch-icon ch-x" aria-label="Close">${ICON.close}</button></div>
 <div class="ch-modes" role="group" aria-label="Mode"><button type="button" data-k="learn">Learning<small>You operate · I guide</small></button><button type="button" data-k="train">Training<small>I operate · you watch</small></button></div>
+<div class="ch-prog" aria-live="polite"><span><em class="ch-pl"></em><em class="ch-pr"></em></span><b><i></i></b></div>
 <div class="ch-log" role="log" aria-live="polite"></div><div class="ch-quick"></div>`;
   document.body.append(bubble, box);
   const fitTop = () => document.documentElement.style.setProperty('--ch-top', (document.querySelector('header')?.getBoundingClientRect().bottom || 70) + 'px');
   fitTop(); addEventListener('resize', fitTop); addEventListener('load', fitTop);
-  const log = box.querySelector('.ch-log'), quick = box.querySelector('.ch-quick'), voiceBtn = box.querySelector('.ch-voice');
-  let mode = '', voice = true, runId = 0, paused = false, running = false;
+  const $ = q => box.querySelector(q);
+  const log = $('.ch-log'), quick = $('.ch-quick'), voiceBtn = $('.ch-voice'), stt = $('.ch-stt'), prog = $('.ch-prog');
+  let mode = '', voice = true, runId = 0, paused = false, running = false, talking = false;
 
-  function add(text, cls = 'c') { const m = document.createElement('div'); m.className = 'm ' + cls; m.textContent = text; log.append(m); log.scrollTop = log.scrollHeight; return m; }
-  function say(text, cls, spoken) { add(text, cls); return speak(spoken ?? text); }
+  // ---- status line, progress bar
+  function status() {
+    stt.textContent = talking ? 'Speaking' : !mode ? 'Choose a mode to begin' : mode === 'learn' ? 'Watching your taps' : running ? (paused ? 'Paused' : 'Operating the circuit') : 'Demonstration finished';
+    box.classList.toggle('talking', talking);
+  }
+  function progress(s, done) {
+    const show = done ? prog.classList.contains('on') : !!s?.step;
+    prog.classList.toggle('on', show); if (!show) return;
+    if (done) { $('.ch-pr').textContent = 'Complete'; $('.ch-prog i').style.width = '100%'; return; }
+    $('.ch-pl').textContent = (s.mode ? 'Mode ' + s.mode + ' · ' : '') + 'Step ' + s.step + (s.total ? ' of ' + s.total : '');
+    $('.ch-pr').textContent = s.total ? Math.round((s.step - 1) / s.total * 100) + '%' : '';
+    $('.ch-prog i').style.width = s.total ? ((s.step - 1) / s.total * 100) + '%' : '0%';
+  }
 
-  // ---- voice (the browser's own speech; silent where it is not available)
+  // ---- messages: a label, the main line and the explanation; one span per spoken sentence, shown as it is spoken
+  const SPLIT = /((?<=[.!?:])\s+|\n+)/;
+  function fill(p, text, n) {
+    for (const part of text.split(SPLIT)) {
+      if (!part) continue;
+      if (/[a-z0-9]/i.test(part)) { const sp = document.createElement('span'); sp.className = 's'; sp.dataset.i = n++; sp.textContent = part; p.append(sp); }
+      else p.append(part);
+    }
+    return n;
+  }
+  function add(kind, chip, main, why = '') {
+    log.querySelectorAll('.m:not(.sys)').forEach(x => x.classList.add('old'));
+    const m = document.createElement('div'); m.className = 'm ' + kind;
+    m.innerHTML = `<div class="m-chip">${esc(chip)}</div><p class="m-main"></p><p class="m-why"></p>`;
+    fill(m.querySelector('.m-why'), why, fill(m.querySelector('.m-main'), main, 0));
+    log.append(m); log.scrollTop = log.scrollHeight; return m;
+  }
+  function note(text) { const m = document.createElement('div'); m.className = 'm sys'; m.textContent = text; log.append(m); log.scrollTop = log.scrollHeight; }
+  function say(kind, chip, main, why = '', onLine) { main = tidy(main); why = tidy(why); const m = add(kind, chip, main, why); return speak(main + (why ? '\n' + why : ''), m, onLine); }
+
+  // ---- voice: Cherry's own recorded voice (female, made once with the Mac's Samantha voice, no API), one clip per
+  // sentence in assets/voice listed in index.json; a sentence with no clip is spoken by the browser (female voices only)
   const synth = window.speechSynthesis;
-  // a clear female voice, like a smart speaker (client): the most natural one the device has, in this order
   const FEMALE = [/Aria.*Natural/i, /Jenny.*Natural/i, /Ava.*(Natural|Premium|Enhanced)/i, /Google US English/i, /Samantha/i, /^Ava\b/i, /Allison/i, /Susan/i, /Zira/i, /Aria/i, /Jenny/i,
     /Google UK English Female/i, /Serena/i, /Karen/i, /Tessa/i, /Moira/i, /Veena/i, /Heera/i, /Neerja/i, /Flo \(English \(United States/i, /Kathy/i, /female/i];
   const MALE = /\b(Alex|Albert|Fred|Ralph|Junior|Daniel|Rishi|Eddy|Reed|Rocko|Grandpa|Aaron|Arthur|Gordon|Tom|Evan|Nathan|Oliver|Guy|Davis|Andrew|Brian|Christopher|Eric|Roger|Steffan|Ryan|Thomas|Mark|David|George|Ravi|Prabhat|Prakash|Lee|James|William|Liam|Connor|Mitchell|Male)\b/i;
@@ -81,17 +175,16 @@ export function initCoach(A) {
     for (const re of FEMALE) { const v = vs.find(v => re.test(v.name)); if (v) return (chosen = v); }
     return (chosen = vs.find(v => /en-(US|IN|GB)/i.test(v.lang)) || vs[0]);
   }
+  synth?.addEventListener?.('voiceschanged', () => { chosen = null; });
   const voicesReady = new Promise(res => { if (!synth || synth.getVoices().length) return res(); synth.addEventListener?.('voiceschanged', res, { once: true }); setTimeout(res, 2000); });
-  // Cherry's own recorded voice (female, made once with the Mac's Samantha voice, no API): one clip per sentence in
-  // assets/voice, listed in index.json. A sentence with no clip is spoken by the browser instead.
   const VDIR = ['assets', 'voice', ''].join('/');
   const norm = t => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   let clips = {}; const loadClips = () => fetch(VDIR + 'index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).then(j => { clips = j || {}; }).catch(() => {});
   let clipsReady = loadClips();
   const heard = window.__cherryLines = window.__cherryLines || new Set();   // every sentence Cherry says (to record new clips)
-  let talkId = 0, audio = null;
-  function hush() { talkId++; synth?.cancel(); if (audio) { audio.pause(); audio = null; } bubble.classList.remove('talking'); }
-  const cleanText = text => text.replace(/[✓✗⚠👆▶■⏸🍒🎓🎬]/g, '').replace(/kg\/cm²/g, 'kilograms per square centimetre').replace(/°C/g, ' degrees').replace(/→/g, ' then ').replace(/ · /g, '. ');
+  let talkId = 0, audio = null, liveEl = null;
+  function hush() { talkId++; synth?.cancel(); if (audio) { audio.pause(); audio = null; } if (liveEl) { liveEl.classList.remove('live'); liveEl = null; } talking = false; status(); }
+  const cleanText = text => text.replace(SYM, '').replace(/kg\/cm²/g, 'kilograms per square centimetre').replace(/°C/g, ' degrees').replace(/→/g, ' then ').replace(/ · /g, '. ');
   const sentences = t => t.split(/(?<=[.!?:])\s+|\n+/).map(x => x.trim()).filter(x => /[a-z0-9]/i.test(x));
   function playClip(file, my) {
     return new Promise(res => {
@@ -109,49 +202,68 @@ export function initCoach(A) {
       u.onend = u.onerror = done; synth.speak(u);
     });
   }
-  let lastSpoken = '';
-  async function speak(text) {
-    lastSpoken = text; const lines = sentences(cleanText(text)); lines.forEach(l => heard.add(l));
-    if (!voice) return;
+  let lastSpoken = '', lastEl = null;
+  async function speak(text, el, onLine) {
+    lastSpoken = text; lastEl = el; const lines = sentences(cleanText(text)); lines.forEach(l => heard.add(l));
+    if (!voice) { onLine?.(lines.length); return; }
     hush(); const my = talkId;
+    const spans = el ? [...el.querySelectorAll('.s')] : [];
+    const marks = spans.length === lines.length;              // the words appear as the voice reaches them
+    if (marks) { el.classList.add('live'); spans.forEach(x => x.classList.remove('said', 'now')); liveEl = el; }
     if (!Object.keys(clips).length) clipsReady = loadClips();
     await Promise.all([clipsReady, voicesReady]);
     await wait(60);   // Chrome can drop speech that is started right after cancel()
-    bubble.classList.add('talking');
-    for (const line of lines) {
+    if (my !== talkId) return;
+    talking = true; status();
+    for (let i = 0; i < lines.length; i++) {
       if (my !== talkId || !voice) break;
-      const f = clips[norm(line)];
-      if (!(f && await playClip(f, my) !== false)) await synthSay(line, my);
+      onLine?.(i);
+      if (marks) { spans.forEach((x, j) => { x.classList.toggle('said', j < i); x.classList.toggle('now', j === i); }); log.scrollTop = log.scrollHeight; }
+      const f = clips[norm(lines[i])];
+      if (!(f && await playClip(f, my) !== false)) await synthSay(lines[i], my);
     }
-    if (my === talkId) bubble.classList.remove('talking');
+    if (my === talkId) { onLine?.(lines.length); talking = false; status(); if (marks) { el.classList.remove('live'); liveEl = null; } }
   }
-  synth?.addEventListener?.('voiceschanged', () => { chosen = null; });
-  voiceBtn.onclick = () => { voice = !voice; voiceBtn.textContent = voice ? '🔊' : '🔇'; voiceBtn.setAttribute('aria-pressed', String(voice)); if (!voice) hush(); };
+  voiceBtn.onclick = () => { voice = !voice; voiceBtn.innerHTML = voice ? ICON.on : ICON.off; voiceBtn.setAttribute('aria-pressed', String(voice)); if (!voice) hush(); };
 
-  // ---- open / close
-  bubble.onclick = () => { const open = !box.classList.contains('open'); box.classList.toggle('open', open); if (open && !mode) { add('Hello, I am Cherry. Choose Learning to operate the circuit yourself while I guide you, or Training to watch me operate it step by step with a spoken explanation.'); setQuick(); } };
-  box.querySelector('.ch-x').onclick = () => { box.classList.remove('open'); stopTraining(); hush(); };
+  // ---- open / close: the panel docks at the side and the circuit makes room for it
+  const setOpen = open => { box.classList.toggle('open', open); document.body.classList.toggle('cherry-open', open); fitTop(); dispatchEvent(new Event('resize')); };
+  bubble.onclick = () => {
+    setOpen(true); status();
+    if (!mode && !log.childElementCount) { say('intro', 'Welcome', 'Hello, I am Cherry.', 'Choose Learning to operate the circuit yourself while I guide you, or Training to watch me operate it step by step.'); setQuick(); }
+  };
+  $('.ch-x').onclick = () => { setOpen(false); stopTraining(true); hush(); };
   box.querySelectorAll('.ch-modes button').forEach(b => b.onclick = () => setMode(b.dataset.k));
 
   function setQuick() {
-    const q = mode === 'train' ? [running ? (paused ? ['▶ Resume', resume, 1] : ['⏸ Pause', pause, 1]) : ['▶ Watch again', startTraining, 1], ...(running ? [['■ Stop', stopTraining]] : [])]
-      : mode === 'learn' ? [['What next?', nextHint, 1], ['Why this step?', why], ['Repeat', () => speak(lastSpoken)], ['Start again', startLearning]]
+    const q = mode === 'train' ? (running ? [paused ? ['Resume', 'play', resume, 1] : ['Pause', 'pause', pause, 1], ['Stop', 'stop', () => stopTraining()]] : [['Watch again', 'again', startTraining, 1]])
+      : mode === 'learn' ? [['What next?', 'next', nextHint, 1], ['Why this step?', 'why', why], ['Repeat', 'hear', () => speak(lastSpoken, lastEl)], ['Start again', 'again', startLearning]]
       : [];
-    quick.innerHTML = ''; for (const [t, f, main] of q) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (main) b.className = 'main'; b.onclick = f; quick.append(b); }
+    quick.innerHTML = '';
+    for (const [t, ic, f, main] of q) { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = ICON[ic] + '<span>' + esc(t) + '</span>'; if (main) b.className = 'main'; b.onclick = f; quick.append(b); }
+    status();
   }
   function setMode(k) {
-    if (mode === k) return; stopTraining(); mode = k; box.classList.add('has-mode');
+    if (mode === k) return; stopTraining(true); mode = k;
     box.querySelectorAll('.ch-modes button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
     if (k === 'learn') startLearning(); else startTraining();
   }
 
   // ---- learning: guide, then judge every tap
-  function startLearning() { setQuick(); say('🎓 Learning mode: your turn. You operate, I watch every tap and tell you if it is right or wrong.\n\n👆 First: ' + A.current().text, 'c step'); }
-  function why() { const c = A.current(); say(c.done ? 'All steps are done.' : c.why ? c.why : 'This step: ' + c.text, 'c'); }
-  function nextHint() { const c = A.current(), w = A.wrong(); say(w ? '⚠ ' + w : c.done ? '✓ All steps are done. ' + c.text : '👆 Next: ' + c.text, w ? 'c bad' : 'c step'); }
+  function startLearning() {
+    const s = stepOf(A.current().text); setQuick(); progress(s);
+    say('intro', 'Learning mode', 'Your turn. You operate, I watch every tap and tell you if it is right or wrong.', 'First: ' + s.text);
+  }
+  function why() { const c = A.current(), s = stepOf(c.text); say('intro', 'Why this step', c.done ? 'All steps are done.' : c.why || 'This step: ' + s.text); }
+  function nextHint() {
+    const c = A.current(), w = A.wrong(), s = stepOf(c.text); progress(s, c.done);
+    if (w) say('bad', 'Not right', 'Not right. ' + w, s.text);
+    else if (c.done) say('ok', 'Complete', 'All steps are done.', s.text);
+    else say('step', badge(s), 'Next: ' + s.text);
+  }
   let pending = null;
   document.addEventListener('click', e => {
-    if (mode !== 'learn' || box.contains(e.target) || e.target === bubble) return;
+    if (mode !== 'learn' || box.contains(e.target) || bubble.contains(e.target)) return;
     const el = e.target.closest?.('button, [role=button], .part-button, .vnum'); if (!el) return;
     const before = A.current(), id = A.idOf(el), wasWrong = A.wrong();
     clearTimeout(pending); pending = setTimeout(() => judge(before, id, wasWrong), A.settle || 450);
@@ -159,33 +271,36 @@ export function initCoach(A) {
   function judge(before, id, wasWrong) {
     const after = A.current(), w = A.wrong(), name = id ? A.label(id) : '';
     if (!id && after.text === before.text && w === wasWrong) return;          // a tap on something that is not part of the circuit
-    if (w && w !== wasWrong) { say('✗ Not right. ' + w + '\n\n👆 ' + after.text, 'c bad'); return; }
-    if (!w && wasWrong && !A.transientWrong) { say('✓ Corrected.' + (after.done ? '' : '\n\n👆 Next: ' + after.text), 'c ok'); return; }
+    const a = stepOf(after.text), b = stepOf(before.text);
+    if (name) note('You tapped ' + name);
+    progress(a, after.done);
+    if (w && w !== wasWrong) { say('bad', 'Not right', 'Not right. ' + w, a.text); return; }
+    if (!w && wasWrong && !A.transientWrong) { say('ok', 'Corrected', 'Corrected.', after.done ? '' : 'Next: ' + a.text); return; }
     const progressed = after.text !== before.text || (id && before.ids.includes(id));
-    if (after.done && !before.done) { say('✓ Correct' + (name ? ' — ' + name : '') + '. ' + after.text + '\nWell done: every step is complete.', 'c ok', 'Correct. ' + after.text + '\nWell done: every step is complete.'); return; }
-    if (progressed && !w) { say('✓ Correct' + (name ? ' — ' + name : '') + '.\n\n👆 Next: ' + after.text, 'c ok', 'Correct.\nNext: ' + after.text); return; }
-    if (id && !before.done) say('✗ That is not the next step' + (name ? ' (you tapped ' + name + ')' : '') + '.\n\n👆 Do this first: ' + before.text, 'c bad', 'That is not the next step.\nDo this first: ' + before.text);
+    if (after.done && !before.done) { say('ok', 'Complete', 'Correct. ' + a.text, 'Well done: every step is complete.'); return; }
+    if (progressed && !w) { say('ok', 'Correct', 'Correct.', 'Next: ' + a.text); return; }
+    if (id && !before.done) say('bad', 'Not the next step', 'That is not the next step.', 'Do this first: ' + b.text);
   }
 
-  // ---- training: Cherry operates the circuit itself
+  // ---- training: Cherry says each instruction, does it at once, then explains why while it works
   async function startTraining() {
     if (running) return; running = true; paused = false; const my = ++runId; setQuick();
     const cancelled = () => my !== runId;
-    const pre = A.prepare ? await A.prepare() : ''; if (cancelled()) return;
-    add('🎬 Training: watch me operate.', 'c'); await speak('Watch me. ' + (A.intro || ''));
+    if (A.prepare) await A.prepare(); if (cancelled()) return;
+    await say('intro', 'Training mode', 'Watch me. ' + (A.intro || '')); if (cancelled()) return;
     let last = '', same = 0;
     for (let n = 0; n < 80; n++) {
       while (paused && !cancelled()) await wait(200);
       if (cancelled()) return;
-      const c = A.current();
-      if (c.done) { await say('✓ ' + c.text + ' The demonstration is complete. Switch to Learning to try it yourself.', 'c ok'); break; }
-      if (c.text === last) { if (++same > 10) { await say('I could not complete this step: ' + c.text, 'c bad'); break; } }
+      const c = A.current(), s = stepOf(c.text);
+      if (c.done) { progress(s, true); await say('ok', 'Complete', s.text + ' The demonstration is complete.', 'Switch to Learning to try it yourself.'); break; }
+      if (c.text === last) { if (++same > 10) { await say('bad', 'Stopped', 'I could not complete this step: ' + s.text); break; } }
       else {
-        // explain and operate together: the tap happens while Cherry is still talking about it
-        same = 0; last = c.text; add('👆 ' + c.text, 'c step'); const talk = speak(c.text + (c.why ? '. ' + c.why : ''));
-        await wait(1400); if (cancelled()) return; while (paused && !cancelled()) await wait(200); if (cancelled()) return;
-        if (c.ids.length) A.perform(c.ids[0]);
-        await Promise.all([talk, wait(A.settle ? A.settle + 600 : 1000)]); if (cancelled()) return;
+        same = 0; last = c.text; progress(s);
+        let acted = false; const act = () => { if (acted || cancelled() || paused) return; acted = true; if (c.ids.length) A.perform(c.ids[0]); };
+        await say('step', badge(s), s.text, c.why || '', i => { if (i >= 1) act(); });   // done right after the instruction is said
+        if (cancelled()) return; while (paused && !cancelled()) await wait(200); if (cancelled()) return;
+        act(); await wait(A.settle ? A.settle + 600 : 1000); if (cancelled()) return;
         continue;
       }
       if (!c.ids.length) { await wait(800); continue; }
@@ -194,9 +309,10 @@ export function initCoach(A) {
     }
     if (!cancelled()) { running = false; setQuick(); }
   }
-  function pause() { paused = true; hush(); setQuick(); add('Paused.'); }
+  function pause() { paused = true; hush(); setQuick(); note('Paused'); }
   function resume() { paused = false; setQuick(); }
-  function stopTraining() { if (!running) return; runId++; running = false; paused = false; hush(); add('Demonstration stopped.'); setQuick(); }
+  function stopTraining(quiet) { if (!running) return; runId++; running = false; paused = false; hush(); if (!quiet) note('Demonstration stopped'); setQuick(); }
 
+  status();
   return { say };
 }

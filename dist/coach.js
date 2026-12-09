@@ -27,7 +27,7 @@ const css = `
 #cherry-bubble:hover{transform:translateY(-2px);box-shadow:0 14px 30px #0a255055}
 #cherry-bubble .ch-mono{width:36px;height:36px;font-size:17px}
 body.cherry-open #cherry-bubble{display:none}
-.ch-mono{display:grid;place-items:center;border-radius:50%;background:#fff;color:#0a2550;border:2px solid #d9b349;font:700 20px/1 Georgia,'Times New Roman',serif;flex:none}
+.ch-logo{width:86%;height:86%;object-fit:contain;display:block}.ch-mono{display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#fff;color:#0a2550;border:2px solid #d9b349;font:700 20px/1 Georgia,'Times New Roman',serif;flex:none}
 #cherry{position:fixed;right:0;top:var(--ch-top,80px);bottom:0;z-index:81;width:var(--chw);display:none;flex-direction:column;background:#f6f8fb;border-left:1px solid #dbe3ee;box-shadow:-14px 0 34px #0a25501a;font:15px/1.55 Inter,system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#0f1f3a;-webkit-font-smoothing:antialiased}
 #cherry.open{display:flex;animation:chIn .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes chIn{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
@@ -117,10 +117,10 @@ const badge = s => s.step ? (s.mode ? 'Mode ' + s.mode + ' · ' : '') + 'Step ' 
 
 export function initCoach(A) {
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
-  const bubble = document.createElement('button'); bubble.id = 'cherry-bubble'; bubble.type = 'button'; bubble.setAttribute('aria-label', 'Open Cherry, your trainer');
-  bubble.innerHTML = '<span class="ch-mono">C</span>Cherry';
-  const box = document.createElement('section'); box.id = 'cherry'; box.setAttribute('aria-label', 'Cherry · your trainer');
-  box.innerHTML = `<div class="ch-head"><span class="ch-mono" aria-hidden="true">C</span><div class="ch-who"><b>Cherry</b><span class="ch-st"><span class="ch-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="ch-stt"></span></span></div>
+  const bubble = document.createElement('button'); bubble.id = 'cherry-bubble'; bubble.type = 'button'; bubble.setAttribute('aria-label', 'Open SHIVAI, your trainer');
+  bubble.innerHTML = '<span class="ch-mono"><img class="ch-logo" src="assets/logo-satavahana.png" alt=""></span>SHIVAI';
+  const box = document.createElement('section'); box.id = 'cherry'; box.setAttribute('aria-label', 'SHIVAI · your trainer');
+  box.innerHTML = `<div class="ch-head"><span class="ch-mono" aria-hidden="true"><img class="ch-logo" src="assets/logo-satavahana.png" alt=""></span><div class="ch-who"><b>SHIVAI</b><span class="ch-st"><span class="ch-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="ch-stt"></span></span></div>
 <button type="button" class="ch-icon ch-voice" aria-pressed="true" aria-label="Voice on or off">${ICON.on}</button><button type="button" class="ch-icon ch-x" aria-label="Close">${ICON.close}</button></div>
 <div class="ch-modes" role="group" aria-label="Mode"><button type="button" data-k="learn">Learning<small>You operate · I guide</small></button><button type="button" data-k="train">Training<small>I operate · you watch</small></button></div>
 <div class="ch-prog" aria-live="polite"><span><em class="ch-pl"></em><em class="ch-pr"></em></span><b><i></i></b></div>
@@ -276,7 +276,7 @@ export function initCoach(A) {
   const setOpen = open => { if (!open) { point(null); clearTimeout(idleT); } box.classList.toggle('open', open); document.body.classList.toggle('cherry-open', open); fitTop(); dispatchEvent(new Event('resize')); };
   bubble.onclick = () => {
     setOpen(true); status();
-    if (!mode && !log.childElementCount) { say('intro', 'Welcome', 'Hello, I am Cherry, your trainer.', 'Choose Training to watch me operate the circuit first, or Learning to operate it yourself while I guide you.'); setQuick(); }
+    if (!mode && !log.childElementCount) { say('intro', 'Welcome', 'Hello, I am SHIVAI, your trainer.', 'Choose Training to watch me operate the circuit first, or Learning to operate it yourself while I guide you.'); setQuick(); }
   };
   $('.ch-x').onclick = () => { setOpen(false); stopTraining(true); hush(); };
   box.querySelectorAll('.ch-modes button').forEach(b => b.onclick = () => setMode(b.dataset.k));
@@ -349,7 +349,8 @@ export function initCoach(A) {
         point(null); });
       return; }
     if (progressed && !w) { say('ok', 'Correct', pick('praise')); return; }
-    if (id && !before.done) { slips++; say('bad', 'Not the next step', pick('yet')); }
+    if (id && !before.done && A.undid?.(id)) { say('ok', 'Corrected', 'That is better. You closed it again.'); }
+    else if (id && !before.done) { slips++; say('bad', 'Not the next step', A.whyNot?.(id) || pick('yet')); }   // the circuit can say why (e.g. which steps come first)
   }
 
   // ---- training: Cherry says each instruction, does it at once, then explains why while it works

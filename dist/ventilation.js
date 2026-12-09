@@ -1355,6 +1355,17 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
       return { text: 'Mode ' + mode + ' · Step ' + (i + 1) + ' of ' + st.length + ' · ' + st[i][0], ids, done: false, why: WHY[k] || WHY[{ fb: 'fa' }[k]] || '' };
     },
     wrong: () => wrongProcess(),
+    // client: say WHY a tap is not the next step (e.g. 122 comes after 114 and 117), without telling the next step
+    whyNot(id) {
+      if (!mode) return '';
+      const { st, i } = progress(), lab = k => NAMES[k] ? 'valve ' + NAMES[k] : { b1: 'Blower 1', b2: 'Blower 2', fa: 'flap 103', fb: 'flap 103', bg: 'the galley blower', std: 'Standard Blower 127', aiu: 'the Air Induction Unit blower', kl: 'the Klinket', v58: 'the Klinket 58' }[k] || ('valve ' + k.replace(/^v/, ''));
+      const j = st.findIndex((s, k) => k > i && want(s).includes(id));
+      if (j < 0) return st.some(s => want(s).includes(id)) ? '' : 'Not that one. ' + lab(id)[0].toUpperCase() + lab(id).slice(1) + ' is not used in Mode ' + mode + '.';
+      const before = st.slice(i, j).map(s => [...new Set(want(s).map(lab))].join(' or '));
+      return 'Not yet. In Mode ' + mode + ', ' + lab(id) + ' is opened after ' + (before.length > 1 ? before.slice(0, -1).join(', ') + ' and ' + before[before.length - 1] : before[0]) + '.';
+    },
+    // tapping a part that was opened too early closes it again: that is putting it right, not another mistake
+    undid(id) { const p = parts.get(id); if (!mode || !p || isOn(p)) return false; const { st, i } = progress(); return !st.slice(0, i + 1).some(s => want(s).includes(id)); },
     perform(id) { if (id === 'start') { if (!S.running) startBtn.click(); } else parts.get(id)?.button.click(); },
     async prepare() {
       const had = mode, m = mode || 1, pick = document.querySelector('.vm-btn[data-m="' + m + '"]');

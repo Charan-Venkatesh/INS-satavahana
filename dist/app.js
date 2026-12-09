@@ -132,7 +132,7 @@ for(const [side,x] of [['port',350],['stbd',1420]]){
  // The whole hand reducer is one tap area: X body, brass bonnet and T-handle (from 48 inboard to 158 outboard).
  {const hb=hotspots[hotspots.length-1];hb.x=x+out*55;hb.size=210;hb.h=96}
  pipe([[x,699],[x,758]],side);g=part(side+'-filter','filter',side,x,820,'Filter · '+B,80);const diamond=box(g,88,88,27,mat.edge);diamond.rotation.y=Math.PI/4;const face=box(g,80,80,29,mat.white,0,2);face.rotation.y=Math.PI/4;label('Filter',x+inner*100,820,P?'left':'right');
- pipe([[x,883],[x,1080]],side);pipe([[x,950],[pgX,950],[pgX,842]],side,'gauge',10);g=part(side+'-pg','pg',side,pgX,790,'Pressure gauge · '+B,80);gauge(g,side);pgLabels[side]=label('PG',pgX+inner*66,878,P?'left':'right','0.000').querySelector('small');
+ pipe([[x,883],[x,1080]],side);pipe([[x,950],[pgX,950],[pgX,842]],side,'gauge',10);g=part(side+'-pg','pg',side,pgX,790,'Pressure gauge · '+B,80);gauge(g,side);pgLabels[side]=label('PG',pgX+out*62,878,P?'right':'left','0.000').querySelector('small');   // client: PG label outside the gauge, off the pipe
  pipe([[x,1080],[x+inner*345,1080]],side,'cells');pipe([[x,1080],[x,1190]],side,'safety');
  g=part(side+'-safety','safety',side,x,1240,'Safety valve · '+B,115);g.userData.pendingSafety=true;cyl(g,50,22,mat.yellow,0,8);label('Safety Valve',x,1532,'center','0.2 kg/cm²');   // under the pit box: the pit air the valve takes in comes up from below and stays clear
  g=part(side+'-battery','battery',side,cellX,1252,'Battery cell · '+B,310);battery(g);g.rotation.y=P?Math.PI:0;label('To the Cells',cellX,1140,'center');
@@ -949,7 +949,7 @@ function clientAdditions(){
   el.innerHTML='<h3>HAND REDUCER</h3><div class="hv"><span>0.00</span><small>kg/cm²</small></div><div class="track"><div class="fill"></div><div class="band"></div></div><div class="hs" role="status"></div><button type="button">↺ Reset</button>';
   el.querySelector('button').onclick=()=>{handStop(side);setHand(side,0)};
   hand2[side]={el,val:el.querySelector('.hv span'),bar:el.querySelector('.fill'),state:el.querySelector('.hs')};
-  anchor(el,P?c.x+520:c.x-520,c.z);handReadout(side)}
+  anchor(el,P?c.x+720:c.x-720,c.z);handReadout(side)}   // client: clear of the Hand Reducer label, also when Cherry's panel narrows the circuit
 
 
  // Circuit status + step guide in the open middle of the drawing: what to do next and live readings per branch.
@@ -999,13 +999,14 @@ addEventListener('pageshow',e=>{if(e.persisted)location.reload()});   // coming 
       for(const side of ['port','stbd']){const b=branches[side],S=SIDE[side];
        if(!b.open)return{text:'Tap the '+S+' shut-off valve. Its wheel turns, and the auto reducer and filter come on with it.',ids:[side+'-shutoff'],done:false,why:'The shut-off valve lets the air into the '+S+' branch. The auto reducer brings the 45 kg/cm² supply down to 0.45 kg/cm², and the filter cleans the air.'};
        if(!handInBand(side)&&b.value<HAND_LO)return{text:'Tap the '+S+' hand reducer, a few times, until it reads 0.13 to 0.16 kg/cm² and turns green.',ids:[side+'-hand'],done:false,why:'The hand reducer sets the final agitation pressure. 0.13 to 0.16 kg/cm² gently bubbles the air through the cells without forcing out electrolyte.'}}
-      return{text:'Both branches are agitating: air at 0.13 to 0.16 kg/cm² bubbles through the PORT and STBD cells. The PG gauges show the line pressure.',ids:[],done:true};
+      return{text:'Both branches are agitating: air at 0.13 to 0.16 kg/cm² bubbles through the PORT and STBD cells. The PG gauges show the line pressure. The pit pressure meter shows the air pressure inside the battery pit. It must stay below 0.2 kg/cm². If it goes higher, the safety valves open and release the extra air.',ids:['pit'],done:true};
     },
     wrong(){for(const side of ['port','stbd'])if(branches[side].value>HAND_HI+.001&&!handHold[side])return'The '+SIDE[side]+' hand reducer is above 0.16 kg/cm². Press Reset on its card and set it again to 0.13 to 0.16.';return''},
     perform(id){if(id==='start'){if(!flowing)document.querySelector('#start').click()}else btn(id)?.click()},
     async prepare(){if(flowing)document.querySelector('#air').click();for(const side of ['port','stbd'])setHand(side,0);return'I have switched the circuit off and set both hand reducers to zero.'},
     idOf:el=>el.id==='start'||el.id==='air'?'start':el.dataset?.part||null,
-    label:id=>id==='start'?'Start':parts.get(id)?.title||id,
+    label:id=>id==='start'?'Start':id==='pit'?'Pit pressure':parts.get(id)?.title||id,
+    find:id=>id==='pit'?document.querySelector('.pit-meter'):null,
     settle:800
   });
 }

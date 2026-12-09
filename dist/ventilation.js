@@ -682,7 +682,7 @@ blower('aiu', AIU_X, AIU_Y, 122, 'Air Induction Unit blower', tagged('ext', ([fx
   arrow(AIU_X - 55, AIU_Y, 'r', 'room', 'aiuQ', 1); arrows[arrows.length - 1].glide = true;   // air drawn in from outside (glides into the inlet)
 }));
 symText('M/R', -440, DUCT_Y + 44, 17); symText('E/R', 120, DUCT_Y - 40, 17); symText('E/R', 1880, DUCT_Y - 52, 17);
-symText('ENGINE ROOM', -205, 1100, 18); symText('AIR INDUCTION UNIT', AIU_X - 95, AIU_Y - 58, 13); symText('COOLER 806 4C', CLR_X - 105, CLR_Y, 13);
+symText('ENGINE ROOM', -205, 1100, 18); symText('AIR INDUCTION UNIT', AIU_X - 95, AIU_Y - 58, 15); symText('COOLER 806 4C', CLR_X - 110, CLR_Y, 15);
 plume(AIU_X + 12, AIU_Y, -1, 0, 'aiuQ', true, false);   // client: draws air only while the AIU blower runs                                    // mouth on the inlet face (eye at x -150)                                    // client: air being drawn into the AIU blower (Mode 4)
 TAG = null; symText('BATTERY PIT', 1000, 1180, 18); symText('III rd COMPARTMENT', 1000, 1500, 14);
 
@@ -724,8 +724,8 @@ blower('std', -60, SUC, 105, 'Standard Blower 127', tagged('ext', ([fx, fy, fh],
 }), true);;
 plume(-322, 185, -1, 0, 'm3'); arrow(-345, 185, 'l', 'dirty', 'm3', 1); arrow(235, SUC, 'l', 'room', 'co2', 1);
 { const g = new T.Group(); g.position.copy(P(-260, 215, SYM_Y)); scene.add(g); symLine(g, 0, 12, 0, -14, 3.5); symLine(g, 0, -16, -8, -5, 3.5); symLine(g, 0, -16, 8, -5, 3.5); }   // ↑ on the outlet
-symText('EXHAUST BLOWER', -110, TOP + 70, 13); symText('STANDARD BLOWER 127', -90, SUC + 78, 13);
-symText('FROM CARBON DIOXIDE', 118, SUC + 84, 11); symText('AIR PURIFICATION UNIT', 118, SUC + 102, 11);
+symText('EXHAUST BLOWER', -110, TOP + 72, 15); symText('STANDARD BLOWER 127', -90, SUC + 80, 15);
+symText('FROM CARBON DIOXIDE', 118, SUC + 86, 13); symText('AIR PURIFICATION UNIT', 118, SUC + 107, 13);
 { const pts = [P(-370, 150, 2), P(192, 150, 2), P(192, 1130, 2), P(-370, 1130, 2), P(-370, 150, 2)];   // client 8 Dec: plain rectangle round the exhaust section only; the AIU and cooler sit outside it   // dashed engine-room boundary
   const l = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineDashedMaterial({ color: '#1d2327', dashSize: 14, gapSize: 9 })); l.computeLineDistances(); scene.add(l); }
 TAG = 'base';                                            // normal view: 58 vents straight overboard, as before

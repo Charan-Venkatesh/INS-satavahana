@@ -228,7 +228,7 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null } = {}) {
   const coreMat = new T.ShaderMaterial({ transparent: true, depthWrite: false,
     uniforms: { uColor: { value: AIR[air].clone() }, uAlpha: { value: 0 }, uReach: { value: 0 }, uPhase: { value: Math.random() }, uLen: { value: len } },
     vertexShader: 'varying float vU;void main(){vU=uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform vec3 uColor;uniform float uAlpha;uniform float uReach;uniform float uPhase;uniform float uLen;varying float vU;void main(){if(vU>uReach)discard;float x=fract(vU*uLen/60.-uPhase);float band=smoothstep(0.,.25,x)*(1.-smoothstep(.45,.75,x));vec3 deep=vec3(.03,.16,.55);gl_FragColor=vec4(mix(deep,deep*.45,band),uAlpha*(.62+.3*band));}' });
+    fragmentShader: 'uniform float uAlpha;uniform float uReach;uniform float uPhase;uniform float uLen;varying float vU;void main(){if(vU>uReach)discard;float x=fract(vU*uLen/60.-uPhase);float band=smoothstep(.05,.2,x)*(1.-smoothstep(.32,.55,x));vec3 blue=vec3(.03,.15,.46);vec3 pulse=vec3(.3,.74,1.);gl_FragColor=vec4(mix(blue,pulse,band),uAlpha*.94);}' });
   const core = new T.Mesh(new T.TubeGeometry(path, Math.max(16, Math.round(len / 6)), r * .72, 12, false), coreMat); core.renderOrder = 3; scene.add(core); core.visible = false;   // dark-blue flow band
   const N = Math.max(8, Math.round(len / 4)), lut = path.getSpacedPoints(N - 1), nb = Math.max(3, Math.round(len / (r > 9 ? 16 : 22)));
   const bpos = new Float32Array(nb * 3), bal = new Float32Array(nb), bsz = new Float32Array(nb), bgeo = new T.BufferGeometry();
@@ -535,11 +535,11 @@ const hose = c => {
 };
 // Client: the batteries in the pit are NOT connected to the circuit. Pit air is drawn from an open intake in the pit
 // (riser at x 270) and fresh / returned air is discharged into the pit through an open outlet (x 1640).
-pipe('pitOut', 'J', f => f.out + f.m3, [[270, 1300], [270, 1095]], 'dirty');
+pipe('pitOut', 'J', f => f.out + outletFlow(f), [[270, 1300], [270, 1095]], 'dirty');
 pitMouth(270, 1300, 'in'); 
-pipe('J', 'v123', f => f.draught + f.m3, [[270, 1095], [270, 1000]], 'dirty');
-pipe('v123', 'TV', f => f.draught + f.m3, [[270, 1000], [270, 360]], 'dirty');
-pipe('TV', 'v58', f => f.draught + f.m3, [[270, 360], [196, 360]], 'dirty');
+pipe('J', 'v123', f => f.draught + outletFlow(f), [[270, 1095], [270, 1000]], 'dirty');
+pipe('v123', 'TV', f => f.draught + outletFlow(f), [[270, 1000], [270, 360]], 'dirty');
+pipe('TV', 'v58', f => f.draught + outletFlow(f), [[270, 360], [196, 360]], 'dirty');
 pipe('vent', 'TV', 'draught', [[300, 320], [300, 360], [270, 360]], 'room');   // open vent head joining the exhaust
 { const g = new T.Group(); g.position.copy(P(300, 312, PIPE_Y + 18)); scene.add(g); symLine(g, -22, 0, 22, 0, 6); }   // ⊤ cap on the vent end, as drawn
 pipe('J', 'H', 'header', [[270, 1095], [385, 1095]], 'dirty');

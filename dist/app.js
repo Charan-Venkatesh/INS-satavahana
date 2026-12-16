@@ -215,7 +215,7 @@ document.querySelector('#air').onclick=()=>{
  flowing=!flowing;
  for(const side of ['port','stbd']){
   handStop(side);
-  switchBranch(side,flowing);
+  if(!flowing) switchBranch(side,false);
   fill[side]=0;
   setHand(side,0);
  }
@@ -1013,7 +1013,7 @@ addEventListener('pageshow',e=>{if(e.persisted)location.reload()});   // coming 
     circuit:'Circuit 1 · Battery Agitation system',
     intro:'This circuit bubbles low-pressure air through the battery cells to mix the electrolyte, so the acid does not settle in layers.',
     current(){
-      if(!flowing)return{text:'Press Start. Both sides start together.',ids:['start'],done:false,why:'Start switches the agitation air supply on.'};
+      if(!flowing)return{text:'Press Start to switch the agitation air supply on.',ids:['start'],done:false,why:'The branch shut-off valves are opened separately.'};
       for(const side of ['port','stbd']){const b=branches[side],S=SIDE[side];
        if(!b.open)return{text:'Tap the '+S+' shut-off valve. Its wheel turns, and the auto reducer and filter come on with it.',ids:[side+'-shutoff'],done:false,why:'The shut-off valve lets the air into the '+S+' branch. The auto reducer brings the 45 kg/cm² supply down to 0.45 kg/cm², and the filter cleans the air.'};
        if(!handInBand(side)&&b.value<HAND_LO)return{text:'Tap the '+S+' hand reducer, a few times, until it reads 0.13 to 0.16 kg/cm² and turns green.',ids:[side+'-hand'],done:false,why:'The hand reducer sets the final agitation pressure. 0.13 to 0.16 kg/cm² gently bubbles the air through the cells without forcing out electrolyte.'}}

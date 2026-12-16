@@ -40,7 +40,7 @@ export function ventFlows(s) {
   if (!o.vin && out > 0) {
     const k = Math.min(1, (recirc + EST.leak * out) / out);
     if (k < 1) { q1 *= k; q2 *= k; qgPit *= k; recirc *= k; starved = true; }
-    out = q1 + q2 + qgPit;
+    out = q1 + q2 + qgPit + draught;
   }
   const qm = q1 + q2, flaps = (f.a ? 1 : 0) + (f.b ? 1 : 0);
   return {

@@ -1,3 +1,4 @@
+import { advanceFront } from './pipe-front.js';
 // Screen 2 — 3rd Battery Pit Ventilation. Fixed top view of the circuit from the supplied drawing, in the same style as
 // the agitation screen: glass pipes with moving air, tap-to-operate valves with turning handwheels, white/red/green
 // states, warnings and interlocks. Blowers 1, 2 and the galley blower are the supplied P-31 model, sitting in their
@@ -249,7 +250,6 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null } = {}) {
   pipes.push(p); return p;
 }
 function pipeUpdate(p, dt, q, color, px, now) {
-  p.fill = Math.min(1, Math.max(0, p.fill + (p.reached ? 1 : -1.6) * FILL_SPEED * dt / p.len));
   const flowing = q > 1, target = p.fill > 0 ? (flowing ? 1 : .4) : 0;     // blocked air rests dimly against the closed part
   p.show += (target - p.show) * Math.min(1, dt * 4);
   const u = p.mat.uniforms; u.uAlpha.value = p.show; u.uReach.value = p.fill; u.uColor.value.copy(color);
@@ -287,6 +287,7 @@ function pipeUpdate(p, dt, q, color, px, now) {
 // cloud pours out, narrow at the mouth, slowing and spreading as it mixes; strength follows the flow. Appearance only.
 const plumes = [];
 const outletFlow = f => f.m3 + f.exq;
+const plumeOutlets = new Map([[outletFlow, 'out3'], ['qg', 'galley'], ['draught', 'overboard'], ['toCompt', 'compartment']]);
 function plume(x, y, dx, dy, key, intake = false, idle = intake) {   // idle: an intake that keeps drawing gently while shown
   const n = 560, pos = new Float32Array(n * 3), al = new Float32Array(n), sz = new Float32Array(n), geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('aAlpha', new T.BufferAttribute(al, 1).setUsage(T.DynamicDrawUsage)); geo.setAttribute('aSize', new T.BufferAttribute(sz, 1).setUsage(T.DynamicDrawUsage));
@@ -535,11 +536,11 @@ const hose = c => {
 };
 // Client: the batteries in the pit are NOT connected to the circuit. Pit air is drawn from an open intake in the pit
 // (riser at x 270) and fresh / returned air is discharged into the pit through an open outlet (x 1640).
-pipe('pitOut', 'J', f => f.out + f.m3, [[270, 1300], [270, 1095]], 'dirty');
+pipe('pitOut', 'J', f => f.out + outletFlow(f), [[270, 1300], [270, 1095]], 'dirty');
 pitMouth(270, 1300, 'in'); 
-pipe('J', 'v123', f => f.draught + f.m3, [[270, 1095], [270, 1000]], 'dirty');
-pipe('v123', 'TV', f => f.draught + f.m3, [[270, 1000], [270, 360]], 'dirty');
-pipe('TV', 'v58', f => f.draught + f.m3, [[270, 360], [196, 360]], 'dirty');
+pipe('J', 'v123', f => f.draught + outletFlow(f), [[270, 1095], [270, 1000]], 'dirty');
+pipe('v123', 'TV', f => f.draught + outletFlow(f), [[270, 1000], [270, 360]], 'dirty');
+pipe('TV', 'v58', f => f.draught + outletFlow(f), [[270, 360], [196, 360]], 'dirty');
 pipe('vent', 'TV', 'draught', [[300, 320], [300, 360], [270, 360]], 'room');   // open vent head joining the exhaust
 { const g = new T.Group(); g.position.copy(P(300, 312, PIPE_Y + 18)); scene.add(g); symLine(g, -22, 0, 22, 0, 6); }   // ⊤ cap on the vent end, as drawn
 pipe('J', 'H', 'header', [[270, 1095], [385, 1095]], 'dirty');
@@ -675,7 +676,7 @@ TAG = 'ext';
 // ---- below the battery pit (client sketch + drawing): Air Induction Unit → cooler 806 4C → duct along the bottom.
 // M/R valve at the left end, through the engine room (E/R) to the Klinket, under the pit with three outlets up into
 // the pit (↑), and the E/R valve at the right end. Air in this line comes with Modes 3 / 4.
-const DUCT_Y = 20, AIU_X = 380, AIU_Y = 222, CLR_X = 465, CLR_Y = 100, KL_X = 535;   // AIU + cooler outside the engine room, right of 58   // client 8 Dec: section moved to the TOP, upside down (ulta), packed close above the circuit
+const DUCT_Y = 20, AIU_X = -32, AIU_Y = 218, CLR_X = 53, CLR_Y = 105, KL_X = 535;
 for (const n of ['J5', 'D1', 'D2', 'D3']) JUNCTIONS.add(n);
 Object.assign(FACE, { vmr: 24, ver: 24, kl: 27, aclr: 50 });
 pipe('J5', 'vmr', 'aiuQ', [[CLR_X, DUCT_Y], [-440, DUCT_Y]], 'room');   // client v2: M/R sits outside the engine-room box
@@ -699,7 +700,7 @@ blower('aiu', AIU_X, AIU_Y, 122, 'Air Induction Unit blower', tagged('ext', ([fx
   arrow(AIU_X - 55, AIU_Y, 'r', 'room', 'aiuQ', 1); arrows[arrows.length - 1].glide = true;   // air drawn in from outside (glides into the inlet)
 }));
 symText('M/R', -440, DUCT_Y + 44, 17); symText('E/R', 120, DUCT_Y - 40, 17); symText('E/R', 1880, DUCT_Y - 52, 17);
-symText('ENGINE ROOM', -205, 1100, 18); symText('AIR INDUCTION UNIT', AIU_X - 95, AIU_Y - 58, 15); symText('COOLER 806 4C', CLR_X - 110, CLR_Y, 15);
+symText('ENGINE ROOM', -205, 1100, 18); symText('AIR INDUCTION UNIT', AIU_X - 106, AIU_Y - 73, 15); symText('COOLER 806 4C', CLR_X - 120, CLR_Y, 15);
 plume(AIU_X + 12, AIU_Y, -1, 0, 'aiuQ', true, false);   // client: draws air only while the AIU blower runs                                    // mouth on the inlet face (eye at x -150)                                    // client: air being drawn into the AIU blower (Mode 4)
 TAG = null; symText('BATTERY PIT', 1000, 1180, 18); symText('III rd COMPARTMENT', 1000, 1500, 14);
 
@@ -743,7 +744,8 @@ plume(-322, 185, -1, -.18, outletFlow); arrow(-345, 185, 'l', 'dirty', outletFlo
 { const g = new T.Group(); g.position.copy(P(-260, 215, SYM_Y)); scene.add(g); symLine(g, 0, 12, 0, -14, 3.5); symLine(g, 0, -16, -8, -5, 3.5); symLine(g, 0, -16, 8, -5, 3.5); }   // ↑ on the outlet
 symText('EXHAUST BLOWER', -110, TOP + 72, 15); symText('STANDARD BLOWER 127', -90, SUC + 80, 15);
 symText('FROM CARBON DIOXIDE', 118, SUC + 86, 13); symText('AIR PURIFICATION UNIT', 118, SUC + 107, 13);
-{ const pts = [P(-370, 150, 2), P(192, 150, 2), P(192, 1130, 2), P(-370, 1130, 2), P(-370, 150, 2)];   // client 8 Dec: plain rectangle round the exhaust section only; the AIU and cooler sit outside it   // dashed engine-room boundary
+{ // Keep the induction assembly and exhaust equipment inside the engine room.
+  const pts = [P(-370, 52, 2), P(192, 52, 2), P(192, 1130, 2), P(-370, 1130, 2), P(-370, 52, 2)];
   const l = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineDashedMaterial({ color: '#1d2327', dashSize: 14, gapSize: 9 })); l.computeLineDistances(); scene.add(l); }
 TAG = 'base';                                            // normal view: 58 vents straight overboard, as before
 pipe('v58', 'overboard', 'draught', [[196, 360], [60, 360]], 'dirty'); plume(60, 360, -1, 0, 'draught'); arrow(30, 360, 'l', 'dirty', 'draught', 1);
@@ -761,19 +763,21 @@ const initial = () => ({
 });
 const S = initial();
 let flows = ventFlows({ open: S.open, flap: S.flap, speed: { b1: 0, b2: 0, bg: 0 } });
-const isOn = p => p.type === 'valve' ? S.open[p.key] : p.type === 'flap' ? S.flap[p.key] : p.type === 'blower' ? S.on[p.key] : S.burn[p.key];
-const stateWord = p => p.type === 'blower' ? (S.on[p.key] ? 'RUNNING' : 'STOPPED') : p.type === 'burner' ? (S.burn[p.key] ? 'ON' : 'OFF') : isOn(p) ? 'OPEN' : 'CLOSED';
+const isOn = p => p.type === 'valve' ? S.open[p.key] : p.type === 'flap' ? S.flap[p.key] : p.type === 'blower' ? S.on[p.key] : heating && S.burn[p.key];
+const stateWord = p => p.type === 'blower' ? (S.on[p.key] ? 'RUNNING' : 'STOPPED') : p.type === 'burner' ? (isOn(p) ? 'ON' : 'OFF') : isOn(p) ? 'OPEN' : 'CLOSED';
 
 // Which pipes the air has reached: from the pit (and the compartment intakes) through every open valve / flap and
 // running blower; it stops at the first closed one.
 const passes = n => n in S.open ? S.open[n] : n === 'fa' ? S.flap.a : n === 'fb' ? S.flap.b : n === 'fg' ? S.flap.g : n in S.on ? S.on[n] : true;
 function reach() {
-  const got = new Set(S.running ? ['pitOut', 'compt', 'vent', 'co2', 'aiu'] : []);
+  const sources = S.running ? ['pitOut', 'compt', 'co2', 'aiu'] : [];
+  const got = new Set(sources);
   for (const p of pipes) p.reached = false;
   for (let changed = true; changed;) {
     changed = false;
-    for (const p of pipes) if (!p.reached && got.has(p.from) && passes(p.from)) { p.reached = true; changed = true; got.add(p.to); }
+    for (const p of pipes) if (!p.reached && flowOf(p.key) > 0 && got.has(p.from) && passes(p.from)) { p.reached = true; changed = true; got.add(p.to); }
   }
+  return sources;
 }
 
 // ---------------------------------------------------------------- DOM overlay: touch areas, readouts, banners
@@ -877,6 +881,9 @@ const SPOTS = [
 }
 const startBtn = document.querySelector('#start'), resetBtn = document.querySelector('#reset');
 function allOff() {
+  for (const p of pipes) p.fill = p.show = 0;
+  for (const pl of plumes) pl.level = 0;
+
   pitReading = 0;
   blowerEnabled = interlocking = false;
   interlockSelection.b1 = interlockSelection.b2 = false;
@@ -919,6 +926,8 @@ body.vent-compact .zoom-ctl{bottom:136px;right:10px}
 .vent-controls [aria-checked=true] span{background:#d8f4e5;color:#087348;flex-direction:row-reverse}
 .heat-status{display:flex;justify-content:space-between;align-items:center;margin:0 9px 6px;color:#506782}
 .heat-status strong{font:700 1.4em Arial;color:#1766a5}
+.vent-controls .cancel-cycle[hidden]{display:none}
+.vent-controls .cancel-cycle{justify-content:center;min-height:32px;font-size:.85em;color:#174c82}
 .heat-track{height:5px;margin:0 9px 10px;background:#e0e8f2;border-radius:6px;overflow:hidden}
 .heat-track i{display:block;width:0;height:100%;transition:width .1s linear}
 .fan-options:not([hidden]){display:flex;gap:5px;margin-top:4px}
@@ -1051,11 +1060,13 @@ controls.innerHTML = `
   <section><button type="button" role="switch" data-switch="burner">Burner<span></span></button>
     <div class="heat-status"><strong>0°C</strong><small>Off</small></div>
     <div class="heat-track"><i></i></div>
+    <button type="button" class="cancel-cycle" hidden>Cancel restart</button>
   </section>
   <section><button type="button" role="switch" data-switch="interlock" aria-controls="interlock-options">Interlocking switch<span></span></button>
     ${blowerOptions('interlock-options', 'Interlocking selections')}
   </section>`;
 circuit.append(controls);
+const cancelCycle = controls.querySelector('.cancel-cycle');
 const [blowerSwitch, burnerSwitch, lockSwitch] = controls.querySelectorAll('[role=switch]');
 const [fanOptions, lockOptions] = controls.querySelectorAll('.fan-options');
 const tempValue = controls.querySelector('strong'), tempStatus = controls.querySelector('small');
@@ -1101,6 +1112,12 @@ const burnerReading = key => S.burn[key] ? burnerT : 0;
 function updateHeater(now) {
   const reading = heaterReading(heaterStart === null ? null : now - heaterStart);
   heating = reading.heating;
+  if (burnerSwitch.getAttribute('aria-checked') !== String(heating)) {
+    burnerSwitch.setAttribute('aria-checked', String(heating));
+    burnerSwitch.querySelector('span').textContent = heating ? 'ON' : 'OFF';
+  }
+  cancelCycle.hidden = !burnerEnabled() || heating;
+  burnerSwitch.disabled = !S.running || !cancelCycle.hidden;
   if (tempStatus.textContent !== reading.state) tempStatus.textContent = reading.state;
   if (burnerT === reading.temperature) return;
   burnerT = reading.temperature;
@@ -1116,8 +1133,8 @@ function syncControls() {
   else if (heaterStart === null) heaterStart = now;
   updatePitMeter(0);
   updateHeater(now);
-  const active = [blowerEnabled, burnerEnabled(), interlocking];
-  [blowerSwitch, burnerSwitch, lockSwitch].forEach((button, i) => {
+  const active = [blowerEnabled, interlocking];
+  [blowerSwitch, lockSwitch].forEach((button, i) => {
     button.disabled = !S.running;
     button.setAttribute('aria-checked', String(active[i]));
     button.querySelector('span').textContent = active[i] ? 'ON' : 'OFF';
@@ -1135,7 +1152,12 @@ blowerSwitch.onclick = () => {
   syncControls();
 };
 burnerSwitch.onclick = () => {
-  S.burn.a = S.burn.b = !burnerEnabled();
+  if (!cancelCycle.hidden) return;
+  S.burn.a = S.burn.b = !heating;
+  syncControls();
+};
+cancelCycle.onclick = () => {
+  S.burn.a = S.burn.b = false;
   syncControls();
 };
 lockSwitch.onclick = () => {
@@ -1219,15 +1241,15 @@ function infoCard(title, text, rows) {
 }
 const tempWord = t => t < 40 ? 'Blue · below 40 °C' : t <= 70 ? 'Orange · 40–70 °C' : 'Red · above 70 °C';
 const MORE_INFO = [
-  ['h1', 572, 400, () => infoCard('H₂ burner 1', 'Catalytic hydrogen burner. Pit air passes through it after FLAP 103 and the hydrogen given off by the batteries is recombined with oxygen, which heats the air.', () => [['Temperature', burnerReading('a') + ' °C'], ['Colour', S.burn.a && burnerT > 0 ? tempWord(burnerT) : 'Off'], ['Air through it', Math.round(flows.qa) + ' m³/h'], ['Flap 103', S.flap.a ? 'OPEN' : 'CLOSED']])],
-  ['h2', 582, 545, () => infoCard('H₂ burner 2', 'Second catalytic hydrogen burner, in parallel with burner 1 behind its own FLAP 103.', () => [['Temperature', burnerReading('b') + ' °C'], ['Colour', S.burn.b && burnerT > 0 ? tempWord(burnerT) : 'Off'], ['Air through it', Math.round(flows.qb) + ' m³/h'], ['Flap 103', S.flap.b ? 'OPEN' : 'CLOSED']])],
+  ['h1', 572, 400, () => infoCard('H₂ burner 1', 'Catalytic hydrogen burner. Pit air passes through it after FLAP 103 and the hydrogen given off by the batteries is recombined with oxygen, which heats the air.', () => [['Temperature', burnerReading('a') + ' °C'], ['Colour', heating && S.burn.a && burnerT > 0 ? tempWord(burnerT) : 'Off'], ['Air through it', Math.round(flows.qa) + ' m³/h'], ['Flap 103', S.flap.a ? 'OPEN' : 'CLOSED']])],
+  ['h2', 582, 545, () => infoCard('H₂ burner 2', 'Second catalytic hydrogen burner, in parallel with burner 1 behind its own FLAP 103.', () => [['Temperature', burnerReading('b') + ' °C'], ['Colour', heating && S.burn.b && burnerT > 0 ? tempWord(burnerT) : 'Off'], ['Air through it', Math.round(flows.qb) + ' m³/h'], ['Flap 103', S.flap.b ? 'OPEN' : 'CLOSED']])],
   ['clr', 960, 470, () => infoCard('Cooler', 'Air cooler after the burners. It takes the heat added by the burners back out before the air reaches blowers 1 and 2 (valves 109 / 110).', () => [['Air through it', Math.round(flows.qm) + ' m³/h'], ['Outlet temperature', Math.round(S.pit.Tcool) + ' °C'], ['Air velocity (V)', flows.velocity.toFixed(1) + ' m/s']])],
   ['flt', 440, 720, () => infoCard('Filter', 'Filter on the suction line after valve 122. It cleans the pit air before the H₂ burners.', () => [['Valve 122', S.open.v122 ? 'OPEN' : 'CLOSED'], ['Air through it', Math.round(flows.qm) + ' m³/h']])]
 ].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; });
 SPOTS.push(...MORE_INFO);
 const EXT_SPOTS = new Set(['exb', 'std', 'aiu']);
 SPOTS.push(...[['exb', -50, 305, () => blowerView('exb', 'Exhaust Blower', () => flows.exq)], ['std', -60, SUC + 108, () => blowerView('std', 'Standard Blower 127', () => flows.m3)],
-  ['aiu', AIU_X - 10, AIU_Y + 48, () => blowerView('aiu', 'Air Induction Unit blower', () => flows.aiuQ)]].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; }));
+  ['aiu', AIU_X + 105, AIU_Y + 48, () => blowerView('aiu', 'Air Induction Unit blower', () => flows.aiuQ)]].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; }));
 
 // ---- ventilation modes 1, 2 and 5 (3 and 4 follow with the engine-room section)
 // Mode 1 · closed: 103 open (everything else shut) → one blower: 109 + Blower 1 or 110 + Blower 2 → 114 → 117 → 122 → crack 114.
@@ -1452,11 +1474,12 @@ function frame(now) {
   stepPit(S.pit, flows, S.running ? dt * SIM_SPEED / 3600 : 0, dt, S.running, litBurners);
   S.pit.Ta = burnerReading('a');
   S.pit.Tb = burnerReading('b');
-  reach();
+  const sources = reach();
 
   // pipes and arrows
   const dirty = tmpC.copy(AIR.dirty), px = pxPerUnit * renderer.getPixelRatio();
   const airflowDt = dt * AIRFLOW_PLAYBACK_RATE;
+  const arrived = advanceFront(pipes, sources, airflowDt, FILL_SPEED);
   const airflowTime = now * AIRFLOW_PLAYBACK_RATE;
   for (const p of pipes) pipeUpdate(p, airflowDt, p.reached ? flowOf(p.key) : 0, p.air === 'dirty' ? dirty : AIR[p.air], px, airflowTime);
   const pulse = .55 + .35 * Math.sin(airflowTime / 260);
@@ -1487,7 +1510,10 @@ function frame(now) {
   thermo[0](S.pit.Ta); thermo[1](S.pit.Tb); vDial(flows.velocity * 30);       // burner 2 in (pit air) / out; V across the cooler
   filterCol.lerp(!S.running ? FILTER_IDLE : S.open.v122 ? LAMP_ON : LAMP_OFF, Math.min(1, dt * 6));
   filterBox.face.color.copy(filterCol); filterBox.side.color.copy(filterCol).multiplyScalar(.7);
-  for (const pl of plumes) plumeUpdate(pl, airflowDt, flowOf(pl.key));
+  for (const pl of plumes) {
+    const outlet = plumeOutlets.get(pl.key);
+    plumeUpdate(pl, airflowDt, outlet && !arrived.has(outlet) ? 0 : flowOf(pl.key));
+  }
   for (const s of haze) s.material.opacity = S.running ? Math.min(.75, .08 + S.pit.h2 / 4 * .67) : 0;
   const gas = S.running ? .7 : 0;                                   // cells gassing: plenty of bubbles in the electrolyte
   for (const { b, sc } of batteries) b.update(dt, gas, px * sc);

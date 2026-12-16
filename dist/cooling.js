@@ -1,3 +1,4 @@
+import { advanceFront } from './pipe-front.js';
 // Screen 3 — Storage Battery and Panel Cooling System. Fixed top view of the supplied schematic in the style of screens 1
 // and 2: glass pipes with circuit 1's water-blue flow, tap-to-operate valves drawn as the schematic's symbols (gate,
 // stop-check, angle and needle valves), white/red/green states, warnings and interlocks. Pumps 40/15 and 5/17 are the
@@ -23,7 +24,7 @@ const WX = x => x <= 920 ? X0 + (x - 920) * XA : x <= 1435 ? X0 + (x - 920) * XB
 const WXinv = w => w <= X0 ? 920 + (w - X0) / XA : w <= X0 + 515 * XB ? 920 + (w - X0) / XB : 1435 + (w - X0 - 515 * XB) / XC;
 const P = (x, y, h = 0) => new T.Vector3(WX(x), h, y - 786);
 const PIPE_Y = 24;
-const FILL_SPEED = 85;                                  // plan units / s at which pumped water fills a pipe up to the next closed part
+const FILL_SPEED = 175;                                  // plan units / s at which pumped water fills a pipe up to the next closed part
 const LAMP_IDLE = new T.Color('#8e9ca3'),   // light backdrop: idle rings in grey so they still show
       LAMP_OFF = new T.Color('#9aa7ae'), LAMP_ON = new T.Color('#22b45a');
 
@@ -212,8 +213,6 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null, ghost = false } =
 // a pipe that carries flow in the model but is not drawn (water passing through a closed box such as a battery pit)
 function hiddenPipe(...a) { const g = new T.Group(); g.visible = false; scene.add(g); const add = scene.add; scene.add = (...o) => g.add(...o); try { return pipe(...a); } finally { scene.add = add; } }
 function pipeUpdate(p, dt, q, color, px, now) {
-  p.fill = Math.min(1, Math.max(0, p.fill + (p.reached ? 1 : -1.6) * FILL_SPEED * dt / p.len));
-  if (p.drainOnly) p.fill = Math.min(p.fill, p.front || 0);
   const flowing = q > 1, target = p.fill > 0 ? (flowing ? 1 : .4) : 0;     // blocked air rests dimly against the closed part
   p.show += (target - p.show) * Math.min(1, dt * 4);
   const u = p.mat.uniforms; u.uAlpha.value = p.show; u.uReach.value = p.fill; u.uColor.value.copy(color);
@@ -245,11 +244,12 @@ function pipeUpdate(p, dt, q, color, px, now) {
     p.sgeo.attributes.position.needsUpdate = p.sgeo.attributes.aAlpha.needsUpdate = true;
   }
   p.spts.visible = false;
-  { const on = flowing && p.fill > .98 && p.show > .5;            // arrows run in the flow direction, only where water is moving
+  { const on = flowing && p.fill > 0 && p.show > .5;            // arrows run in the flow direction, only where water is moving
     if (on) p.chevPhase = (p.chevPhase + dt * (14 + 20 * Math.min(1.5, q / 600)) / p.len   /* client: slower flow */) % 1;
     for (let i = 0; i < p.chevs.length; i++) {
       const c = p.chevs[i]; c.visible = on; if (!on) continue;
       const u = ((i + p.chevPhase * p.chevs.length) / p.chevs.length) % 1, f = u * (p.N - 1), k = Math.min(p.N - 2, Math.floor(f)), w = f - k, a = p.lut[k], b = p.lut[k + 1];
+      if (u * p.len + 8 > p.fill * p.len && p.fill < 1) { c.visible = false; continue; }
       c.position.set(a.x + (b.x - a.x) * w, Math.max(a.y, b.y) + p.r + 3, a.z + (b.z - a.z) * w);
       c.rotation.set(-Math.PI / 2, Math.atan2(-(b.z - a.z), b.x - a.x), 0);
       c.material.opacity = 1;
@@ -456,13 +456,26 @@ function exchanger(x, y) {
 for (const x of [380, 578, 920, 1435]) {                   // M/R | E/R | III | C/R | F/E
   const d = new T.Line(new T.BufferGeometry().setFromPoints([P(x, 345, -18), P(x, 1465, -18)]), new T.LineDashedMaterial({ color: '#7d94a0', dashSize: 16, gapSize: 12 })); d.computeLineDistances(); scene.add(d);
 }
-const batteries = [], PITS = { III: { x0: 652, x1: 843, y0: 1176, y1: 1367, cells: [690, 735, 780, 825], cy: 1310 }, FE: { x0: 1520, x1: 1700, y0: 1273, y1: 1455, cells: [1552, 1594, 1636, 1678], cy: 1405 } };
+const batteries = [], PITS = { III: { x0: 652, x1: 843, y0: 1176, y1: 1367 }, FE: { x0: 1520, x1: 1700, y0: 1273, y1: 1455 } };
 for (const [name, pit] of Object.entries(PITS)) {
   const w = WX(pit.x1) - WX(pit.x0), h = pit.y1 - pit.y0, c = P((pit.x0 + pit.x1) / 2, (pit.y0 + pit.y1) / 2, -20);
   const floor = new T.Mesh(new T.PlaneGeometry(w, h), mat.pit); floor.rotation.x = -Math.PI / 2; floor.position.copy(c); scene.add(floor);
   const wallM = new T.MeshBasicMaterial({ color: '#1d2327' }), W = 5;   // client 8 Dec: a plain box with a dark wall, as in the drawing
   for (const [ww, hh, dx, dz] of [[w + W, W, 0, -h / 2], [w + W, W, 0, h / 2], [W, h + W, -w / 2, 0], [W, h + W, w / 2, 0]]) { const m = new T.Mesh(new T.PlaneGeometry(ww, hh), wallM); m.rotation.x = -Math.PI / 2; m.position.copy(c).add(new T.Vector3(dx, 1, dz)); scene.add(m); }
-  // client 8 Dec 2026: the pits are drawn as empty boxes (no cells); the supply and return pipes join inside
+  const orientation = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
+  const slot = (w - 16) / 4;
+  for (let i = 0; i < 4; i++) {
+    const b = battery3D({ opaque: true, coverColor: 0xf2c418, edgeColor: 0x9a7a08 });
+    b.group.quaternion.copy(orientation);
+    const bounds = new T.Box3().setFromObject(b.group);
+    const size = bounds.getSize(new T.Vector3());
+    const sc = Math.min((slot - 4) / size.x, (h - 66) / size.z);
+    b.group.scale.setScalar(sc);
+    b.group.position.set(c.x + (i - 1.5) * slot, 55, c.z + 18)
+      .addScaledVector(bounds.getCenter(new T.Vector3()), -sc);
+    scene.add(b.group);
+    batteries.push({ b, sc, pit: name });
+  }
 }
 
 // ---------------------------------------------------------------- pumps (Blender pump set) seen from the side, as drawn:
@@ -621,8 +634,8 @@ pipe('UE', 'U3', 'warm', [[552, UPL], [600, UPL]], 'warm', { r: RM });
 pipe('U3', 'U4', 'warm', [[600, UPL], [985, UPL]], 'warm', { r: RM });
 pipe('U4', 'v35', 'warm', [[985, UPL], [1005, UPL]], 'warm', { r: RM });
 pipe('v35', 'ca', 'warm', [[1005, UPL], [1060, UPL]], 'warm', { r: RM });
-pipe('ca', 'v40', 'cold', [[1060, UPL], [1110, UPL]], 'warm', { r: RM });
-pipe('v40', 'J', 'cold', [[1110, UPL], [1170, UPL]], 'warm', { r: RM });
+pipe('ca', 'v40', 'cold', [[1060, UPL], [1110, UPL]], 'cold', { r: RM });
+pipe('v40', 'J', 'cold', [[1110, UPL], [1170, UPL]], 'cold', { r: RM });
 // 46 cross-connects the two warm returns (shut in normal running). With cooler 1 (35/40) shut the aft return crosses
 // to cooler 2; with cooler 2 (54/50) shut the F/E return crosses back to cooler 1. The second pair carries the water
 // the other way through the same glass.
@@ -633,15 +646,15 @@ pipe('v46', 'U4', 'warm', [[1180, 380], [985, 380], [985, UPL]], 'warm', { r: RM
 pipe('UF', 'U5', 'warm', [[1697, UPL], [1360, UPL]], 'warm', { r: RM });
 pipe('U5', 'v54', 'warm', [[1360, UPL], [1330, UPL]], 'warm', { r: RM });
 pipe('v54', 'cb', 'warm', [[1330, UPL], [1280, UPL]], 'warm', { r: RM });
-pipe('cb', 'v50', 'cold', [[1280, UPL], [1225, UPL]], 'warm', { r: RM });
-pipe('v50', 'J', 'cold', [[1225, UPL], [1170, UPL]], 'warm', { r: RM });
+pipe('cb', 'v50', 'cold', [[1280, UPL], [1225, UPL]], 'cold', { r: RM });
+pipe('v50', 'J', 'cold', [[1225, UPL], [1170, UPL]], 'cold', { r: RM });
 // cooled water down to the pump suction header
-pipe('J', 'S77', 'cold', [[1170, UPL], [1170, 661], [1215, 661], [1215, 698], [1365, 698], [1365, 1100]], 'warm', { r: RM });
-pipe('S77', 'SUC', 'cold', [[1365, 1100], [1365, 1165], [1158, 1165]], 'warm', { r: RM });
-pipe('S77', 'v77', 'cold', [[1365, 1100], [1395, 1100]], 'warm', { r: RS }); pipe('v77', 'out77', 'cold', [[1395, 1100], [1395, 1132]], 'warm', { r: RS });
-pipe('SUC', 'SH2', 'cold', [[1158, 1165], [1158, 1145]], 'warm', { r: RM });
-pipe('SH2', 'S1', 'cold', [[1158, 1145], [1158, 990]], 'warm', { r: RM });
-pipe('S1', 'v81', 'cold', [[1158, 990], [1258, 990]], 'warm', { r: RM });
+pipe('J', 'S77', 'cold', [[1170, UPL], [1170, 661], [1215, 661], [1215, 698], [1365, 698], [1365, 1100]], 'cold', { r: RM });
+pipe('S77', 'SUC', 'cold', [[1365, 1100], [1365, 1165], [1158, 1165]], 'cold', { r: RM });
+pipe('S77', 'v77', 'cold', [[1365, 1100], [1395, 1100]], 'cold', { r: RS }); pipe('v77', 'out77', 'cold', [[1395, 1100], [1395, 1132]], 'cold', { r: RS });
+pipe('SUC', 'SH2', 'cold', [[1158, 1165], [1158, 1145]], 'cold', { r: RM });
+pipe('SH2', 'S1', 'cold', [[1158, 1145], [1158, 990]], 'cold', { r: RM });
+pipe('S1', 'v81', 'cold', [[1158, 990], [1258, 990]], 'cold', { r: RM });
 pipe('v84', 'DH0', 'cold', [[D1, 750], [D1, 728], [1148, 728]], 'cold', { r: RM });
 pipe('v83', 'DH0', 'cold', [[D2, 750], [D2, 728], [1148, 728]], 'cold', { r: RM });
 // salinometer / ion-exchange side loop back to the suction, and the drain through 92 / 89
@@ -687,11 +700,11 @@ pipe('vfp', 'JF', 'warm', [[1738, 920], [1738, 729], [1697, 729]], 'warm', { r: 
 // return header (red, out at the other end), so every cell sits in the closed loop and none is a dead end
 // pumps last: their suction and discharge pipes run to the model's own flanges
 pump('p1', 1140, 860, true, 'Pump 40/15', ([sx, sy, sh], [dx, dy, dh]) => {
-  pipe('S1', 'p1', 'cold', [[1158, 990], [1060, 990], [1060, sy], [sx - 2, sy, sh]], 'warm', { r: RM });
+  pipe('S1', 'p1', 'cold', [[1158, 990], [1060, 990], [1060, sy], [sx - 2, sy, sh]], 'cold', { r: RM });
   pipe('p1', 'v84', 'cold', [[dx, dy, dh], [dx, dy - 14, PIPE_Y], [D1, 790], [D1, 750]], 'cold', { r: RM });
 });
 pump('p2', 1275, 860, false, 'Pump 5/17', ([sx, sy, sh], [dx, dy, dh]) => {
-  pipe('v81', 'p2', 'cold', [[1258, 990], [1345, 990], [1345, sy], [sx + 2, sy, sh]], 'warm', { r: RM });
+  pipe('v81', 'p2', 'cold', [[1258, 990], [1345, 990], [1345, sy], [sx + 2, sy, sh]], 'cold', { r: RM });
   pipe('p2', 'v83', 'cold', [[dx, dy, dh], [dx, dy - 14, PIPE_Y], [D2, 790], [D2, 750]], 'cold', { r: RM });
 });
 
@@ -747,16 +760,20 @@ function solve() {
   for (let changed = true; changed;) { changed = false; for (const p of pipes) if (!p.isAir && ok(p) && !loop.has(p.from) && loop.has(p.to) && passes(p.to)) { loop.add(p.from); changed = true; } }
   for (const p of pipes) p.drainOnly = !!p.flow && !p.static && !(loop.has(p.to) && passes(p.to));
 }
-// the drain front: a drain-only pipe starts moving once the pipe feeding it is moving
-function drainFront(dt) {
+function advanceWater(dt) {
+  const sources = [...PUMPS].filter(passes);
+  if (S.running) sources.push('TK', 'in53');
+  // On initial filling, join the active returns before colouring the next
+  // section of the common header. A newly opened branch leaves a full header intact.
+  const pending = new Set();
   for (const p of pipes) {
-    if (p.isAir) continue;
-    if (!p.flow) { p.front = 0; p.vflow = false; continue; }
-    if (!p.drainOnly) { p.front = 1; p.vflow = true; continue; }
-    const feed = pipes.filter(u => u.to === p.from && u.flow && !u.isAir), ready = !feed.length || feed.some(u => u.front >= 1);
-    if (ready) p.front = Math.min(1, (p.front || 0) + 32 * dt / p.len);   // slow drain travel as the pumped water filling a pipe
-    p.vflow = p.front >= 1;
+    if (p.flow && p.fill < 1 && p.key === 'warm') pending.add(p.to);
   }
+  for (const p of pipes) {
+    if (p.key === 'warm' && !p.fill && pending.has(p.from)) p.reached = false;
+  }
+  advanceFront(pipes, sources, dt, FILL_SPEED);
+  for (const p of pipes) p.vflow = p.flow && p.fill === 1;
 }
 // air line: air from the 53 connection reaches every pipe behind open valves; it moves where it can leave (into the
 // main through 47, or out of the 51 vent)
@@ -771,7 +788,7 @@ function solveAir() {
 const blowing = () => pipes.some(p => p.isAir && p.flow && p.to === 'BW');
 const tankFeeding = () => !!(S.open.v76 && INST.losing && INST.lvl > 0);
 const pipeInto = to => pipes.filter(p => p.to === to);
-const flowsAt = n => pipes.some(p => (p.from === n || p.to === n) && p.flow);
+const flowsAt = n => pipes.some(p => (p.from === n || p.to === n) && p.vflow);
 // drains: water spray out of every open drain that has water behind it
 const DRAINS = [['out116', 192, 1128], ['out89', 1138, 1296], ['out77', 1395, 1132], ['out51', 1272, 640]];
 for (const [n, x, y] of DRAINS) plume(x, y, n === 'out116' ? -.35 : 0, n === 'out116' ? -1 : 1, () => pipeInto(n).some(p => p.vflow) ? 400 : 0);
@@ -825,7 +842,7 @@ function guide() {
   else if (cmode === 3 && (next = shut(['v39', 'v36', 'v91'])).length) t = 'Salinometer · Open ' + next.map(k => k.slice(1)).join(', ') + ' — water from the pump outlet runs through the salinometer (CM) and back to the pump suction.';
   else if (cmode === 4 && (next = shut(['v39', 'v34', 'v91'])).length) t = 'Ion exchanger · Open ' + next.map(k => k.slice(1)).join(', ') + ' — water runs through the ion-exchange filter and back to the pump suction.';
   else if (cmode === 4 && o('v98') && (next = ['v98'])) t = 'Shut bypass 98 so the water goes through the ion-exchange filter, not round it.';
-  else if (cmode === 3 || cmode === 4) { const f = flowsAt('cm'); t = !f ? 'Water is not reaching the salinometer yet — wait for the pump to come up to speed.' : cmode === 3 ? '✓ Water is passing the salinometer — CM shows the salinity.' : '✓ Water is passing the ion-exchange filter — it takes out the ions so the distilled water does not conduct.'; ok = f; }
+  else if (cmode === 3 || cmode === 4) { const f = pipes.some(p => p.to === 'cm' && p.flow); t = !f ? 'Water is not reaching the salinometer yet — wait for the pump to come up to speed.' : cmode === 3 ? '✓ Water is passing the salinometer — CM shows the salinity.' : '✓ Water is passing the ion-exchange filter — it takes out the ions so the distilled water does not conduct.'; ok = f; }
   else if (!o('v41') && !o('v49') && (next = ['v41', 'v49'])) t = 'Step 3 · Open isolating valve 41 (to III, E/R, M/R) or 49 (to F/E) — the water goes into the cooling path.';
   else if (!SYS.some(([i, j]) => o(i) && o(j)) && (next = shut(['ma1', 'ma2']))) t = S.on.p2 ? 'Step 4 · Open the system valves of a panel (inlet and outlet: M/R main motor panel, grouper switch; E/R Port / Stbd) — 5/17 cools the panels only; the battery pit valves 17, 26, 56 and the F/E pit outlet stay shut.' : 'Step 4 · Open the system valves of a panel (inlet and outlet: M/R main motor panel, grouper switch; E/R Port / Stbd) so the water takes heat from the equipment.';
   else if (S.on.p1 && (next = shut([...(o('v41') ? ['b3i', 'b3o', 'v17', 'v26'] : []), ...(o('v49') ? ['bfi', 'v60', 'v56', 'vfp'] : [])])).length) t = 'Pump 40/15 cools the panels, the battery breakers and the cells · open ' + next.map(k => VNAME[k] || k.slice(1)).join(', ') + '.';
@@ -834,6 +851,18 @@ function guide() {
   else if (!o('v46') && o('v41') && coolerOnly() === 2 && (next = ['v46'])) t = 'Cooler 1 (35 / 40) is shut · Open cross-connection 46 so the III, E/R and M/R return passes through cooler 2.';
   else if (!o('v76') && (next = ['v76'])) t = 'Open 76 so the 40 L expansion tank can feed the pump side when the circuit loses water.';
   else { t = '✓ Water is flowing — blue is the cooled supply, red the warm return; arrows show the direction.'; ok = true; }
+  if (ok && cmode !== 5) {
+    let total = 0, filled = 0;
+    for (const p of pipes) {
+      if (!p.flow || p.static || p.isAir || p.drainOnly) continue;
+      total += p.len;
+      filled += p.len * p.fill;
+    }
+    if (!total || filled < total) {
+      ok = false;
+      t = total ? 'Filling cooling circuit · ' + Math.floor(100 * filled / total) + '%' : 'Waiting for circulation';
+    }
+  }
   if (guideEl.textContent !== t) guideEl.textContent = t;
   guideEl.classList.toggle('ok', ok); guideNow = { text: t, ids: next, done: ok };
 }
@@ -912,7 +941,10 @@ const SPOTS = [
   ['p1', 1192, 805, () => pumpView('p1', 'Pump 40/15')], ['p2', 1335, 805, () => pumpView('p2', 'Pump 5/17')]
 ].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; });
 const startBtn = document.querySelector('#start'), resetBtn = document.querySelector('#reset');
-function allOff() { for (const k in S.open) S.open[k] = false; for (const k in S.on) S.on[k] = false; for (const p of parts.values()) if (p.wheel) p.wheelTarget = p.closedAngle; }
+function allOff() {
+  for (const p of pipes) p.fill = p.show = 0;
+  for (const pl of plumes) pl.level = 0;
+ for (const k in S.open) S.open[k] = false; for (const k in S.on) S.on[k] = false; for (const p of parts.values()) if (p.wheel) p.wheelTarget = p.closedAngle; }
 function showRunState() { startBtn.innerHTML = S.running ? '<span>Ⅱ</span> Pause' : '<span>▶</span> Start'; startBtn.setAttribute('aria-pressed', String(S.running)); }
 const LINEUP = ['v84', 'v41', 'v49', 'ma1', 'ma2', 'mb1', 'mb2', 'ep1', 'ep2', 'es1', 'es2', 'b3i', 'b3o', 'v17', 'v26', 'bfi', 'v60', 'v56', 'vfp', 'v35', 'v40', 'v54', 'v50', 'v76'];
 function startUp() {                                              // client: Start runs the motor at once, with the 40/15 cooling line-up open
@@ -928,7 +960,7 @@ const DTEXT = [
   ['M/R', 280, 372, 'zone'], ['E/R', 495, 372, 'zone'], ['III', 740, 372, 'zone'], ['C/R', 945, 372, 'zone'], ['F/E', 1580, 372, 'zone'],
   // names as on the sheet: plain text in the free space beside each part, not boxes over the pipes
   ['Main motor panel', 178, 842, 'rot nm'], ['Grouper switch', 333, 700, 'rot nm'], ['Port', 445, 905, 'rot nm'], ['Stbd', 472, 905, 'rot nm'],
-  ['Battery pit', 748, 1243, 'big nm'], ['Battery pit', 1610, 1370, 'big nm'],
+  ['Battery pit', 748, 1205, 'big nm'], ['Battery pit', 1610, 1301, 'big nm'],
   ['Battery Breaker', 745, 800, 'big nm'], ['Battery Breaker', 1585, 1095, 'big nm'],
   ['Cooler', 1060, 502, 'nm'], ['Cooler', 1280, 502, 'nm'], ['Expansion tank', 1401, 673, 'rot tank nm'], ['For blowing', 1316, 575, 'left nm'],
   ['Ion-Exchange filter', 1002, 1305, 'nm'], ['90', 1101, 1234, 'b'], ['86', 1185, 1065, 'b'],
@@ -1110,34 +1142,42 @@ const DIAMOND_PIPE = { ca: 'ca', cb: 'cb', mca: 'mca', mcb: 'mcb', ecp: 'ecp', e
 let last = 0;
 function frame(now) {
   if (!flangeMeshes) buildFlanges();
-  const dt = Math.min(.05, Math.max(0, last ? (now - last) / 1000 : .016)); last = Math.max(last, now);
+  const elapsed = Math.max(0, last ? (now - last) / 1000 : .016);
+  last = Math.max(last, now);
+  const dt = Math.min(.05, elapsed);
+  // Preserve elapsed travel time at low frame rates, with a cap after tab suspension.
+  const travelTime = Math.min(.25, elapsed);
   for (const p of parts.values()) if (p.type === 'pump') {                          // spin up / coast down
     const target = S.on[p.key] ? S.set[p.key] : 0, tau = target > p.speed ? PUMP_SPIN_UP_S : PUMP_COAST_S;
     p.speed += (target - p.speed) * (1 - Math.exp(-dt / tau)); if (!target && p.speed < .002) p.speed = 0;
     p.angle += p.speed * PUMP_REV_PER_S * Math.PI * 2 * dt; if (p.rotor) p.rotor.rotation.x = p.angle;
     if (p.base) { const j = p.speed * .35; p.group.position.set(p.base.x + Math.sin(now * .09) * j, p.base.y, p.base.z + Math.cos(now * .113) * j); p.runGlow.material.opacity = .55 * p.speed; }
   }
-  solve(); solveAir(); guide();
+  solve();
+  solveAir();
+  advanceWater(travelTime);
+  guide();
   for (const { p, e } of runEls) { const on = S.on[p.id], t = !S.running ? '' : on ? (p.speed > .95 ? 'RUNNING · 1450 rpm' : 'STARTING…') : p.speed > .02 ? 'STOPPING…' : 'STOPPED'; if (e.textContent !== t) e.textContent = t; e.classList.toggle('on', on); e.style.display = t ? '' : 'none'; }
   const px = pxPerUnit * renderer.getPixelRatio();
-  drainFront(dt);
-  for (const p of pipes) pipeUpdate(p, dt, (p.isAir ? p.flow : p.vflow) ? 500 * Math.max(.3, Math.max(parts.get('p1').speed, parts.get('p2').speed)) : 0, AIR[p.air], px, now);
+  for (const p of pipes) pipeUpdate(p, travelTime, p.flow && p.ready ? 500 * Math.max(.3, Math.max(parts.get('p1').speed, parts.get('p2').speed)) : 0, AIR[p.air], px, now);
   for (const p of parts.values()) {
     if (p.wheel) p.wheel.rotation.y += (p.wheelTarget - p.wheel.rotation.y) * Math.min(1, dt * 6);
     const target = !S.running ? (p.lamp.idle || LAMP_IDLE) : isOn(p) ? (p.lamp.on || LAMP_ON) : LAMP_OFF;
     p.lamp.color.lerp(target, Math.min(1, dt * 8)); p.lamp.ring.material.color.copy(p.lamp.color); p.lamp.glow.material.color.copy(p.lamp.color);
   }
-  for (const k in DIAMONDS) tint(DIAMONDS[k], flowsAt(DIAMOND_PIPE[k]));
+  for (const k in DIAMONDS) tint(DIAMONDS[k], pipes.some(p => p.to === DIAMOND_PIPE[k] && p.vflow));
   const spd = Math.max(parts.get('p1').speed, parts.get('p2').speed);
   for (const g of gauges) {
-    const near = pipes.filter(p => p.from === g.pipeKey || p.to === g.pipeKey), want = near.some(p => p.flow) ? g.nom * spd : near.some(p => p.reached) ? g.nom * .45 * spd : 0;
+    const near = pipes.filter(p => p.from === g.pipeKey || p.to === g.pipeKey), want = near.some(p => p.vflow) ? g.nom * spd : near.some(p => p.fill === 1) ? g.nom * .45 * spd : 0;
     g.p += (want - g.p) * Math.min(1, dt * 2.5); if (g.p < .005) g.p = 0;
     g.set(g.p); const t = g.p.toFixed(2); const vb = g.chip.querySelector('b'); if (vb.textContent !== t) vb.textContent = t; g.chip.classList.toggle('live', g.p > .05);
   }
   for (const pl of plumes) plumeUpdate(pl, dt, pl.key());
   instruments(dt, spd); temps(dt);
-  const anyFlow = pipes.some(p => p.flow);
-  for (const { b, sc } of batteries) b.update(dt, S.running ? (anyFlow ? .45 : .25) : 0, px * sc);
+  for (const { b, sc, pit } of batteries) {
+    const coil = pit === 'III' ? coil3 : coilF;
+    b.update(dt, coil.vflow ? .45 : 0, px * sc);
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

@@ -462,20 +462,7 @@ for (const [name, pit] of Object.entries(PITS)) {
   const floor = new T.Mesh(new T.PlaneGeometry(w, h), mat.pit); floor.rotation.x = -Math.PI / 2; floor.position.copy(c); scene.add(floor);
   const wallM = new T.MeshBasicMaterial({ color: '#1d2327' }), W = 5;   // client 8 Dec: a plain box with a dark wall, as in the drawing
   for (const [ww, hh, dx, dz] of [[w + W, W, 0, -h / 2], [w + W, W, 0, h / 2], [W, h + W, -w / 2, 0], [W, h + W, w / 2, 0]]) { const m = new T.Mesh(new T.PlaneGeometry(ww, hh), wallM); m.rotation.x = -Math.PI / 2; m.position.copy(c).add(new T.Vector3(dx, 1, dz)); scene.add(m); }
-  const orientation = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
-  const slot = (w - 16) / 4;
-  for (let i = 0; i < 4; i++) {
-    const b = battery3D({ opaque: true, coverColor: 0xf2c418, edgeColor: 0x9a7a08 });
-    b.group.quaternion.copy(orientation);
-    const bounds = new T.Box3().setFromObject(b.group);
-    const size = bounds.getSize(new T.Vector3());
-    const sc = Math.min((slot - 4) / size.x, (h - 66) / size.z);
-    b.group.scale.setScalar(sc);
-    b.group.position.set(c.x + (i - 1.5) * slot, 55, c.z + 18)
-      .addScaledVector(bounds.getCenter(new T.Vector3()), -sc);
-    scene.add(b.group);
-    batteries.push({ b, sc, pit: name });
-  }
+  // client 16 Dec: no battery cells drawn in Circuit 3's pits (the boxes stay, as on the drawing)
 }
 
 // ---------------------------------------------------------------- pumps (Blender pump set) seen from the side, as drawn:

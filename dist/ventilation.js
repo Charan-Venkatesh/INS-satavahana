@@ -108,7 +108,7 @@ void main(){vec2 q=(vP-uCenter)/uHalf;float t=uTime,r=length(q*vec2(.85,1.));
 }
 const batteries = [];
 for (const x of [460, 545, 630, 715, 1265, 1350, 1435, 1520]) {                // 4 + 4 cells, as drawn
-  const b = battery3D({ opaque: true, coverColor: 0xf2c418, edgeColor: 0x9a7a08 }), sc = 34,   // client 6 Dec: cream-yellow case like the real EKM cell photo, top and all four sides
+  const b = battery3D({ opaque: true, coverColor: 0xf6e9b0, edgeColor: 0xb8a05a }), sc = 34,   // client 16 Dec: light yellow shade (was the bright 6 Dec cream-yellow), top and all four sides
     q = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
   b.group.scale.setScalar(sc); b.group.quaternion.copy(q);
   const mid = new T.Vector3(0, b.size.H / 2 * sc, 0).applyQuaternion(q);

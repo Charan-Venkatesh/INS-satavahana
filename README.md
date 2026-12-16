@@ -37,6 +37,5 @@ Top and Front select the existing locked cameras. In Front View, both existing b
 The supplied inlet range is 0.13–0.16 kg/cm², with pressure basis unconfirmed. `bubble-calibration.json` records missing physical inputs as null. Pressure alone is not mapped to bubble quantity, diameter or speed. Smaller staggered particles and mild lateral drift are provisional appearance choices, not engineering predictions. Closing a branch stops replacement bubbles while those already in the liquid finish rising; Pause freezes them. Bubble expansion is not calculated without confirmed liquid head and density.
 
 ## Start and shut-off interaction
-Start opens the Port shut-off inspector. ON/Open and OFF/Close control each branch independently. Visible branch air and battery bubbles require both master Start and an open branch valve. Closing stops its display immediately; reopening restores it. The shared upstream supply may remain visible while a downstream valve is closed. Master Pause stops all air; Reset returns to ready.
 
-Initial state and Reset: both branch shut-off valves are OFF/closed. Start enables incoming air only; each branch must be opened explicitly using ON/Open.
+Start activates PORT and STBD together and leaves both hand reducers at zero for manual adjustment. Each side remains independently adjustable. Pause stops both sides. Start resynchronizes them, and Reset restores the initial stopped state.

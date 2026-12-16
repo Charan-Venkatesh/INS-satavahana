@@ -30,7 +30,16 @@ html=re.sub(r'<script type="importmap">.*?</script>','',html,flags=re.S)
 html=re.sub(r'<link rel="manifest"[^>]*>','',html)
 html=html.replace('<link rel="stylesheet" href="style.css">','<style>'+css+'</style>')
 code=re.sub(r'</script',r'<\/script',code,flags=re.I)
-html=re.sub(r'<script(?: type="module")? src="app(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>',lambda _: '<script>window.BATTERY_PORTABLE=true;</script><script>'+code+'</script>',html)
+# Preserve the same narration when the HTML is opened directly from disk.
+voice_dir=dist/'assets'/'voice'
+voice_index=json.loads((voice_dir/'index.json').read_text())
+voice_files={}
+for prefix in ('','vocal2/'):
+ for filename in sorted(set(voice_index.values())):
+  name=prefix+filename
+  voice_files[name]='data:audio/mp4;base64,'+base64.b64encode((voice_dir/name).read_bytes()).decode()
+voice_json=json.dumps(dict(index=voice_index,files=voice_files,credits=(voice_dir/'credits.txt').read_text()),separators=(',',':')).replace('<',r'\u003c')
+html=re.sub(r'<script(?: type="module")? src="app(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>',lambda _: '<script>window.BATTERY_PORTABLE=true;window.TRAINER_AUDIO='+voice_json+';</script><script>'+code+'</script>',html)
 online=(dist/'agitation.html').read_text();online=re.sub(r'<script type="importmap">.*?</script>','',online,flags=re.S);online=re.sub(r'<script(?: type="module")? src="app(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>','<script src="'+bundle_name+'"></script>',online);(dist/'agitation.html').write_text(online)
 output=offline/'Battery-Agitation-Offline.html';output.write_text(html)
 readme='''BATTERY AGITATION — ONLINE AND OFFLINE
@@ -54,6 +63,21 @@ Interactive 3D requires a modern browser with WebGL. If unavailable, the supplie
 (offline/'START-HERE.txt').write_text(readme)
 with zipfile.ZipFile(offline/'Battery-Agitation-Offline.zip','w',zipfile.ZIP_DEFLATED) as z:
  z.write(output,output.name);z.writestr('START-HERE.txt',readme)
+# Keep the single-file download below GitHub's 100 MiB limit. The zip keeps the
+# original HTML, and its first entry already contains a raw DEFLATE stream.
+with zipfile.ZipFile(offline/'Battery-Agitation-Offline.zip') as archive:
+ info=archive.getinfo(output.name)
+ with open(archive.filename,'rb') as source:
+  source.seek(info.header_offset+26)
+  name_len=int.from_bytes(source.read(2),'little'); extra_len=int.from_bytes(source.read(2),'little')
+  source.seek(name_len+extra_len,1)
+  packed=source.read(info.compress_size)
+alphabet='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~'
+with output.open('w') as dest:
+ dest.write('<!doctype html><meta charset="utf-8"><title>Battery systems trainer</title><p>Opening offline trainer…</p><script id="data" type="text/plain">')
+ for i in range(0,len(packed),65536):
+  dest.write(base64.b85encode(packed[i:i+65536],pad=True).decode())
+ dest.write('</script><script>(async()=>{const table=new Uint8Array(128);Array.from('+json.dumps(alphabet)+').forEach((c,i)=>table[c.charCodeAt(0)]=i);const text=document.getElementById("data").textContent;const bytes=new Uint8Array(text.length/5*4);for(let i=0,j=0;i<text.length;i+=5,j+=4){let n=0;for(let k=0;k<5;k++)n=n*85+table[text.charCodeAt(i+k)];bytes[j]=n>>>24;bytes[j+1]=n>>>16;bytes[j+2]=n>>>8;bytes[j+3]=n}const html=await new Response(new Blob([bytes.subarray(0,'+str(len(packed))+')]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();document.open();document.write(html);document.close()})().catch(()=>document.querySelector("p").textContent="Open the HTML from the offline ZIP in your browser.")</script>')
 # Build a versioned cache list. Download bundles are deliberately not duplicated in browser storage.
 core=['./'+bundle_name,'./'+vname,'./'+extra['cooling'],'./','./index.html','./agitation.html','./ventilation.html','./cooling.html','./style.css','./app.js','./app.bundle.js','./offline-support.js','./airflow3d.js','./battery-bubbles.js','./manifest.webmanifest']
 core+=['./'+str(p.relative_to(dist)).replace('\\','/') for p in sorted((dist/'assets').rglob('*')) if p.is_file()]

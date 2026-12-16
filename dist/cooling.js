@@ -23,7 +23,7 @@ const WX = x => x <= 920 ? X0 + (x - 920) * XA : x <= 1435 ? X0 + (x - 920) * XB
 const WXinv = w => w <= X0 ? 920 + (w - X0) / XA : w <= X0 + 515 * XB ? 920 + (w - X0) / XB : 1435 + (w - X0 - 515 * XB) / XC;
 const P = (x, y, h = 0) => new T.Vector3(WX(x), h, y - 786);
 const PIPE_Y = 24;
-const FILL_SPEED = 260;                                  // plan units / s at which pumped water fills a pipe up to the next closed part
+const FILL_SPEED = 85;                                  // plan units / s at which pumped water fills a pipe up to the next closed part
 const LAMP_IDLE = new T.Color('#8e9ca3'),   // light backdrop: idle rings in grey so they still show
       LAMP_OFF = new T.Color('#9aa7ae'), LAMP_ON = new T.Color('#22b45a');
 
@@ -213,13 +213,14 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null, ghost = false } =
 function hiddenPipe(...a) { const g = new T.Group(); g.visible = false; scene.add(g); const add = scene.add; scene.add = (...o) => g.add(...o); try { return pipe(...a); } finally { scene.add = add; } }
 function pipeUpdate(p, dt, q, color, px, now) {
   p.fill = Math.min(1, Math.max(0, p.fill + (p.reached ? 1 : -1.6) * FILL_SPEED * dt / p.len));
+  if (p.drainOnly) p.fill = Math.min(p.fill, p.front || 0);
   const flowing = q > 1, target = p.fill > 0 ? (flowing ? 1 : .4) : 0;     // blocked air rests dimly against the closed part
   p.show += (target - p.show) * Math.min(1, dt * 4);
   const u = p.mat.uniforms; u.uAlpha.value = p.show; u.uReach.value = p.fill; u.uColor.value.copy(color);
-  u.uPhase.value += dt * (flowing ? .1 + .45 * Math.min(1.5, q / 600) : 0);
+  u.uPhase.value += dt * (flowing ? .05 + .20 * Math.min(1.5, q / 600) : 0);
   p.streams.visible = p.show > .01;
   const cu = p.coreMat.uniforms; cu.uAlpha.value = p.show; cu.uReach.value = p.fill; cu.uColor.value.copy(color); p.core.visible = p.streams.visible;   // the dark-blue flow, clear on large displays
-  cu.uPhase.value += dt * (flowing ? .22 + .4 * Math.min(1.5, q / 600) : 0);       // pulses travel with the flow; still when blocked
+  cu.uPhase.value += dt * (flowing ? .09 + .18 * Math.min(1.5, q / 600) : 0);       // pulses travel with the flow; still when blocked
   // bubbles ride the flow; where the air is blocked they drift slowly up to the closed part
   const b = p.bmat.uniforms; b.uAlpha.value = p.show; b.uScale.value = px; b.uColor.value.copy(color); p.bpts.visible = false;
   if (false) {
@@ -245,7 +246,7 @@ function pipeUpdate(p, dt, q, color, px, now) {
   }
   p.spts.visible = false;
   { const on = flowing && p.fill > .98 && p.show > .5;            // arrows run in the flow direction, only where water is moving
-    if (on) p.chevPhase = (p.chevPhase + dt * (30 + 40 * Math.min(1.5, q / 600)) / p.len   /* client: slower flow */) % 1;
+    if (on) p.chevPhase = (p.chevPhase + dt * (14 + 20 * Math.min(1.5, q / 600)) / p.len   /* client: slower flow */) % 1;
     for (let i = 0; i < p.chevs.length; i++) {
       const c = p.chevs[i]; c.visible = on; if (!on) continue;
       const u = ((i + p.chevPhase * p.chevs.length) / p.chevs.length) % 1, f = u * (p.N - 1), k = Math.min(p.N - 2, Math.floor(f)), w = f - k, a = p.lut[k], b = p.lut[k + 1];
@@ -264,7 +265,7 @@ function plume(x, y, dx, dy, key) {
   geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('aAlpha', new T.BufferAttribute(al, 1).setUsage(T.DynamicDrawUsage)); geo.setAttribute('aSize', new T.BufferAttribute(sz, 1).setUsage(T.DynamicDrawUsage));
   const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uScale: { value: 1 } },
     vertexShader: 'attribute float aAlpha;attribute float aSize;uniform float uScale;varying float vA;void main(){vA=aAlpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=aSize*uScale;}',
-    fragmentShader: 'varying float vA;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;float a=pow(1.-d,1.8)*vA;if(a<.004)discard;gl_FragColor=vec4(mix(vec3(.42,.58,.66),vec3(.80,.89,.93),pow(1.-d,2.)),a);}' });
+    fragmentShader: 'varying float vA;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;float a=pow(1.-d,1.8)*vA;if(a<.004)discard;gl_FragColor=vec4(mix(vec3(.12,.49,.83),vec3(.60,.85,.99),pow(1.-d,2.)),a);}' });
   const pts = new T.Points(geo, m); pts.frustumCulled = false; pts.renderOrder = 8; scene.add(pts);
   const parts = Array.from({ length: n }, () => ({ age: Math.random(), life: 1.6 + Math.random() * 1.2, live: false }));
   plumes.push({ o: P(x, y, PIPE_Y + 6), d: new T.Vector3(dx, 0, dy).normalize(), key, pos, al, sz, geo, mat: m, pts, parts, level: 0 });
@@ -278,10 +279,10 @@ function plumeUpdate(pl, dt, q) {
     const p = pl.parts[i]; p.age += dt / p.life;
     if (p.age >= 1) { p.age %= 1; p.live = Math.random() < pl.level; p.sp = .75 + Math.random() * .5; p.sw = (Math.floor(Math.random() * 5) - 2) / 2 + (Math.random() - .5) * .12; p.up = Math.random(); p.ph = Math.random() * 6.28; }   // five jets
     if (!p.live) { pl.al[i] = 0; continue; }
-    const t = p.age, run = (1 - Math.pow(1 - t, 1.6)) * 230 * p.sp, spread = 10 + t * 60;   // fast at the mouth, slowing as it mixes
+    const t = p.age, run = (1 - Math.pow(1 - t, 1.6)) * 115 * p.sp, spread = 2 + t * 12;   // fast at the mouth, slowing as it mixes
     const q3 = pl.o.clone().addScaledVector(pl.d, run).addScaledVector(side, p.sw * spread + Math.sin(t * 5 + p.ph) * 2);
     pl.pos[i * 3] = q3.x; pl.pos[i * 3 + 1] = q3.y + p.up * 10; pl.pos[i * 3 + 2] = q3.z;
-    pl.sz[i] = 12 + t * 30; pl.al[i] = pl.level * .95 * Math.min(1, t / .06) * Math.pow(1 - t, 1.2);
+    pl.sz[i] = 7 + t * 10; pl.al[i] = pl.level * .95 * Math.min(1, t / .06) * Math.pow(1 - t, 1.2);
   }
   pl.geo.attributes.position.needsUpdate = pl.geo.attributes.aAlpha.needsUpdate = pl.geo.attributes.aSize.needsUpdate = true;
 }
@@ -403,7 +404,7 @@ function gauge(line, dialAt, pipeKey, tag = '', { cock = null, R = 27, vDown = f
     const stem = new T.Mesh(new T.CylinderGeometry(4.2, 4.2, 14, 16), brass); stem.quaternion.copy(q); stem.position.copy(base).addScaledVector(d, R + 6); stem.scale.y = .5; scene.add(stem);
     const nut = new T.Mesh(new T.CylinderGeometry(5.2, 5.2, 4, 6), brass); nut.quaternion.copy(q); nut.position.copy(base).addScaledVector(d, R + 10); scene.add(nut); }
   const nom = /^v8[34]$/.test(pipeKey) ? 3.2 : pipeKey === 'v47' ? 2.8 : pipeKey === 'ix' ? 1.4 : /^(ma1|mb1|ep1|es1|b3i|bfi)$/.test(pipeKey) ? 2.6 : 1.8;   // kg/cm²: pump discharge highest, panel outlets lowest
-  gauges.push({ set: dial(dialAt[0], dialAt[1], 'arrow', R), pipeKey, at: dialAt, nom, p: 0, tag, up: nn[1] > dialAt[1] + 5 });   // cock below the gauge: its tag goes above
+  gauges.push({ id: 'PG-' + String(gauges.length + 1).padStart(2, '0'), set: dial(dialAt[0], dialAt[1], 'arrow', R), pipeKey, at: dialAt, nom, p: 0, tag, up: nn[1] > dialAt[1] + 5 });   // cock below the gauge: its tag goes above
 }
 // thermocouple t / pressure sensor P: the schematic's boxed dark triangle beside the pipe
 function sensor(x, y, side = 1, letter = 't') {
@@ -753,7 +754,7 @@ function drainFront(dt) {
     if (!p.flow) { p.front = 0; p.vflow = false; continue; }
     if (!p.drainOnly) { p.front = 1; p.vflow = true; continue; }
     const feed = pipes.filter(u => u.to === p.from && u.flow && !u.isAir), ready = !feed.length || feed.some(u => u.front >= 1);
-    if (ready) p.front = Math.min(1, (p.front || 0) + FILL_SPEED * dt / p.len);   // same pace as the pumped water filling a pipe
+    if (ready) p.front = Math.min(1, (p.front || 0) + 32 * dt / p.len);   // slow drain travel as the pumped water filling a pipe
     p.vflow = p.front >= 1;
   }
 }
@@ -772,8 +773,8 @@ const tankFeeding = () => !!(S.open.v76 && INST.losing && INST.lvl > 0);
 const pipeInto = to => pipes.filter(p => p.to === to);
 const flowsAt = n => pipes.some(p => (p.from === n || p.to === n) && p.flow);
 // drains: water spray out of every open drain that has water behind it
-const DRAINS = [['out116', 192, 1128], ['out89', 1138, 1296], ['out51', 1272, 640]];
-for (const [n, x, y] of DRAINS) plume(x, y, 0, 1, () => pipeInto(n).some(p => p.vflow) ? 400 : 0);
+const DRAINS = [['out116', 192, 1128], ['out89', 1138, 1296], ['out77', 1395, 1132], ['out51', 1272, 640]];
+for (const [n, x, y] of DRAINS) plume(x, y, n === 'out116' ? -.35 : 0, n === 'out116' ? -1 : 1, () => pipeInto(n).some(p => p.vflow) ? 400 : 0);
 
 // Client: same interface as circuits 1 and 2 (navy header, subtitle, pill tabs, green Start / amber Pause)
 { const st = document.createElement('style'); st.textContent = `
@@ -927,6 +928,7 @@ const DTEXT = [
   ['M/R', 280, 372, 'zone'], ['E/R', 495, 372, 'zone'], ['III', 740, 372, 'zone'], ['C/R', 945, 372, 'zone'], ['F/E', 1580, 372, 'zone'],
   // names as on the sheet: plain text in the free space beside each part, not boxes over the pipes
   ['Main motor panel', 178, 842, 'rot nm'], ['Grouper switch', 333, 700, 'rot nm'], ['Port', 445, 905, 'rot nm'], ['Stbd', 472, 905, 'rot nm'],
+  ['Battery pit', 748, 1243, 'big nm'], ['Battery pit', 1610, 1370, 'big nm'],
   ['Battery Breaker', 745, 800, 'big nm'], ['Battery Breaker', 1585, 1095, 'big nm'],
   ['Cooler', 1060, 502, 'nm'], ['Cooler', 1280, 502, 'nm'], ['Expansion tank', 1401, 673, 'rot tank nm'], ['For blowing', 1316, 575, 'left nm'],
   ['Ion-Exchange filter', 1002, 1305, 'nm'], ['90', 1101, 1234, 'b'], ['86', 1185, 1065, 'b'],
@@ -1043,9 +1045,10 @@ for (const d of DTEXT) { const t = d.e.textContent; if (t === 'P') d.e.addEventL
   const HOST = { p1: pumpTag('p1'), p2: pumpTag('p2') };
   for (const sp of SPOTS) if (HOST[sp.id]) { HOST[sp.id].append(sp.button); sp.inLabel = true; } }
 // double-click a PG (its dial or its chip): the gauge in 3D, reading the live pressure at that tapping
-const gaugeView = g => openBlowerDetail({ kind: 'gauge', title: 'Pressure gauge' + (g.pipeKey === 'ix' ? ' · ion-exchange filter' : /^v8[34]$/.test(g.pipeKey) ? ' · pump discharge' : ''), pressure: () => g.p });
-for (const g of gauges) { g.chip.style.pointerEvents = 'auto'; g.chip.style.cursor = 'zoom-in'; g.chip.title = 'Double-click for the 3D view'; g.chip.addEventListener('dblclick', e => { e.preventDefault(); gaugeView(g); }); }
-circuit.addEventListener('dblclick', e => {
+const gaugeView = g => openBlowerDetail({ kind: 'gauge', title: g.id + ' · Pressure gauge' + (g.pipeKey === 'ix' ? ' · ion-exchange filter' : /^v8[34]$/.test(g.pipeKey) ? ' · pump discharge' : ''), pressure: () => g.p });
+for (const g of gauges) { g.chip.style.pointerEvents = 'auto'; g.chip.style.cursor = 'zoom-in'; g.chip.title = g.id + ' · Tap for the 3D view'; g.chip.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); gaugeView(g); }); }
+circuit.addEventListener('click', e => {
+  if (e.target !== renderer.domElement) return;
   const hr = host.getBoundingClientRect(), x = e.clientX - hr.left, y = e.clientY - hr.top; let best = null, bd = 1e9;
   for (const g of gauges) { const [sx, sy] = screenPoint(g.at[0], g.at[1], PIPE_Y + 6), d = Math.hypot(sx - x, sy - y); if (d < bd) { bd = d; best = g; } }
   if (best && bd < Math.max(18, 30 * pxPerUnit)) { e.preventDefault(); gaugeView(best); }
@@ -1163,7 +1166,7 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
   const SAME = { ma2: 'ma1', mb1: 'ma1', mb2: 'ma1', ep1: 'ma1', ep2: 'ma1', es1: 'ma1', es2: 'ma1', b3o: 'b3i', v60: 'bfi', v26: 'v17', vfp: 'v56', v40: 'v35', v50: 'v54' };
   const BTN = new Map([...parts.values()].map(p => [p.button, p.id]));
   initCoach({
-    circuit: 'Circuit 3 · Battery and Panel Cooling',
+    circuit: 'Circuit 3 · Battery & pannel cooling system',
     intro: 'This circuit sends cooled distilled water round a closed loop to cool the battery pits, the battery breakers and the panels.',
     // client 10 Dec: Learning follows the same complete procedure as Training (every system, both pumps, salinometer,
     // ion exchanger, air blowing), step by step; a step is done when its valves / pumps are in the state it asks for.

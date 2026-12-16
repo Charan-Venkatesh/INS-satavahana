@@ -4,6 +4,7 @@
 // pipelines and turned so the top view shows them exactly as in the supplied blower picture.
 // Plan coordinates are the supplied drawing's (2000 × 1572, x right, y down, skew straightened); world = (x − 1000, h, y − 786).
 import './offline-support.js';
+import {heaterReading} from './ventilation-heater.js';
 import {attachZoom} from './zoom-control.js';
 let Z = { z: 1, px: 0, py: 0 };   // zoom state (zoom-control.js)
 import * as T from 'three';
@@ -284,6 +285,7 @@ function pipeUpdate(p, dt, q, color, px, now) {
 // plumes: where air leaves the circuit (overboard past 58, TO COMPT louvre, galley discharge) a thick blue-white snowy
 // cloud pours out, narrow at the mouth, slowing and spreading as it mixes; strength follows the flow. Appearance only.
 const plumes = [];
+const outletFlow = f => f.m3 + f.exq;
 function plume(x, y, dx, dy, key, intake = false, idle = intake) {   // idle: an intake that keeps drawing gently while shown
   const n = 560, pos = new Float32Array(n * 3), al = new Float32Array(n), sz = new Float32Array(n), geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('aAlpha', new T.BufferAttribute(al, 1).setUsage(T.DynamicDrawUsage)); geo.setAttribute('aSize', new T.BufferAttribute(sz, 1).setUsage(T.DynamicDrawUsage));
@@ -292,7 +294,8 @@ function plume(x, y, dx, dy, key, intake = false, idle = intake) {   // idle: an
     fragmentShader: 'varying float vA;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;float a=pow(1.-d,1.8)*vA;if(a<.004)discard;gl_FragColor=vec4(mix(vec3(.42,.58,.66),vec3(.80,.89,.93),pow(1.-d,2.)),a);}' });
   const pts = new T.Points(geo, m); pts.frustumCulled = false; pts.renderOrder = 8; scene.add(pts);
   const parts = Array.from({ length: n }, () => ({ age: Math.random(), life: 1.6 + Math.random() * 1.2, live: false }));
-  plumes.push({ o: P(x, y, PIPE_Y + 6), d: new T.Vector3(dx, 0, dy).normalize(), key, pos, al, sz, geo, mat: m, pts, parts, level: 0, intake, idle });
+  const vapour = key === outletFlow;
+  plumes.push({ vapour, o: P(x, y, PIPE_Y + 6), d: new T.Vector3(dx, 0, dy).normalize(), key, pos, al, sz, geo, mat: m, pts, parts, level: 0, intake, idle });
 }
 function plumeUpdate(pl, dt, q) {
   const tgt = q > 1 ? Math.min(1, .75 + q / 700) : pl.idle && extGroup.visible ? .7 : 0;   // intake: always gently drawing while shown
@@ -307,8 +310,14 @@ function plumeUpdate(pl, dt, q) {
     const t = pl.intake ? 1 - p.age : p.age;                                  // intake: same cloud run backwards, wide and far → narrow into the mouth
     const run = (1 - Math.pow(1 - t, 1.6)) * (pl.intake ? 85 : 230) * p.sp, spread = (pl.intake ? 3 : 10) + t * (pl.intake ? 42 : 60);   // fast at the mouth, slowing as it mixes
     const q3 = pl.o.clone().addScaledVector(pl.d, run).addScaledVector(side, p.sw * spread + Math.sin(t * 5 + p.ph) * 2);
+    if (pl.vapour) {
+      // Broaden the exhaust into a drifting mist as it leaves the outlet.
+      q3.z -= t * t * 55 + Math.sin(7 * t + p.ph) * t * 18;
+      pl.sz[i] = 25 + t * 95;
+      pl.al[i] = pl.level * .38 * Math.min(1, t / .08) * (1 - t) ** 1.5;
+    }
     pl.pos[i * 3] = q3.x; pl.pos[i * 3 + 1] = q3.y + p.up * 10; pl.pos[i * 3 + 2] = q3.z;
-    pl.sz[i] = 12 + t * 30; pl.al[i] = pl.intake ? pl.level * 1 * Math.min(1, p.age / .15) * Math.min(1, t / .08) : pl.level * .95 * Math.min(1, t / .06) * Math.pow(1 - t, 1.2);
+    if (!pl.vapour) { pl.sz[i] = 12 + t * 30; pl.al[i] = pl.intake ? pl.level * 1 * Math.min(1, p.age / .15) * Math.min(1, t / .08) : pl.level * .95 * Math.min(1, t / .06) * Math.pow(1 - t, 1.2); }
   }
   pl.geo.attributes.position.needsUpdate = pl.geo.attributes.aAlpha.needsUpdate = pl.geo.attributes.aSize.needsUpdate = true;
 }
@@ -495,7 +504,12 @@ function dial(x, y, kind = 'arrow') {
     const r = Math.round(v); if (r === shown) return; shown = r; const g = c.getContext('2d');
     g.fillStyle = '#ffffff'; g.beginPath(); g.arc(128, 128, 120, 0, 7); g.fill(); g.strokeStyle = '#1d2327'; g.lineWidth = 16; g.stroke();
     g.fillStyle = g.strokeStyle = '#1d2327';
-    if (kind === 'V') { g.save(); g.translate(128, 128); g.rotate(-Math.PI / 2); g.font = 'bold 150px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('V', 0, 12); g.restore(); }   // the cylinder cap maps the canvas turned a quarter, so draw the V turned back
+    if (kind === 'V') {
+      // The cylinder cap rotates the texture by a quarter turn.
+      g.save(); g.translate(128, 128); g.rotate(-Math.PI / 2);
+      g.font = 'bold 150px Georgia, serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(kind, 0, 10); g.restore();
+    }
     else {                                                                            // ↗ arrow across the face, swinging with temperature
       const a = -Math.PI * (.85 - .7 * Math.min(1, Math.max(0, (v - 20) / 200))), dx = Math.cos(a), dy = Math.sin(a);
       const x0 = 128 - dx * 72, y0 = 128 - dy * 72, x1 = 128 + dx * 78, y1 = 128 + dy * 78;
@@ -615,11 +629,10 @@ function tempGauge(x, y, tag) {
   rim.position.copy(P(x, y, PIPE_Y)); scene.add(rim);
   const face = new T.Mesh(new T.CircleGeometry(R, 48), new T.MeshBasicMaterial({ map: tex, toneMapped: false }));
   face.rotation.x = -Math.PI / 2; face.position.copy(P(x, y, PIPE_Y + 4.2)); face.renderOrder = 3; scene.add(face);
-  let shown = -1, cur = EST.ambient;
+  let shown = -1;
   const A = v => (-225 + Math.min(150, Math.max(0, v)) / 150 * 270) * Math.PI / 180;   // 0 °C bottom-left → 150 °C bottom-right
-  return (target, dt) => {
-    cur += (target - cur) * Math.min(1, dt * 3);                                   // needle eases so the change is visible
-    const key = Math.round(cur * 2) / 2; if (key === shown) return; shown = key;
+  return cur => {
+    const key = cur; if (key === shown) return; shown = key;
     const g = c.getContext('2d'), m = 256; g.clearRect(0, 0, 512, 512);
     g.fillStyle = '#fbfcfd'; g.beginPath(); g.arc(m, m, 250, 0, 7); g.fill(); g.lineWidth = 12; g.strokeStyle = '#26323a'; g.stroke();
     for (const [a, b, col] of [[0, 40, '#2f7fd0'], [40, 70, '#f08a24'], [70, 150, '#d8322b']]) { g.beginPath(); g.arc(m, m, 205, A(a), A(b)); g.lineWidth = 26; g.strokeStyle = col; g.stroke(); }
@@ -637,6 +650,9 @@ const thermo = [tempGauge(632, 690, 'B1'), tempGauge(694, 690, 'B2')];          
 wire([[580, 585], [580, 690], [612, 690]]); wire([[652, 690], [674, 690]]); wire([[714, 690], [745, 690], [745, 585]]);
 wire([[845, 512], [845, 345], [877, 345]]); wire([[917, 345], [950, 345], [950, 512]]);   // V meter across the cooler
 const vDial = dial(897, 345, 'V');
+// Instrument line from the pressure card to the pit boundary.
+wire([[1000, 1108], [1000, 1155]]);
+boss(1000, 1155);
 [[580, 585], [745, 585], [845, 512], [950, 512]].forEach(([x, y]) => boss(x, y));
 probe(755, 440); probe(770, 585); probe(990, 512);                               // thermocouples (TC)
 checkValve(1595, 1020);
@@ -661,7 +677,7 @@ TAG = 'ext';
 const DUCT_Y = 20, AIU_X = 380, AIU_Y = 222, CLR_X = 465, CLR_Y = 100, KL_X = 535;   // AIU + cooler outside the engine room, right of 58   // client 8 Dec: section moved to the TOP, upside down (ulta), packed close above the circuit
 for (const n of ['J5', 'D1', 'D2', 'D3']) JUNCTIONS.add(n);
 Object.assign(FACE, { vmr: 24, ver: 24, kl: 27, aclr: 50 });
-pipe('vmr', 'J5', 'aiuQ', [[-440, DUCT_Y], [CLR_X, DUCT_Y]], 'room');   // client v2: M/R sits outside the engine-room box
+pipe('J5', 'vmr', 'aiuQ', [[CLR_X, DUCT_Y], [-440, DUCT_Y]], 'room');   // client v2: M/R sits outside the engine-room box
 pipe('aclr', 'J5', 'aiuQ', [[CLR_X, CLR_Y], [CLR_X, DUCT_Y]], 'room');
 pipe('J5', 'kl', 'aiuQ', [[CLR_X, DUCT_Y], [KL_X, DUCT_Y]], 'room');
 pipe('kl', 'D1', 'aiuQ', [[KL_X, DUCT_Y], [620, DUCT_Y]], 'room');
@@ -698,7 +714,7 @@ pipe('v58', 'K1', f => f.m3 + f.exq, [[196, TOP], [40, TOP]], 'dirty');
 pipe('K1', 'vexA', 'exq', [[40, TOP], [-20, TOP]], 'dirty');
 pipe('vexA', 'exb', 'exq', [[-20, TOP], [-110, TOP]], 'dirty');
 pipe('vexB', 'XJ', 'exq', [[-205, OUT_Y], [-260, OUT_Y]], 'dirty');
-pipe('XJ', 'out3', f => f.m3 + f.exq, [[-260, OUT_Y], [-260, 185], [-320, 185]], 'dirty');   // overboard
+pipe('XJ', 'out3', outletFlow, [[-260, OUT_Y], [-260, 185], [-320, 185]], 'dirty');   // overboard
 pipe('K1', 'v128', 'm3', [[40, TOP], [40, V128_Y]], 'dirty');
 pipe('v128', 'K2', 'm3', [[40, V128_Y], [40, SUC]], 'dirty');
 pipe('co2', 'v129', 'co2', [[184, SUC], [120, SUC]], 'room');   // ends just inside the engine-room box line
@@ -722,7 +738,7 @@ blower('exb', -110, TOP, 105, 'Exhaust Blower', tagged('ext', ([fx, fy, fh], [ax
 blower('std', -60, SUC, 105, 'Standard Blower 127', tagged('ext', ([fx, fy, fh], [ax, ay, ah]) => {
   pipe('std', 'T6', 'm3', [[fx, fy, fh], [fx, LOW, ah], [-160, LOW]], 'dirty');
 }), true);;
-plume(-322, 185, -1, 0, 'm3'); arrow(-345, 185, 'l', 'dirty', 'm3', 1); arrow(235, SUC, 'l', 'room', 'co2', 1);
+plume(-322, 185, -1, -.18, outletFlow); arrow(-345, 185, 'l', 'dirty', outletFlow, 1); arrow(235, SUC, 'l', 'room', 'co2', 1);
 { const g = new T.Group(); g.position.copy(P(-260, 215, SYM_Y)); scene.add(g); symLine(g, 0, 12, 0, -14, 3.5); symLine(g, 0, -16, -8, -5, 3.5); symLine(g, 0, -16, 8, -5, 3.5); }   // ↑ on the outlet
 symText('EXHAUST BLOWER', -110, TOP + 72, 15); symText('STANDARD BLOWER 127', -90, SUC + 80, 15);
 symText('FROM CARBON DIOXIDE', 118, SUC + 86, 13); symText('AIR PURIFICATION UNIT', 118, SUC + 107, 13);
@@ -794,7 +810,6 @@ function closeBlocker(p) {
     if (k === 'v109' && on.b1) return 'Stop Blower 1 before closing 109.';
     if (k === 'v110' && on.b2) return 'Stop Blower 2 before closing 110.';
     if (k === 'v122' && main) return 'Stop the running blower before closing 122.';
-    if ((k === 'v114' && !o.v117 || k === 'v117' && !o.v114) && main) return 'Stop the running blower before closing ' + NAMES[k] + ' — it is the only outlet.';
     if (k === 'v134' && on.bg && !f.g) return 'Stop the galley blower before closing 134.';
   } else if (p.type === 'flap') {
     if ((k === 'a' || k === 'b') && main && !(k === 'a' ? f.b : f.a)) return 'Stop the blowers before closing the last FLAP 103.';
@@ -804,12 +819,19 @@ function closeBlocker(p) {
 }
 const tapAt = {};
 function tap(id) {
-  const now = performance.now(); if (now - (tapAt[id] ?? -1e9) < 450) return; tapAt[id] = now;
+  const now = performance.now();
+  if (id !== 'v114' && id !== 'v117' && now - (tapAt[id] ?? -1e9) < 450) return;
+  tapAt[id] = now;
   const p = parts.get(id);
   if (!S.running) { warn('⚠ Circuit is OFF — choose a mode or press Start first.'); return; }
-  // Mode 1 last step: with 122 open, tapping an open 114 cracks it (part open) instead of closing it
-  if (mode && id === 'v114' && S.open.v114 && S.open.v122 && !crack114) { crack114 = true; p.wheelTarget = (p.openAngle + p.closedAngle) / 2; notify('Valve 114 · CRACKED OPEN', true); return; }
-  if (id === 'v114' && crack114) crack114 = false;
+  // The simulator cycles 114 through open, cracked and closed in every mode.
+  if (id === 'v114' && S.open.v114 && !crack114) {
+    crack114 = true;
+    p.wheelTarget = (p.openAngle + p.closedAngle) / 2;
+    drawModeBar();
+    notify('Valve 114 · CRACKED OPEN', true);
+    return;
+  }
   if (id === 'v126') { const open = !crack126; crack126 = open; S.open.v126 = open; p.wheelTarget = open ? (p.openAngle + p.closedAngle) / 2 : p.closedAngle; notify('Valve 126 · ' + (open ? 'CRACKED OPEN' : 'CLOSED'), true); setTimeout(() => checkStep(id, !open), 0); return; }
   if ((id === 'fa' || id === 'fb') && S.flap[p.key] && mode !== 4) { notify('103 stays open — it opens automatically' + (mode ? ' in Mode ' + mode : ' with Start'), true); return; }
   const wasOn = isOn(p);
@@ -817,14 +839,17 @@ function tap(id) {
     const store = p.type === 'valve' ? S.open : S.flap;
     if (store[p.key]) { const b = closeBlocker(p); if (b) { warn('⚠ ' + b); return; } }
     store[p.key] = !store[p.key];
+    if (id === 'v114') crack114 = false;
+    if (id === 'v114' || id === 'v117') drawModeBar();
     if (p.wheel) p.wheelTarget = store[p.key] ? p.openAngle : p.closedAngle; if (p.blade) p.bladeTarget = store[p.key] ? 0 : Math.PI / 2;
   } else if (p.type === 'blower') {
     if (!S.on[p.key] && !mode) { const m = missingFor(p.key); if (m.length) { warn('⚠ ' + p.title + ' cannot start — open ' + m.join(', ') + ' first.'); return; } }
     S.on[p.key] = !S.on[p.key];
+    if (id === 'b1' || id === 'b2') { if (S.on[id]) blowerEnabled = true; syncControls(); }
     if (S.on[p.key] && p.key !== 'bg' && !S.open.vin && !S.open.v117) setTimeout(() => S.on[p.key] && !S.open.vin && !S.open.v117 && warn('⚠ 118 is closed — the pit cannot draw fresh air.'), 1500);
   } else if (p.type === 'burner') {
-    if (!S.burn[p.key] && burnerT > 70) { warn('⚠ ' + p.title + ' stays OFF above 70 °C — bring the temperature down first.'); return; }
-    S.burn[p.key] = !S.burn[p.key]; if (S.burn[p.key]) burnCool = false;   // relit once it is back under 70 °C
+    S.burn[p.key] = !S.burn[p.key];
+    syncControls();
     const q = p.key === 'a' ? flows.qa : flows.qb;
     if (S.burn[p.key] && q <= 0) { warn('⚠ ' + p.title + ' is ON but has no air — open 122 and its FLAP 103, and run a blower.'); return; }
   }
@@ -851,12 +876,15 @@ const SPOTS = [
 }
 const startBtn = document.querySelector('#start'), resetBtn = document.querySelector('#reset');
 function allOff() {
+  pitReading = 0;
+  blowerEnabled = interlocking = false;
+  interlockSelection.b1 = interlockSelection.b2 = false;
   for (const k in S.open) S.open[k] = false; for (const k in S.flap) S.flap[k] = false; for (const k in S.on) S.on[k] = false; for (const k in S.burn) S.burn[k] = false;
   for (const p of parts.values()) { if (p.wheel) p.wheelTarget = p.closedAngle; if (p.blade) p.bladeTarget = Math.PI / 2; }
 }
 function showRunState() { startBtn.innerHTML = S.running ? '<span>Ⅱ</span> Pause' : '<span>▶</span> Start'; startBtn.setAttribute('aria-pressed', String(S.running)); }
-startBtn.addEventListener('click', () => { S.running = !S.running; if (!S.running) { allOff(); mode = 0; crack114 = crack126 = false; } else { S.flap.a = S.flap.b = true; for (const id of ['fa', 'fb']) parts.get(id).bladeTarget = 0; } showRunState(); });   // 103 opens automatically with Start     // Pause: everything closes and stops, as on screen 1
-resetBtn?.addEventListener('click', () => { S.running = false; mode = 0; crack114 = crack126 = false; allOff(); Object.assign(S.pit, initial().pit); showRunState(); notify('Circuit reset — all valves closed, H₂ cleared.', true); });
+startBtn.addEventListener('click', () => { S.running = !S.running; if (!S.running) { allOff(); mode = 0; crack114 = crack126 = false; } else { S.flap.a = S.flap.b = true; for (const id of ['fa', 'fb']) parts.get(id).bladeTarget = 0; } showRunState(); syncControls(); });   // 103 opens automatically with Start     // Pause: everything closes and stops, as on screen 1
+resetBtn?.addEventListener('click', () => { S.running = false; mode = 0; crack114 = crack126 = false; allOff(); Object.assign(S.pit, initial().pit); showRunState(); syncControls(); notify('Circuit reset — all valves closed, H₂ cleared.', true); });
 showRunState();
 
 
@@ -867,18 +895,46 @@ showRunState();
 .port-no{position:absolute;transform:translate(-50%,-50%);pointer-events:none;font:700 clamp(7px,calc(var(--k,1)*22px),36px)/1 Arial,sans-serif;color:#fff;background:#1d4f6e;border:2px solid #fff;border-radius:.5em;padding:.18em .42em;box-shadow:0 .15em .5em #0b2a3d55;white-space:nowrap;z-index:3}
 .port-no.dim{background:#6b8494}
 .vcard{position:absolute;font-family:Arial,sans-serif;color:#173f57;background:linear-gradient(180deg,#ffffffee,#eef5faee);border:1.5px solid #9dbcd2;border-radius:1em;box-shadow:0 .5em 1.6em #12405e26;pointer-events:auto;z-index:4}
+.vcard.vent-pressure{transform:translate(-50%,-100%);animation:none;pointer-events:none;text-align:center;
+ font-size:clamp(6px,calc(var(--k,1)*17px),24px);width:11.5em;padding:.55em .3em .7em;border-top:.32em solid #1f7fbf}
+.vent-pressure h3{margin:0;font-size:.93em;letter-spacing:.1em}
+.vent-pressure svg{display:block;width:8em;margin:.1em auto -.7em}
+.vent-pressure output{font:bold 1.85em/1 Arial;font-variant-numeric:tabular-nums}
+.vent-pressure small{font-size:1em;margin-left:.2em;font-weight:700}
 .btemp{transform:translate(-50%,-50%);font-size:clamp(6px,calc(var(--k,1)*13px),26px);width:15em;padding:.7em .9em .8em;text-align:center}
 .btemp h3,.modes h3{margin:0 0 .35em;font-size:.8em;letter-spacing:.14em;color:#3c6680}
 .btemp .tv{font:700 2em/1.1 Arial;color:#2f7fd0;transition:color .3s}.btemp .tv small{font-size:.45em;margin-left:.15em}
-.btemp .row{display:flex;gap:.4em;align-items:center;margin-top:.45em}.btemp input{flex:1;min-width:0;height:1.8em;margin:0;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;touch-action:none}
-.btemp input::-webkit-slider-runnable-track{height:.5em;border-radius:.3em;background:linear-gradient(90deg,#2f7fd0 0 26.7%,#f08a24 26.7% 46.7%,#d8322b 46.7% 100%)}
-.btemp input::-moz-range-track{height:.5em;border-radius:.3em;background:linear-gradient(90deg,#2f7fd0 0 26.7%,#f08a24 26.7% 46.7%,#d8322b 46.7% 100%)}
-.btemp input::-webkit-slider-thumb{-webkit-appearance:none;width:1.4em;height:1.4em;margin-top:-.45em;border-radius:50%;background:#fff;border:.18em solid #1d4f6e;box-shadow:0 .15em .45em #12405e55}
-.btemp input::-moz-range-thumb{width:1.05em;height:1.05em;border-radius:50%;background:#fff;border:.18em solid #1d4f6e;box-shadow:0 .15em .45em #12405e55}
-.btemp input:active::-webkit-slider-thumb{transform:scale(1.12)}
-.btemp button{width:2.3em;height:2.3em;border-radius:.6em;border:1px solid #a9c4d6;background:#fff;font:700 1.1em/1 Arial;color:#1d4d6b;padding:0}
-.btemp .scale{display:flex;height:.45em;border-radius:.3em;overflow:hidden;margin-top:.5em}.btemp .scale i{flex:40}.btemp .scale i:nth-child(2){flex:30}.btemp .scale i:nth-child(3){flex:50}
-.btemp .lg{display:flex;justify-content:space-between;font-size:.68em;color:#56778c;margin-top:.2em}
+#circuit{container-type:inline-size}
+body.vent-compact .zoom-ctl{bottom:136px;right:10px}
+@media(max-height:490px){body.vent-compact .zoom-ctl{flex-direction:row;align-items:center;bottom:126px;gap:3px}
+ body.vent-compact .zoom-ctl button{width:36px;height:36px}}
+.vent-controls{position:absolute;z-index:5;left:clamp(8px,1.5cqw,36px);top:50%;transform:translateY(-50%);width:clamp(184px,16cqw,272px);display:grid;gap:clamp(8px,2vh,24px);font:600 clamp(14px,1.1cqw,21px)/1.2 Arial,sans-serif;color:#102e58;max-height:96%;overflow:auto;touch-action:pan-y}
+.vent-controls section{background:#ffffffed;border:1px solid #bacde3;box-shadow:0 3px 10px #0c356312;border-radius:14px;padding:6px}
+.vent-controls button{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;padding:8px;border:0;border-radius:9px;min-height:46px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.vent-controls button:disabled{opacity:.58;cursor:default}
+.vent-controls button:hover:not(:disabled){background:#e9f1fb}
+.vent-controls [role=switch] span{display:flex;gap:5px;align-items:center;background:#e5ebf2;color:#48596f;border-radius:20px;padding:6px 8px;font:700 .82em Arial}
+.vent-controls [role=switch] span:before{content:'';width:12px;height:12px;background:currentColor;border-radius:50%}
+.vent-controls [aria-checked=true] span{background:#d8f4e5;color:#087348;flex-direction:row-reverse}
+.heat-status{display:flex;justify-content:space-between;align-items:center;margin:0 9px 6px;color:#506782}
+.heat-status strong{font:700 1.4em Arial;color:#1766a5}
+.heat-track{height:5px;margin:0 9px 10px;background:#e0e8f2;border-radius:6px;overflow:hidden}
+.heat-track i{display:block;width:0;height:100%;transition:width .1s linear}
+.fan-options:not([hidden]){display:flex;gap:5px;margin-top:4px}
+.fan-options button{justify-content:center;border:1px solid #b5cae0;background:#f3f7fd;font-size:.9em;padding:4px}
+.fan-options button[aria-pressed=true]{color:white;background:#087348;border-color:#087348}
+@container (max-width:740px){
+ .vent-controls{top:auto;bottom:6px;left:1%;transform:none;width:98%;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:4px;font-size:12px}
+ .vent-controls section{padding:3px;border-radius:10px}
+ .vent-controls button{padding:3px;gap:3px;flex-wrap:wrap;justify-content:center;text-align:center}
+ .vent-controls [role=switch] span{padding:4px 6px}
+ .vent-controls [role=switch] span:before{width:8px;height:8px}
+ .heat-status{margin:3px;flex-wrap:wrap}
+ .heat-track{margin:4px}
+ .fan-options button{min-width:0;min-height:36px}
+ #circuit #viewport,#circuit #labels{bottom:118px}
+}
+
 .modes{transform:translate(-50%,-50%);font-size:clamp(7px,calc(var(--k,1)*14px),26px);width:27em;padding:.8em 1em 1em}
 .modes .tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:.35em;margin-bottom:.6em}
 .modes .tabs button{min-height:3.2em;border-radius:.6em;border:1px solid #a9c4d6;background:#fff;color:#1d4d6b;font:700 .82em/1.15 Arial;padding:.2em}
@@ -950,7 +1006,15 @@ function pin(el, x, y) { labelsRoot.append(el); const a = { el, x, y }; anchored
 const PORTS = [['v58', '58', 196, 398], ['fa', '103', 490, 398], ['fb', '103', 490, 628], ['v109', '109', 1140, 378], ['v110', '110', 1150, 708],
   ['v114', '114', 1580, 408], ['v117', '117', 1500, 960], ['vin', '118', 1688, 950], ['v122', '122', 440, 1055], ['v123', '123', 222, 1000],
   ['v134', '134', 575, 1045], ['fg', 'Galley flap', 605, 785], [null, '101', 340, 936], ['v124', '124', -325, LOW - 45], ['v125', '125', -305, 430], ['v126', '126', -112, LOW + 95], ['v128', '128', 88, V128_Y], ['v129', '129', 120, SUC - 48]];
-for (const [id, n, x, y] of PORTS) { const el = document.createElement('div'); el.className = 'port-no'; el.textContent = n; pin(el, x, y).port = id; }
+for (const [id, n, x, y] of PORTS) {
+  const el = document.createElement('div');
+  el.className = 'port-no'; el.textContent = n; pin(el, x, y).port = id;
+  if (['v114', 'v117', 'vin'].includes(id)) {
+    el.style.pointerEvents = 'auto';
+    el.style.cursor = 'pointer';
+    el.onclick = () => parts.get(id).button.click();
+  }
+}
 // Client, 6 Dec 2026: the "Galley flap" name shows only while the pointer is over the flap (or for a moment after a tap).
 {
   const tag = [...document.querySelectorAll('.port-no')].find(e => e.textContent === 'Galley flap'), btn = parts.get('fg')?.button;
@@ -965,18 +1029,130 @@ for (const [id, n, x, y] of PORTS) { const el = document.createElement('div'); e
   }
 }
 
-// ---- burner temperature box: blue below 40 °C, orange 40–70 °C, red above 70 °C
-let burnerT = 30, burnerF = 30, burnFade = 1, burnCool = false, setBurner = null;   // burnCool: over 70 °C the burners wind down gradually (as Circuit 1's pit pressure bleeds off)
-const BURN_COL = t => t < 40 ? new T.Color('#2f7fd0') : t <= 70 ? new T.Color('#f08a24') : new T.Color('#d8322b');
-const BURN_CSS = t => t < 40 ? '#2f7fd0' : t <= 70 ? '#e07b14' : '#d8322b';
-{
-  const el = document.createElement('div'); el.className = 'vcard btemp'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Burner temperature');
-  el.innerHTML = '<h3>BURNER TEMPERATURE</h3><div class="tv"><span>30</span><small>°C</small></div><div class="row"><button type="button" aria-label="Lower temperature">−</button><input type="range" min="0" max="150" step="1" value="30" aria-label="Burner temperature, °C"><button type="button" aria-label="Raise temperature">+</button></div><div class="scale"><i style="background:#2f7fd0"></i><i style="background:#f08a24"></i><i style="background:#d8322b"></i></div><div class="lg"><span>&lt;40 blue</span><span>40–70 orange</span><span>&gt;70 red</span></div>';
-  const [minus, plus] = el.querySelectorAll('button'), slider = el.querySelector('input'), tv = el.querySelector('.tv');
-  const num = tv.querySelector('span'); const set = (v, auto = false) => { const before = burnerT; if (!auto) burnerF = Math.max(0, Math.min(150, v)); burnerT = Math.max(0, Math.min(150, Math.round(v))); slider.value = burnerT; num.textContent = burnerT; tv.style.color = BURN_CSS(burnerT); if (!auto && burnerT > 70 && !burnCool) { burnCool = true; S.burn.a = S.burn.b = false; warn('⚠ Burner temperature above 70 °C — the H₂ burners are winding down; the temperature falls gradually.'); } else if (!auto && burnerT <= 70) burnCool = false; if (before !== burnerT) { num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop'); } };
-  slider.addEventListener('input', () => set(+slider.value)); minus.onclick = () => set(burnerT - 5); plus.onclick = () => set(burnerT + 5);
-  pin(el, 1157, 900); set(30); setBurner = set;   // client: in the open space under the blowers, clear of 110 and the pipes
+// Circuit 2 side controls share the drawing's blower and burner state.
+let heaterStart = null, burnerT = 0, heating = false;
+let blowerEnabled = false, interlocking = false;
+const interlockSelection = { b1: false, b2: false };
+function blowerOptions(id, label) {
+  return `<div class="fan-options" id="${id}" role="group" aria-label="${label}" hidden>
+    <button type="button" data-fan="b1">Blower 1</button>
+    <button type="button" data-fan="b2">Blower 2</button>
+  </div>`;
 }
+const controls = document.createElement('div');
+controls.className = 'vent-controls';
+controls.setAttribute('role', 'group');
+controls.setAttribute('aria-label', 'Ventilation controls');
+controls.innerHTML = `
+  <section><button type="button" role="switch" data-switch="blowers" aria-controls="blower-options">Blowers<span></span></button>
+    ${blowerOptions('blower-options', 'Blower controls')}
+  </section>
+  <section><button type="button" role="switch" data-switch="burner">Burner<span></span></button>
+    <div class="heat-status"><strong>0°C</strong><small>Off</small></div>
+    <div class="heat-track"><i></i></div>
+  </section>
+  <section><button type="button" role="switch" data-switch="interlock" aria-controls="interlock-options">Interlocking switch<span></span></button>
+    ${blowerOptions('interlock-options', 'Interlocking selections')}
+  </section>`;
+circuit.append(controls);
+const [blowerSwitch, burnerSwitch, lockSwitch] = controls.querySelectorAll('[role=switch]');
+const [fanOptions, lockOptions] = controls.querySelectorAll('.fan-options');
+const tempValue = controls.querySelector('strong'), tempStatus = controls.querySelector('small');
+const heatBar = controls.querySelector('.heat-track i');
+const temperatureCard = document.createElement('div');
+temperatureCard.className = 'vcard btemp';
+temperatureCard.innerHTML = '<h3>BURNER TEMPERATURE</h3><div class="tv"><span>0</span><small>°C</small></div>';
+const digits = temperatureCard.querySelector('.tv span');
+pin(temperatureCard, 1320, 900);
+
+// Display-only simulation. Use the cell preview's nominal pressure per full-speed blower.
+const pitMeter = document.createElement('div');
+pitMeter.className = 'vcard vent-pressure';
+const marks = Array.from({length: 13}, (_, i) =>
+  `<line transform="rotate(${-135 + 22.5*i} 60 60)" x1="60" y1="12" x2="60" y2="${i%3 ? 16 : 21}" stroke-width="${i%3 ? 1.5 : 2.5}"/>`).join('');
+pitMeter.innerHTML = `<h3>PIT PRESSURE</h3>
+<svg viewBox="0 0 120 120" aria-hidden="true">
+  <circle cx="60" cy="60" r="57" fill="#f7fafc" stroke="#9db6c8" stroke-width="2"/>
+  <path d="M23.23 96.77 A52 52 0 1 1 96.77 96.77" stroke="#2c87cf" stroke-width="6" fill="none"/>
+  <g stroke="#24506b">${marks}</g>
+  <g text-anchor="middle" fill="#24506b" font-size="12" font-weight="bold">
+    <text x="37" y="87">0</text><text x="60" y="34">0.15</text><text x="83" y="87">0.3</text>
+  </g>
+  <line class="needle" x1="60" y1="60" x2="60" y2="17" stroke="#173f57" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="60" cy="60" r="5" fill="#173f57"/>
+</svg><output aria-live="off" aria-label="Simulated pit pressure in kilograms per square centimetre">0.000</output><small>kg/cm²</small>`;
+pin(pitMeter, 1000, 1110);
+const pressureOutput = pitMeter.querySelector('output'), pressureNeedle = pitMeter.querySelector('.needle');
+let pitReading = 0, shownPressure = '';
+function updatePitMeter(dt) {
+  const target = .145 * ((S.on.b1 ? S.set.b1 : 0) + (S.on.b2 ? S.set.b2 : 0));
+  const tau = target > pitReading ? SPIN_UP_S : COAST_S;
+  pitReading += (target - pitReading) * (1 - Math.exp(-dt / tau));
+  const value = pitReading.toFixed(3);
+  if (shownPressure === value) return;
+  pressureOutput.value = shownPressure = value;
+  pressureNeedle.setAttribute('transform', `rotate(${-135 + Number(value) / .3 * 270} 60 60)`);
+}
+
+const burnerEnabled = () => S.burn.a || S.burn.b;
+const burnerReading = key => S.burn[key] ? burnerT : 0;
+
+function updateHeater(now) {
+  const reading = heaterReading(heaterStart === null ? null : now - heaterStart);
+  heating = reading.heating;
+  if (tempStatus.textContent !== reading.state) tempStatus.textContent = reading.state;
+  if (burnerT === reading.temperature) return;
+  burnerT = reading.temperature;
+  tempValue.textContent = burnerT + '°C';
+  digits.textContent = burnerT;
+  const color = burnerT < 40 ? '#1766a5' : '#b35709';
+  tempValue.style.color = digits.parentElement.style.color = heatBar.style.background = color;
+  heatBar.style.width = (100 * burnerT / 70) + '%';
+}
+function syncControls() {
+  const now = performance.now();
+  if (!burnerEnabled()) heaterStart = null;
+  else if (heaterStart === null) heaterStart = now;
+  updatePitMeter(0);
+  updateHeater(now);
+  const active = [blowerEnabled, burnerEnabled(), interlocking];
+  [blowerSwitch, burnerSwitch, lockSwitch].forEach((button, i) => {
+    button.disabled = !S.running;
+    button.setAttribute('aria-checked', String(active[i]));
+    button.querySelector('span').textContent = active[i] ? 'ON' : 'OFF';
+  });
+  fanOptions.hidden = !blowerEnabled;
+  lockOptions.hidden = !interlocking;
+  for (const b of fanOptions.children) b.setAttribute('aria-pressed', String(S.on[b.dataset.fan]));
+  for (const b of lockOptions.children) b.setAttribute('aria-pressed', String(interlockSelection[b.dataset.fan]));
+}
+blowerSwitch.onclick = () => {
+  blowerEnabled = !blowerEnabled;
+  if (!blowerEnabled) {
+    for (const id of ['b1', 'b2']) if (S.on[id]) { tapAt[id] = -Infinity; tap(id); }
+  }
+  syncControls();
+};
+burnerSwitch.onclick = () => {
+  S.burn.a = S.burn.b = !burnerEnabled();
+  syncControls();
+};
+lockSwitch.onclick = () => {
+  interlocking = !interlocking;
+  if (!interlocking) interlockSelection.b1 = interlockSelection.b2 = false;
+  syncControls();
+};
+for (const b of lockOptions.children) b.onclick = () => {
+  const id = b.dataset.fan;
+  interlockSelection[id] = !interlockSelection[id];
+  syncControls();
+};
+for (const b of fanOptions.children) b.onclick = () => {
+  const id = b.dataset.fan;
+  tapAt[id] = -Infinity;
+  parts.get(id).button.click();
+};
+syncControls();
 // Realistic burner unit seen from above: brushed-steel housing with bolts, a glass inspection window over the
 // catalyst bed with live flames, and a digital temperature display. Flame colour follows the client's bands:
 // small blue flames below 40 °C, orange flames 40–70 °C, tall red-yellow flames above 70 °C.
@@ -994,7 +1170,8 @@ const steelSheet = (() => {                            // brushed steel, drawn o
   return c;
 })();
 function burnerLook(p, dt) {
-  const band = burnCool && burnFade < .04 ? 3 : burnerT < 40 ? 0 : burnerT <= 70 ? 1 : 2, fx = BAND_FX[band], now = performance.now(), fade = burnCool ? burnFade : 1;
+  const active = S.burn[p.key] && heating;
+  const band = !active ? 3 : burnerT < 40 ? 0 : 1, fx = BAND_FX[band], now = performance.now(), fade = active ? 1 : 0;
   p.mat.color.set('#59646a'); p.mat.emissive.set(fx.mid); p.mat.emissiveIntensity = [0, .12, .28, 0][band] * fade;
   p.glow.material.color.set(fx.mid); p.glow.material.opacity = [.05, .22, .42, 0][band] * fade * (.85 + .15 * Math.sin(now / 160));
   const f = p.face; if (!f || now - (f.at || 0) < 70) return; f.at = now;      // ~14 fps flame animation
@@ -1026,7 +1203,7 @@ function burnerLook(p, dt) {
   R(wx, wy, ww, wh, 18); g.fillStyle = glass; g.fill(); g.lineWidth = 10; g.strokeStyle = '#2a3236'; g.stroke();
   // digital temperature display
   const dx = W / 2 - 150, dy = 328, dw = 300, dh = 104; R(dx, dy, dw, dh, 12); g.fillStyle = '#0b0f11'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#2a3236'; g.stroke();
-  g.textAlign = 'center'; g.fillStyle = fx.led; g.shadowColor = fx.led; g.shadowBlur = 18; g.font = 'bold 74px "Courier New", monospace'; g.fillText(burnerT + '°C', W / 2 - 18, dy + dh / 2 + 4);
+  g.textAlign = 'center'; g.fillStyle = fx.led; g.shadowColor = fx.led; g.shadowBlur = 18; g.font = 'bold 74px "Courier New", monospace'; g.fillText(burnerReading(p.key) + '°C', W / 2 - 18, dy + dh / 2 + 4);
   g.shadowBlur = 0; g.font = 'bold 22px Arial'; g.fillText(fx.word, dx + dw - 40, dy + 24);
   f.tex.needsUpdate = true;
 }
@@ -1041,8 +1218,8 @@ function infoCard(title, text, rows) {
 }
 const tempWord = t => t < 40 ? 'Blue · below 40 °C' : t <= 70 ? 'Orange · 40–70 °C' : 'Red · above 70 °C';
 const MORE_INFO = [
-  ['h1', 572, 400, () => infoCard('H₂ burner 1', 'Catalytic hydrogen burner. Pit air passes through it after FLAP 103 and the hydrogen given off by the batteries is recombined with oxygen, which heats the air.', () => [['Set temperature', burnerT + ' °C'], ['Colour', tempWord(burnerT)], ['Air through it', Math.round(flows.qa) + ' m³/h'], ['Flap 103', S.flap.a ? 'OPEN' : 'CLOSED']])],
-  ['h2', 582, 545, () => infoCard('H₂ burner 2', 'Second catalytic hydrogen burner, in parallel with burner 1 behind its own FLAP 103.', () => [['Set temperature', burnerT + ' °C'], ['Colour', tempWord(burnerT)], ['Air through it', Math.round(flows.qb) + ' m³/h'], ['Flap 103', S.flap.b ? 'OPEN' : 'CLOSED']])],
+  ['h1', 572, 400, () => infoCard('H₂ burner 1', 'Catalytic hydrogen burner. Pit air passes through it after FLAP 103 and the hydrogen given off by the batteries is recombined with oxygen, which heats the air.', () => [['Temperature', burnerReading('a') + ' °C'], ['Colour', S.burn.a && burnerT > 0 ? tempWord(burnerT) : 'Off'], ['Air through it', Math.round(flows.qa) + ' m³/h'], ['Flap 103', S.flap.a ? 'OPEN' : 'CLOSED']])],
+  ['h2', 582, 545, () => infoCard('H₂ burner 2', 'Second catalytic hydrogen burner, in parallel with burner 1 behind its own FLAP 103.', () => [['Temperature', burnerReading('b') + ' °C'], ['Colour', S.burn.b && burnerT > 0 ? tempWord(burnerT) : 'Off'], ['Air through it', Math.round(flows.qb) + ' m³/h'], ['Flap 103', S.flap.b ? 'OPEN' : 'CLOSED']])],
   ['clr', 960, 470, () => infoCard('Cooler', 'Air cooler after the burners. It takes the heat added by the burners back out before the air reaches blowers 1 and 2 (valves 109 / 110).', () => [['Air through it', Math.round(flows.qm) + ' m³/h'], ['Outlet temperature', Math.round(S.pit.Tcool) + ' °C'], ['Air velocity (V)', flows.velocity.toFixed(1) + ' m/s']])],
   ['flt', 440, 720, () => infoCard('Filter', 'Filter on the suction line after valve 122. It cleans the pit air before the H₂ burners.', () => [['Valve 122', S.open.v122 ? 'OPEN' : 'CLOSED'], ['Air through it', Math.round(flows.qm) + ' m³/h']])]
 ].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; });
@@ -1075,13 +1252,13 @@ const MODE4 = [['Open 118', () => S.open.vin, ['vin']], ['Open 123', () => S.ope
 const MODES = {
   3: { name: 'Supply & exhaust', title: 'Mode 3 · Ventilation of battery by supply and exhaust blower', steps: MODE3, note: 'In the tubes 250 L/min · out 50 L/min' },
   4: { name: 'Standard blower', title: 'Mode 4 · Ventilation of battery by standard blower', steps: MODE4 },
-  1: { name: 'Closed', title: 'Mode 1 · Ventilation of battery in closed', steps: MODE1 },
+  1: { name: 'Closed cycle', title: 'Mode 1 · Ventilation of battery (closed cycle)', steps: MODE1 },
   2: { name: 'Into compt', title: 'Mode 2 · Ventilation of battery into compartment', steps: [...MODE1, ['Open 118 — air from outside', () => S.open.vin, ['vin']]] },
-  5: { name: 'Urgent dive', title: 'Mode 5 · Ventilation of battery during urgent dive', steps: [...MODE1, ['Open 134', () => S.open.v134, ['v134']], ['Start the galley blower', () => S.on.bg, ['bg']]] }
+  5: { name: 'Mixed Regime', title: 'Mode 5 · Ventilation of battery during urgent dive (Mixed Regime)', steps: [...MODE1, ['Open 134', () => S.open.v134, ['v134']], ['Start the galley blower', () => S.on.bg, ['bg']]] }
 };
 function progress() { const st = MODES[mode]?.steps || []; let i = 0; while (i < st.length && st[i][1]()) i++; return { st, i }; }
 function chooseMode(m) {
-  mode = m; crack114 = crack126 = false; modeWarned = ''; allOff(); S.running = true; showRunState();
+  mode = m; crack114 = crack126 = false; modeWarned = ''; allOff(); S.running = true; showRunState(); syncControls();
   if (m !== 4) { S.flap.a = S.flap.b = true; for (const id of ['fa', 'fb']) parts.get(id).bladeTarget = 0; }      // 103 opens (Modes 1, 2, 3, 5), all other ports shut
   notify(MODES[m].title + (m === 4 ? ' — all ports closed' : ' — 103 opened, all other ports closed'), true); drawModes(); drawModeBar();
   document.querySelectorAll('.port-no').forEach((el, i) => { if (PORTS[i][0] === 'fa' || PORTS[i][0] === 'fb') { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } });
@@ -1092,7 +1269,7 @@ const tapTips = [];
 function drawModes() {
   const { st, i } = progress(), m = MODES[mode]; modesEl.style.display = m ? '' : 'none';
   const tab = (k, name, dis) => '<button type="button" data-m="' + k + '"' + (mode == k ? ' class="on"' : '') + (dis ? ' disabled title="Comes with the engine-room section"' : '') + '>Mode ' + k + '<small>' + name + '</small></button>';
-  let html = '<h3>BATTERY PIT VENTILATION' + (m ? ' · MODE ' + mode : '') + '</h3>';
+  let html = '<h3>BATTERY VENTILATION SYSTEMS' + (m ? ' · MODE ' + mode : '') + '</h3>';
   if (!S.running) html += '<div class="hint">Press ▶ Start, then choose a mode (1–5) at the top of the screen.</div>';
   else if (!m) html += '<div class="hint">Choose a mode at the top of the screen: Mode 1, 2, 3, 4 or 5.</div>';
   else {
@@ -1129,7 +1306,7 @@ function checkStep(id, wasOn) {
 }
 const USES = { 3: ['fa', 'fb', 'vin', 'v123', 'v58', 'v125', 'v126', 'v128'], 4: ['vin', 'v123'], 1: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122'], 2: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'vin'], 5: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'v134'] };
 const modeBar = document.createElement('div'); modeBar.className = 'mode-bar'; modeBar.setAttribute('role', 'toolbar'); modeBar.setAttribute('aria-label', 'Ventilation mode');
-modeBar.innerHTML = '<div class="ml">VENTILATION<br>MODE</div><div class="seg">' + [[1, 'Closed'], [2, 'Into compartment'], [3, 'Supply & exhaust'], [4, 'Standard blower'], [5, 'Urgent dive']].map(([k, n]) => '<button type="button" data-m="' + k + '"' + (MODES[k] ? '' : ' class="soon"') + '><b>' + k + '</b><span>Mode ' + k + '<small>' + n + '</small></span></button>').join('') + '</div>';
+modeBar.innerHTML = '<div class="ml">VENTILATION<br>MODE</div><div class="seg">' + [[1, 'Closed cycle'], [2, 'Into compartment'], [3, 'Supply & exhaust'], [4, 'Standard blower'], [5, 'Mixed Regime']].map(([k, n]) => '<button type="button" data-m="' + k + '"' + (MODES[k] ? '' : ' class="soon"') + '><b>' + k + '</b><span>Mode ' + k + '<small>' + n + '</small></span></button>').join('') + '</div>';
 const MB_AT = { normal: [-40, 775], ext: [2085, 820] }, modeAnchor = pin(modeBar, ...MB_AT.normal);
 modeBar.querySelectorAll('button').forEach(b => b.onclick = () => { const k = +b.dataset.m; if (!MODES[k]) { notify('Mode ' + k + ' will be added with the engine-room section.', true); return; } chooseMode(k); });
 function setExt(on) {
@@ -1141,7 +1318,7 @@ function setExt(on) {
 }
 // Client: on this screen the modes are chosen from a selector in the header (the floating mode card is not shown).
 const modeSel = document.createElement('label'); modeSel.className = 'mode-select';
-modeSel.innerHTML = '<span>MODE</span><select aria-label="Ventilation mode"><option value="">Select mode…</option>' + [[1, 'Closed'], [2, 'Into compartment'], [3, 'Supply & exhaust'], [4, 'Standard blower'], [5, 'Urgent dive']].map(([k, n]) => '<option value="' + k + '">Mode ' + k + ' · ' + n + '</option>').join('') + '</select>';
+modeSel.innerHTML = '<span>MODE</span><select aria-label="Ventilation mode"><option value="">Select mode…</option>' + [[1, 'Closed cycle'], [2, 'Into compartment'], [3, 'Supply & exhaust'], [4, 'Standard blower'], [5, 'Mixed Regime']].map(([k, n]) => '<option value="' + k + '">Mode ' + k + ' · ' + n + '</option>').join('') + '</select>';
 document.querySelector('header .top-actions')?.prepend(modeSel);
 const modeSelect = modeSel.querySelector('select');
 modeSelect.addEventListener('change', () => { if (modeSelect.value) chooseMode(+modeSelect.value); });
@@ -1175,6 +1352,9 @@ function drawModeBar() {
   const use = USES[mode] || null;
   document.querySelectorAll('.port-no').forEach((el, i) => {
     const [id, n] = PORTS[i], part = id && parts.get(id), on = !!(part && S.running && isOn(part)), cr = on && ((id === 'v114' && crack114) || (id === 'v126' && crack126));
+    if (id === 'v114' || id === 'v117' || id === 'vin') {
+      part.button.setAttribute('aria-pressed', cr ? 'mixed' : String(on));
+    }
     el.classList.toggle('use', !!use && use.includes(id)); el.classList.toggle('dim', !!use && !use.includes(id));
     el.classList.toggle('is-open', on && !cr); el.classList.toggle('is-crack', cr);
     const html = n + (cr ? '<em>CRACKED</em>' : on ? '<em>OPEN</em>' : '');
@@ -1191,14 +1371,25 @@ function layout() {
   const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
   if (renderer.getPixelRatio() !== sharpRatio()) renderer.setPixelRatio(sharpRatio());
   renderer.setSize(w, h);
-  let [PW, PH, cx, cz] = extOn ? [2340, 1600, 795 - 1000, 735 - 786] : [1940, 1340, 990 - 1000, 895 - 786]; const aspect = w / h;
+  let [PW, PH, cx, cz] = extOn ? [2340, 1600, 795 - 1000, 735 - 786] : [1940, 1340, 990 - 1000, 895 - 786];
+  document.body.classList.toggle('vent-compact', circuit.clientWidth <= 740);
+  const margin = controls.offsetWidth + controls.offsetLeft + 10;
+  const left = circuit.clientWidth > 740 ? margin : 0;
+  const aspect = (w - left) / h;
   PW += 90 + fitPad.l + fitPad.r; PH += 110 + fitPad.t + fitPad.b; cx += (fitPad.r - fitPad.l) / 2; cz += (fitPad.b - fitPad.t) / 2;   // room for labels that stick out past the drawing
   let hw, hh; if (aspect > PW / PH) { hh = PH / 2; hw = hh * aspect; } else { hw = PW / 2; hh = hw / aspect; }
+  // Reserve a left strip for the switches without moving the touch targets off the model.
+  const reserve = left * hh / h;
+  hw += reserve;
+  cx -= reserve;
   const hw0 = hw, hh0 = hh; hw /= Z.z; hh /= Z.z; Z.px = Math.max(-hw0 * (1 - 1 / Z.z), Math.min(hw0 * (1 - 1 / Z.z), Z.px)); Z.py = Math.max(-hh0 * (1 - 1 / Z.z), Math.min(hh0 * (1 - 1 / Z.z), Z.py));   // zoom / pan
   Object.assign(camera, { left: cx + Z.px - hw, right: cx + Z.px + hw, top: -(cz + Z.py) + hh, bottom: -(cz + Z.py) - hh }); camera.updateProjectionMatrix(); backdrop.fit();
   pxPerUnit = h / (2 * hh);
+  // Keep full-width targets but split their shared edge halfway between 117 and 118.
+  const shift = Math.max(0, (44 - (parts.get('vin').x - parts.get('v117').x) * pxPerUnit) / 2);
   for (const p of parts.values()) {
-    const [sx, sy] = screenPoint(p.x, p.y), s = Math.max(44, p.size * pxPerUnit);
+    const [x, sy] = screenPoint(p.x, p.y), s = Math.max(44, p.size * pxPerUnit);
+    const sx = x + (p.id === 'v117' ? -shift : p.id === 'vin' ? shift : 0);
     Object.assign(p.button.style, { left: sx + 'px', top: sy + 'px', width: s + 'px', height: s + 'px', minWidth: '44px', minHeight: '44px' });
   }
   for (const o of SPOTS) { const [sx, sy] = screenPoint(o.x, o.y, 80); Object.assign(o.button.style, { left: sx + 'px', top: sy + 'px' }); }
@@ -1225,7 +1416,7 @@ function fitToLabels() {
     const c = circuit.getBoundingClientRect(), o = { l: 0, r: 0, t: 0, b: 0 }, M = 14;
     for (const e of circuit.querySelectorAll('#labels > *')) {
       if (e.offsetParent === null) continue; const r = e.getBoundingClientRect(); if (!r.width) continue;
-      o.l = Math.max(o.l, c.left + M - r.left); o.r = Math.max(o.r, r.right - (c.right - M)); o.t = Math.max(o.t, c.top + M - r.top); o.b = Math.max(o.b, r.bottom - (c.bottom - M));
+      o.l = Math.max(o.l, c.left + M + (circuit.clientWidth > 740 ? controls.offsetLeft + controls.offsetWidth : 0) - r.left); o.r = Math.max(o.r, r.right - (c.right - M)); o.t = Math.max(o.t, c.top + M - r.top); o.b = Math.max(o.b, r.bottom - (c.bottom - M));
     }
     if (o.l + o.r + o.t + o.b < 1) break;
     const k = 1 / pxPerUnit; for (const s of 'lrtb') fitPad[s] += o[s] * k * 1.05; layout();
@@ -1254,10 +1445,12 @@ function frame(now) {
   flows.m3 = S.on.std && path3 ? 250 * sp('std') : 0; flows.ex = flows.m3 && crack126 ? 50 : 0; flows.co2 = S.on.std && S.open.v129 ? 120 * sp('std') : 0;
   flows.exq = S.on.exb && S.open.vexA && S.open.vexB && S.open.v58 && S.open.v123 ? 200 * sp('exb') : 0; flows.aiuQ = S.on.aiu && S.open.kl ? 250 * sp('aiu') : 0;
   if (crack114 && S.open.v114 && S.open.v117) { flows.toCompt = flows.qm * .2; flows.recirc = flows.qm - flows.toCompt; }
-  stepPit(S.pit, flows, S.running ? dt * SIM_SPEED / 3600 : 0, dt, S.running, S.burn);
-  burnFade += ((burnCool ? 0 : 1) - burnFade) * (1 - Math.exp(-dt / 1.6));   // flames shrink away over a few seconds, not at once
-  if (burnCool && burnerF > 30.4) { burnerF = 30 + (burnerF - 30) * Math.exp(-dt * .12); if (Math.round(burnerF) !== burnerT) setBurner(burnerF, true); }   // then the temperature eases back down
-  S.pit.Ta = S.pit.Tb = burnerT;            // the burners run at the temperature set in the box
+  updatePitMeter(dt);
+  updateHeater(now);
+  const litBurners = { a: heating && S.burn.a, b: heating && S.burn.b };
+  stepPit(S.pit, flows, S.running ? dt * SIM_SPEED / 3600 : 0, dt, S.running, litBurners);
+  S.pit.Ta = burnerReading('a');
+  S.pit.Tb = burnerReading('b');
   reach();
 
   // pipes and arrows
@@ -1276,7 +1469,7 @@ function frame(now) {
     if (p.wheel) p.wheel.rotation.y += (p.wheelTarget - p.wheel.rotation.y) * Math.min(1, dt * 6);
     if (p.blade) p.blade.rotation.y += (p.bladeTarget - p.blade.rotation.y) * Math.min(1, dt * 6);
     if (p.type === 'burner') {
-      const T0 = burnerT, k = Math.min(1, Math.max(0, (T0 - 40) / 80));
+      const T0 = heating ? burnerReading(p.key) : 0, k = Math.min(1, Math.max(0, (T0 - 40) / 80));
       burnerLook(p, dt); p.ember.material.opacity = 0;
       const lit = Math.min(1, Math.max(0, (k - .08) / .6)), t = now / 1000;
       for (const n of p.nozzles) {                                                   // each flame flickers on its own
@@ -1285,10 +1478,10 @@ function frame(now) {
         n.f.position.x = n.x0 + Math.sin(t * 7 + n.ph) * .8;
       }
     }
-    const target = !S.running ? LAMP_IDLE : isOn(p) ? (p.lamp.on || LAMP_ON) : LAMP_OFF;
+    const target = !S.running ? LAMP_IDLE : (p.type === 'burner' ? litBurners[p.key] : isOn(p)) ? (p.lamp.on || LAMP_ON) : LAMP_OFF;
     p.lamp.color.lerp(target, Math.min(1, dt * 8)); p.lamp.ring.material.color.copy(p.lamp.color); p.lamp.glow.material.color.copy(p.lamp.color);
   }
-  thermo[0](burnerT, dt); thermo[1](burnerT, dt); vDial(flows.velocity * 30);       // burner 2 in (pit air) / out; V across the cooler
+  thermo[0](S.pit.Ta); thermo[1](S.pit.Tb); vDial(flows.velocity * 30);       // burner 2 in (pit air) / out; V across the cooler
   filterCol.lerp(!S.running ? FILTER_IDLE : S.open.v122 ? LAMP_ON : LAMP_OFF, Math.min(1, dt * 6));
   filterBox.face.color.copy(filterCol); filterBox.side.color.copy(filterCol).multiplyScalar(.7);
   for (const pl of plumes) plumeUpdate(pl, dt, flowOf(pl.key));
@@ -1316,11 +1509,11 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
 {
   // Client, 6 Dec 2026: the mode buttons carry the full mode names.
   const M = {
-    1: { name: 'Ventilation of battery in closed.', kind: '(Mode-1)' },
+    1: { name: 'Ventilation of battery (closed cycle).', kind: '(Mode-1)' },
     2: { name: 'Ventilation of battery into compartment.', kind: '(Mode-2)' },
     3: { name: 'Ventilation of battery by supply and exhaust blower.', kind: '(Mode-3)' },
     4: { name: 'Ventilation of battery by standard blower.', kind: '(Mode-4)' },
-    5: { name: 'Ventilation of battery during urgent dive.', kind: '(Mode-5)', urgent: true }
+    5: { name: 'Ventilation of battery during urgent dive (Mixed Regime).', kind: '(Mode-5)', urgent: true }
   };
   let picker = null;
   const openPicker = () => { picker = modePicker({ modes: M,   // client 6 Dec: the circuit name only in the header
@@ -1344,7 +1537,7 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
   const BTN = new Map([...parts.values()].map(p => [p.button, p.id]));
   const want = s => typeof s[2] === 'function' ? s[2]() : s[2];
   initCoach({
-    circuit: 'Circuit 2 · Battery Pit Ventilation',
+    circuit: 'Circuit 2 · Battery ventilation systems',
     intro: 'This circuit draws the air out of the battery pit to remove the hydrogen the cells give off, and burns the hydrogen in the H2 burners.',
     current() {
       if (!mode) return { text: 'Choose a ventilation mode, 1 to 5, from the list on the screen.', ids: [], done: false, why: 'Each mode is a different way of ventilating the battery pit, depending on the boat\'s situation.' };

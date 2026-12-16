@@ -26,8 +26,7 @@ function pipe(points,branch='common',kind='main',radius=13){const p=network.addP
 // Dark studio look for the circuit (as in the reference rendering): dark backdrop, light drawing labels.
 {const st=document.createElement('style');st.textContent='#circuit{background:#ccdaea}#circuit .drawing-label{color:#1f3a33}#circuit .drawing-label small{color:#4d6168}#circuit .drawing-label.muted{color:#6b7a80}#circuit .canvas-info{display:none}body.inspector-hidden aside{display:none!important}body.inspector-hidden main{grid-template-columns:minmax(0,1fr)!important}aside#inspector{display:none!important}main{grid-template-columns:minmax(0,1fr)!important}html body #controls-toggle{display:none!important}header{position:relative}.header-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;font-size:clamp(17px,2.2vw,32px);font-weight:700;letter-spacing:.3px;color:#1f3a33;white-space:nowrap;pointer-events:none}@media(max-width:520px){.header-title{left:16px;transform:translateY(-50%);font-size:16px}}.part-button,.part-button:hover,.part-button.selected,.part-button:focus{box-shadow:none!important;background:transparent!important;outline:none!important}#view-top,#view-front,#fullscreen{display:none!important}body.front-only .top-actions>:not(#start){display:none!important}body.front-only aside{display:none!important}body.front-only main{grid-template-columns:minmax(0,1fr)!important}';document.head.append(st)}
 const branches={port:{open:false,auto:false,hand:false,filter:false,value:0,wheel:0},stbd:{open:false,auto:false,hand:false,filter:false,value:0,wheel:0}};
-// Every part starts OFF; after Start each is switched ON by hand (shut-off first). Pause/Reset turn them all OFF.
-const allOff=side=>Object.assign(branches[side],{auto:false,hand:false,filter:false});
+// Start runs both branches together. Each can still be controlled independently.
 // Auto reducer ON reduces the supply to 0.45 kg/cm²; OFF (double-click to switch) bypasses it, so the full
 // 45 kg/cm² supply passes on. Air passes whenever the shut-off is open.
 // With the auto reducer bypassed the 45 kg/cm² also passes the hand reducer (it cannot regulate that inlet).
@@ -201,14 +200,28 @@ for(const side in teeHandles){const t=teeHandles[side],d=handAngle(side)-t.rotat
 // Battery detail starts at this branch's PG reading, or the hand reducer setting when no air is flowing.
 const openBattery=side=>openBatteryDetail({side,pressure:pgValue(side)||(branches[side].hand?branches[side].value:AUTO_SET)});
 const venting=side=>flowing&&passes(side)&&pgValue(side)>SAFETY_SET,pitVenting=()=>pitPressure>SAFETY_SET;
+function switchBranch(side,open){
+ Object.assign(branches[side],{open,auto:open,filter:open});
+ turnWheel(side);
+}
 function action(a){if(a==='toggleair'){document.querySelector('#air').click();return}if(!selected)return;const p=parts.get(selected),b=branches[p.side];if(a==='battery3d'){openBattery(p.side);return}if(a==='open'&&!flowing){circuitWarning(p.side,true);details();return}   // FR-SI-01: no opening while the circuit is OFF
- if(a==='open'||a==='close'){b.open=a==='open';b.auto=b.filter=b.open;turnWheel(p.side);showRunState()}if(a==='handon'||a==='handoff'){if(!circuitOn(p.side)){circuitWarning(p.side);details();return}b.hand=a==='handon'}if(a==='autoon'||a==='autooff'){if(!circuitOn(p.side)){circuitWarning(p.side);details();return}if(a==='autooff'&&b.open){circuitWarning(p.side,false,'auto reducer');details();return}b.auto=a==='autoon'}if(a==='filteron'||a==='filteroff'){if(!circuitOn(p.side)){circuitWarning(p.side);details();return}if(a==='filteroff'&&b.open){circuitWarning(p.side,false,'filter');details();return}b.filter=a==='filteron'}if(a==='increase'||a==='decrease'){setHand(p.side,b.value+(a==='increase'?HAND_STEP:-HAND_STEP))}if(a==='release')releasing[p.side]=performance.now()<(releasing[p.side]||0)?0:Infinity;details()}
+ if(a==='open'||a==='close'){switchBranch(p.side,a==='open');showRunState()}if(a==='handon'||a==='handoff'){if(!circuitOn(p.side)){circuitWarning(p.side);details();return}b.hand=a==='handon'}if(a==='autoon'||a==='autooff'){if(!circuitOn(p.side)){circuitWarning(p.side);details();return}if(a==='autooff'&&b.open){circuitWarning(p.side,false,'auto reducer');details();return}b.auto=a==='autoon'}if(a==='filteron'||a==='filteroff'){if(!circuitOn(p.side)){circuitWarning(p.side);details();return}if(a==='filteroff'&&b.open){circuitWarning(p.side,false,'filter');details();return}b.filter=a==='filteron'}if(a==='increase'||a==='decrease'){setHand(p.side,b.value+(a==='increase'?HAND_STEP:-HAND_STEP))}if(a==='release')releasing[p.side]=performance.now()<(releasing[p.side]||0)?0:Infinity;details()}
 function updateFlow(){for(const p of pipes){const b=branches[p.branch];const open=!b||passes(p.branch);const isSafety=p.kind==='safety';const active=flowing&&(p.kind==='header'||open)&&(!isSafety||venting(p.branch));p.flow=active?1:0;p.intensity=active?.85:0;p.state=active?'flowing':'empty'}for(const side of ['port','stbd']){const v=pgValue(side),over=v>DIAL_MAX,t=v.toFixed(3)+(over?' OVER':'');{const d=dialCanvases[side],s=v.toFixed(3);if(d&&d.shown!==s){d.shown=s;dialFace(d.cv.getContext('2d'),2048,v);d.tex.needsUpdate=true}}if(pgLabels[side]&&pgLabels[side].textContent!==t){pgLabels[side].textContent=t;pgLabels[side].style.color=over?'#c0392b':''}needles[side].rotation.y=-(Math.min(v,DIAL_MAX*1.04)/DIAL_MAX)*Math.PI*1.5+Math.PI*.75-(needles[side].userData.nativeBaseline||0);const w=wheels[side],axis=w.userData.nativeAxis||'x',target=(w.userData.restAngle||0)+branches[side].wheel;w.rotation[axis]+=(target-w.rotation[axis])*.16}}
 function showRunState(){
  for(const id of ['#air','#start']){const button=document.querySelector(id);button.innerHTML=flowing?'<span>Ⅱ</span> Pause':'<span>▶</span> Start';button.setAttribute('aria-pressed',String(flowing));button.disabled=!webglAvailable}
  document.querySelector('#flow-status').textContent=webglAvailable?(flowing?'PORT '+(branches.port.open?'ON':'OFF')+' · STBD '+(branches.stbd.open?'ON':'OFF'):'READY · PRESS START'):'STATIC 3D VIEW';document.querySelector('.live-dot').style.background=flowing?'#1caf93':'#97a89c';
 }
-document.querySelector('#air').onclick=()=>{flowing=!flowing;if(!flowing)for(const side of ['port','stbd']){allOff(side);if(branches[side].open){branches[side].open=false;turnWheel(side)}}showRunState();if(flowing)select('port-shutoff');else if(selected)details()};
+document.querySelector('#air').onclick=()=>{
+ flowing=!flowing;
+ for(const side of ['port','stbd']){
+  handStop(side);
+  switchBranch(side,flowing);
+  fill[side]=0;
+  setHand(side,0);
+ }
+ showRunState();
+ if(selected)details();
+};
 document.querySelector('#start').onclick=()=>document.querySelector('#air').click();
 showRunState();
 document.querySelector('#labels-toggle').onclick=()=>{labelVisible=!labelVisible;circuit.classList.toggle('hide-labels',!labelVisible);document.querySelector('#labels-toggle').textContent=labelVisible?'☷  Hide drawing labels':'☷  Show drawing labels';document.querySelector('#labels-toggle').setAttribute('aria-pressed',String(labelVisible))};
@@ -345,7 +358,9 @@ function pipeFlowUpdate(dt){
   u.uReach.value=reach;
   // Half-speed visual bands make the direction easier to follow on the touchscreen.
   if(velocity>0)u.uPhase.value=(u.uPhase.value+dt*.2*(.5+.9*Math.min(1.5,visSpeed(velocity))))%1;
-  chevronUpdate(section,dt,stage!=='safety'&&reach>=.98&&velocity>0,velocity,returning);   // client 8 Dec 2026: no dark arrow on the pipe into the safety valve
+  // During pit relief hide the vertical arrows between each safety valve and hand reducer.
+  const hideArrows=stage==='safety'||(pitRelief&&(stage==='filter'||stage==='hand'));
+  chevronUpdate(section,dt,!hideArrows&&reach>=.98&&velocity>0,velocity,returning);
  }
 }
 function clearPipes(list,oldMaterial,components){
@@ -452,6 +467,7 @@ function clearPipes(list,oldMaterial,components){
 // After Start the supply header always shows air moving in from the inlet up to the shut-off valves, even while
 // they are closed (display speed only; the panel still reports the calculated flow).
 const HEADER_SHOW=.05;
+const FLOW_ANIMATION_RATE=.5; // Visual timing only, independent of the readings and controls.
 const FLOW_SLOW=.032,FILL_RATE=.6,   // client 6 Dec: the flow on Start was too fast, now about 2.5 times slower
  STAGE_ORDER={common:0,header:1,hp:2,auto:3,hand:4,filter:5,gauge:6,manifold:6,safety:6.5,stub:7,hose:7};
 const fill={common:0,port:0,stbd:0};
@@ -729,7 +745,7 @@ function plumeUpdate(dt){
  for(const {pivot,intake} of Object.values(plume.valves)){
   intake.visible=active;   // client 8 Dec 2026: keep the flow arrows below the safety valves while they take in air
   intake.children.forEach((arrow,i)=>{
-   const progress=(t0*.4+Math.floor(i/3)/3)%1,distance=12+72*(1-progress);
+   const progress=(t0*.4*FLOW_ANIMATION_RATE+Math.floor(i/3)/3)%1,distance=12+72*(1-progress);
    arrow.position.set(pivot.x+(i%3-1)*(10+18*(1-progress)),pivot.y+18,pivot.z+distance);
   });
  }
@@ -777,16 +793,16 @@ function handAngle(side){return branches[side].value/HAND_MAX*Math.PI*1.5}    //
 function setHand(side,v){const b=branches[side];b.value=r2(Math.min(HAND_MAX,Math.max(0,v)));b.hand=b.value>0;handReadout(side);if(selected)details()}
 function handStep(side){setHand(side,branches[side].value+HAND_STEP)}
 const handHold={};
-// Each tap moves the hand reducer to the next setting, rising smoothly to it (0.01 every 60 ms):
+// Each tap moves the hand reducer to the next setting, rising smoothly to it (0.01 every 160 ms):
 // 0 → 0.05 → 0.10 → 0.13 → 0.14 → 0.15 → 0.16, then +0.01 per tap up to 0.50. Green at 0.13–0.16. Reset → 0.
 const HAND_SEQ=[.05,.10,.13,.14,.15,.16];
 function handTarget(v){for(const t of HAND_SEQ)if(t>v+.001)return t;return Math.min(HAND_MAX,r2(v+HAND_STEP))}
 function handToggle(side){const b=branches[side];if(!circuitOn(side)){circuitWarning(side);return}   // test 10 Dec: no air to set before Start and the shut-off valve
  if(handHold[side]||b.value>=HAND_MAX)return;const target=handTarget(b.value);
- handHold[side]=setInterval(()=>{setHand(side,Math.min(target,b.value+HAND_STEP));if(b.value>=target-.001){handStop(side);handReadout(side)}},60);handReadout(side)}
+ handHold[side]=setInterval(()=>{setHand(side,Math.min(target,b.value+HAND_STEP));if(b.value>=target-.001){handStop(side);handReadout(side)}},160);handReadout(side)}
 function handPressable(el,side){el.addEventListener('pointerdown',e=>{if(e.button>0)return;handToggle(side)})}
 function handStop(side){if(handHold[side]){clearInterval(handHold[side]);handHold[side]=null}}
-function handReadout(side){const r=hand2[side];if(!r)return;const v=branches[side].value,ok=handInBand(side);popText(r.val,v.toFixed(2));r.el.classList.toggle('ok',ok);r.el.classList.toggle('off',v>0&&!ok);r.state.textContent=handHold[side]?'Rising…':v<=0?'Tap reducer to start':ok?'✓ In working range':v>=HAND_MAX?'At 0.50 – press Reset':v<HAND_LO?'Tap again to increase':'Above 0.16 – press Reset';r.bar.style.width=(v/HAND_MAX*100)+'%'}
+function handReadout(side){const r=hand2[side];if(!r)return;const v=branches[side].value,ok=handInBand(side);popText(r.val,v.toFixed(2));r.el.classList.toggle('ok',ok);r.el.classList.toggle('off',v>0&&!ok);r.state.textContent=!flowing?'Press Start for both sides':handHold[side]?'Rising…':v<=0?'Tap reducer to start':ok?'✓ In working range':v>=HAND_MAX?'At 0.50 – press Reset':v<HAND_LO?'Tap again to increase':'Above 0.16 – press Reset';r.bar.style.width=(v/HAND_MAX*100)+'%'}
 
 // The pit control sets a simulated pressure. Above 0.200 the safety valves open and take the excess air into the
 // pipe line. The pressure does not fall by itself: the trainee lowers it with − or the slider, and at 0.200 or below the
@@ -960,7 +976,7 @@ function clientAdditions(){
   const row=(lb,f)=>'<div class="lb">'+lb+'</div>'+['port','stbd'].map(s=>{const [t,c]=f(s);return '<div class="v '+c+'">'+t+'</div>'}).join('');
   const render=()=>{const any=['port','stbd'].filter(s=>circuitOn(s)),ok=any.filter(handInBand),vent=pitVenting();
    let n,cls='',msg;
-   if(!flowing){n='1';msg='Press ▶ Start to supply MP air'}
+   if(!flowing){n='1';msg='Press ▶ Start for both PORT and STBD'}
    else if(!any.length){n='2';msg='Tap a red shut-off valve to open PORT or STBD'}
    else if(!ok.length){n='3';msg='Tap the hand reducer until it reads 0.13 – 0.16 (green)'}
    else{n='✓';cls='done';msg='Agitating – air bubbling through '+ok.map(s=>s==='port'?'PORT':'STBD').join(' & ')+' cells'}
@@ -981,7 +997,7 @@ function clientAdditions(){
  fitToLabels();
 }
 
-let last=performance.now();function animate(now){const dt=Math.min(.05,(now-last)/1000);last=now;updatePitRelief(dt);updateFlow();wheelUpdate(dt);backdropUpdate(dt);for(const battery of integratedBatteries)battery.update(dt);if(webglAvailable){if(actualModelReady)nativeAirUpdate(dt);else network.update(flowing?dt:0)}renderer.render(scene,camera);requestAnimationFrame(animate)}
+let last=performance.now();function animate(now){const dt=Math.min(.05,(now-last)/1000);last=now;updatePitRelief(dt);updateFlow();wheelUpdate(dt);backdropUpdate(dt);for(const battery of integratedBatteries)battery.update(dt);if(webglAvailable){if(actualModelReady)nativeAirUpdate(dt*FLOW_ANIMATION_RATE);else network.update(flowing?dt:0)}renderer.render(scene,camera);requestAnimationFrame(animate)}
 const chooser=document.querySelector('#component-select');for(const p of parts.values()){const option=document.createElement('option');option.value=p.id;option.textContent=p.title;chooser.append(option)}chooser.onchange=()=>{if(chooser.value)select(chooser.value);else clearSelection()};
 details();layout();requestAnimationFrame(animate);
 // Read-only state for touch-display verification and integrations.
@@ -994,10 +1010,10 @@ addEventListener('pageshow',e=>{if(e.persisted)location.reload()});   // coming 
 {
   const SIDE={port:'PORT',stbd:'STBD'},btn=id=>document.querySelector('#labels .part-button[data-part="'+id+'"]');
   initCoach({
-    circuit:'Circuit 1 · Battery Agitation',
+    circuit:'Circuit 1 · Battery Agitation system',
     intro:'This circuit bubbles low-pressure air through the battery cells to mix the electrolyte, so the acid does not settle in layers.',
     current(){
-      if(!flowing)return{text:'Press Start. Air at 45 kg/cm² fills the supply header up to both shut-off valves.',ids:['start'],done:false,why:'Start switches the agitation air supply on.'};
+      if(!flowing)return{text:'Press Start. Both sides start together.',ids:['start'],done:false,why:'Start switches the agitation air supply on.'};
       for(const side of ['port','stbd']){const b=branches[side],S=SIDE[side];
        if(!b.open)return{text:'Tap the '+S+' shut-off valve. Its wheel turns, and the auto reducer and filter come on with it.',ids:[side+'-shutoff'],done:false,why:'The shut-off valve lets the air into the '+S+' branch. The auto reducer brings the 45 kg/cm² supply down to 0.45 kg/cm², and the filter cleans the air.'};
        if(!handInBand(side)&&b.value<HAND_LO)return{text:'Tap the '+S+' hand reducer, a few times, until it reads 0.13 to 0.16 kg/cm² and turns green.',ids:[side+'-hand'],done:false,why:'The hand reducer sets the final agitation pressure. 0.13 to 0.16 kg/cm² gently bubbles the air through the cells without forcing out electrolyte.'}}

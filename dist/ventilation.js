@@ -769,14 +769,12 @@ const stateWord = p => p.type === 'blower' ? (S.on[p.key] ? 'RUNNING' : 'STOPPED
 // running blower; it stops at the first closed one.
 const passes = n => n in S.open ? S.open[n] : n === 'fa' ? S.flap.a : n === 'fb' ? S.flap.b : n === 'fg' ? S.flap.g : n in S.on ? S.on[n] : true;
 function reach() {
-  const sources = S.running ? ['pitOut', 'compt', 'co2', 'aiu'] : [];
-  const got = new Set(sources);
+  const got = new Set(S.running ? ['pitOut', 'compt', 'vent', 'co2', 'aiu'] : []);
   for (const p of pipes) p.reached = false;
   for (let changed = true; changed;) {
     changed = false;
-    for (const p of pipes) if (!p.reached && flowOf(p.key) > 0 && got.has(p.from) && passes(p.from)) { p.reached = true; changed = true; got.add(p.to); }
+    for (const p of pipes) if (!p.reached && got.has(p.from) && passes(p.from)) { p.reached = true; changed = true; got.add(p.to); }
   }
-  return sources;
 }
 
 // ---------------------------------------------------------------- DOM overlay: touch areas, readouts, banners

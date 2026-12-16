@@ -18,6 +18,7 @@ import {initCoach} from './coach.js';
 const host = document.querySelector('#viewport'), labelsRoot = document.querySelector('#labels'), circuit = document.querySelector('#circuit');
 const P = (x, y, h = 0) => new T.Vector3(x - 1000, h, y - 786);
 const PIPE_Y = 24, SIM_SPEED = 60;                       // 1 s on screen = 1 simulated minute for the pit hydrogen
+const AIRFLOW_PLAYBACK_RATE = 0.35;
 const FILL_SPEED = 520;                                  // plan units / s at which released air fills a pipe up to the next closed part
 const LAMP_IDLE = new T.Color('#8e9ca3'),   // light backdrop: idle rings in grey so they still show
       LAMP_OFF = new T.Color('#9aa7ae'), LAMP_ON = new T.Color('#22b45a');
@@ -1455,10 +1456,12 @@ function frame(now) {
 
   // pipes and arrows
   const dirty = tmpC.copy(AIR.dirty), px = pxPerUnit * renderer.getPixelRatio();
-  for (const p of pipes) pipeUpdate(p, dt, p.reached ? flowOf(p.key) : 0, p.air === 'dirty' ? dirty : AIR[p.air], px, now);
-  const pulse = .55 + .35 * Math.sin(now / 260);
+  const airflowDt = dt * AIRFLOW_PLAYBACK_RATE;
+  const airflowTime = now * AIRFLOW_PLAYBACK_RATE;
+  for (const p of pipes) pipeUpdate(p, airflowDt, p.reached ? flowOf(p.key) : 0, p.air === 'dirty' ? dirty : AIR[p.air], px, airflowTime);
+  const pulse = .55 + .35 * Math.sin(airflowTime / 260);
   for (const a of arrows) {
-    if (a.glide) { const run = flowOf(a.key) > 1, ph = (now / 2600) % 1;      // slow glide toward the motor, fading in and out — only while it draws air
+    if (a.glide) { const run = flowOf(a.key) > 1, ph = (airflowTime / 2600) % 1;      // slow glide toward the motor, fading in and out — only while it draws air
       if (!run) { a.g.position.x = a.x0; a.m.opacity = .25; continue; }
       a.g.position.x = a.x0 - 40 + ph * 70; a.m.opacity = .95 * Math.sin(ph * Math.PI); continue; }
     a.m.opacity = flowOf(a.key) > 1 ? pulse : .3;
@@ -1484,7 +1487,7 @@ function frame(now) {
   thermo[0](S.pit.Ta); thermo[1](S.pit.Tb); vDial(flows.velocity * 30);       // burner 2 in (pit air) / out; V across the cooler
   filterCol.lerp(!S.running ? FILTER_IDLE : S.open.v122 ? LAMP_ON : LAMP_OFF, Math.min(1, dt * 6));
   filterBox.face.color.copy(filterCol); filterBox.side.color.copy(filterCol).multiplyScalar(.7);
-  for (const pl of plumes) plumeUpdate(pl, dt, flowOf(pl.key));
+  for (const pl of plumes) plumeUpdate(pl, airflowDt, flowOf(pl.key));
   for (const s of haze) s.material.opacity = S.running ? Math.min(.75, .08 + S.pit.h2 / 4 * .67) : 0;
   const gas = S.running ? .7 : 0;                                   // cells gassing: plenty of bubbles in the electrolyte
   for (const { b, sc } of batteries) b.update(dt, gas, px * sc);

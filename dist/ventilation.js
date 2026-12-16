@@ -1,4 +1,3 @@
-import { advanceFront } from './pipe-front.js';
 // Screen 2 — 3rd Battery Pit Ventilation. Fixed top view of the circuit from the supplied drawing, in the same style as
 // the agitation screen: glass pipes with moving air, tap-to-operate valves with turning handwheels, white/red/green
 // states, warnings and interlocks. Blowers 1, 2 and the galley blower are the supplied P-31 model, sitting in their
@@ -250,6 +249,7 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null } = {}) {
   pipes.push(p); return p;
 }
 function pipeUpdate(p, dt, q, color, px, now) {
+  p.fill = Math.min(1, Math.max(0, p.fill + (p.reached ? 1 : -1.6) * FILL_SPEED * dt / p.len));
   const flowing = q > 1, target = p.fill > 0 ? (flowing ? 1 : .4) : 0;     // blocked air rests dimly against the closed part
   p.show += (target - p.show) * Math.min(1, dt * 4);
   const u = p.mat.uniforms; u.uAlpha.value = p.show; u.uReach.value = p.fill; u.uColor.value.copy(color);
@@ -287,7 +287,6 @@ function pipeUpdate(p, dt, q, color, px, now) {
 // cloud pours out, narrow at the mouth, slowing and spreading as it mixes; strength follows the flow. Appearance only.
 const plumes = [];
 const outletFlow = f => f.m3 + f.exq;
-const plumeOutlets = new Map([[outletFlow, 'out3'], ['qg', 'galley'], ['draught', 'overboard'], ['toCompt', 'compartment']]);
 function plume(x, y, dx, dy, key, intake = false, idle = intake) {   // idle: an intake that keeps drawing gently while shown
   const n = 560, pos = new Float32Array(n * 3), al = new Float32Array(n), sz = new Float32Array(n), geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('aAlpha', new T.BufferAttribute(al, 1).setUsage(T.DynamicDrawUsage)); geo.setAttribute('aSize', new T.BufferAttribute(sz, 1).setUsage(T.DynamicDrawUsage));
@@ -536,11 +535,11 @@ const hose = c => {
 };
 // Client: the batteries in the pit are NOT connected to the circuit. Pit air is drawn from an open intake in the pit
 // (riser at x 270) and fresh / returned air is discharged into the pit through an open outlet (x 1640).
-pipe('pitOut', 'J', f => f.out + outletFlow(f), [[270, 1300], [270, 1095]], 'dirty');
+pipe('pitOut', 'J', f => f.out + f.m3, [[270, 1300], [270, 1095]], 'dirty');
 pitMouth(270, 1300, 'in'); 
-pipe('J', 'v123', f => f.draught + outletFlow(f), [[270, 1095], [270, 1000]], 'dirty');
-pipe('v123', 'TV', f => f.draught + outletFlow(f), [[270, 1000], [270, 360]], 'dirty');
-pipe('TV', 'v58', f => f.draught + outletFlow(f), [[270, 360], [196, 360]], 'dirty');
+pipe('J', 'v123', f => f.draught + f.m3, [[270, 1095], [270, 1000]], 'dirty');
+pipe('v123', 'TV', f => f.draught + f.m3, [[270, 1000], [270, 360]], 'dirty');
+pipe('TV', 'v58', f => f.draught + f.m3, [[270, 360], [196, 360]], 'dirty');
 pipe('vent', 'TV', 'draught', [[300, 320], [300, 360], [270, 360]], 'room');   // open vent head joining the exhaust
 { const g = new T.Group(); g.position.copy(P(300, 312, PIPE_Y + 18)); scene.add(g); symLine(g, -22, 0, 22, 0, 6); }   // ⊤ cap on the vent end, as drawn
 pipe('J', 'H', 'header', [[270, 1095], [385, 1095]], 'dirty');
@@ -1474,12 +1473,11 @@ function frame(now) {
   stepPit(S.pit, flows, S.running ? dt * SIM_SPEED / 3600 : 0, dt, S.running, litBurners);
   S.pit.Ta = burnerReading('a');
   S.pit.Tb = burnerReading('b');
-  const sources = reach();
+  reach();
 
   // pipes and arrows
   const dirty = tmpC.copy(AIR.dirty), px = pxPerUnit * renderer.getPixelRatio();
   const airflowDt = dt * AIRFLOW_PLAYBACK_RATE;
-  const arrived = advanceFront(pipes, sources, airflowDt, FILL_SPEED);
   const airflowTime = now * AIRFLOW_PLAYBACK_RATE;
   for (const p of pipes) pipeUpdate(p, airflowDt, p.reached ? flowOf(p.key) : 0, p.air === 'dirty' ? dirty : AIR[p.air], px, airflowTime);
   const pulse = .55 + .35 * Math.sin(airflowTime / 260);
@@ -1510,10 +1508,7 @@ function frame(now) {
   thermo[0](S.pit.Ta); thermo[1](S.pit.Tb); vDial(flows.velocity * 30);       // burner 2 in (pit air) / out; V across the cooler
   filterCol.lerp(!S.running ? FILTER_IDLE : S.open.v122 ? LAMP_ON : LAMP_OFF, Math.min(1, dt * 6));
   filterBox.face.color.copy(filterCol); filterBox.side.color.copy(filterCol).multiplyScalar(.7);
-  for (const pl of plumes) {
-    const outlet = plumeOutlets.get(pl.key);
-    plumeUpdate(pl, airflowDt, outlet && !arrived.has(outlet) ? 0 : flowOf(pl.key));
-  }
+  for (const pl of plumes) plumeUpdate(pl, airflowDt, flowOf(pl.key));
   for (const s of haze) s.material.opacity = S.running ? Math.min(.75, .08 + S.pit.h2 / 4 * .67) : 0;
   const gas = S.running ? .7 : 0;                                   // cells gassing: plenty of bubbles in the electrolyte
   for (const { b, sc } of batteries) b.update(dt, gas, px * sc);

@@ -1008,6 +1008,10 @@ body.vent-compact .zoom-ctl{bottom:136px;right:10px}
 }
 const anchored = [];                                    // HTML pinned to plan points (repositioned in layout)
 function pin(el, x, y) { labelsRoot.append(el); const a = { el, x, y }; anchored.push(a); return a; }
+// client: name every main part on the drawing (white name tags, as on circuits 1 and 3)
+{ const st = document.createElement('style'); st.textContent = `.nametag{position:absolute;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;font:700 clamp(10px,calc(var(--k,1)*17px),24px)/1.15 Arial,sans-serif;color:#123a52;background:#ffffffee;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.55em;padding:.25em .6em .3em;box-shadow:0 .25em .7em #12405e22;z-index:3}`; document.head.append(st);
+  for (const [t, x, y] of [['Blower 1', 1300, 505], ['Blower 2', 1300, 750], ['Galley blower', 650, 955], ['H₂ burner 1', 560, 470], ['H₂ burner 2', 565, 618], ['Cooler', 910, 572], ['Filter', 318, 760]]) {
+    const e = document.createElement('div'); e.className = 'nametag'; e.textContent = t; pin(e, x, y); } }
 
 // ---- every valve port number on the drawing
 const PORTS = [['v58', '58', 196, 398], ['fa', '103', 490, 398], ['fb', '103', 490, 628], ['v109', '109', 1140, 378], ['v110', '110', 1150, 708],
@@ -1079,17 +1083,17 @@ const pitMeter = document.createElement('div');
 pitMeter.className = 'vcard vent-pressure';
 const marks = Array.from({length: 13}, (_, i) =>
   `<line transform="rotate(${-135 + 22.5*i} 60 60)" x1="60" y1="12" x2="60" y2="${i%3 ? 16 : 21}" stroke-width="${i%3 ? 1.5 : 2.5}"/>`).join('');
-pitMeter.innerHTML = `<h3>PIT PRESSURE</h3>
+pitMeter.innerHTML = `<h3>PIT VACUUM</h3>
 <svg viewBox="0 0 120 120" aria-hidden="true">
   <circle cx="60" cy="60" r="57" fill="#f7fafc" stroke="#9db6c8" stroke-width="2"/>
   <path d="M23.23 96.77 A52 52 0 1 1 96.77 96.77" stroke="#2c87cf" stroke-width="6" fill="none"/>
   <g stroke="#24506b">${marks}</g>
   <g text-anchor="middle" fill="#24506b" font-size="12" font-weight="bold">
-    <text x="37" y="87">0</text><text x="60" y="34">0.15</text><text x="83" y="87">0.3</text>
+    <text x="37" y="87">0</text><text x="60" y="34">50</text><text x="83" y="87">100</text>
   </g>
   <line class="needle" x1="60" y1="60" x2="60" y2="17" stroke="#173f57" stroke-width="3.5" stroke-linecap="round"/>
   <circle cx="60" cy="60" r="5" fill="#173f57"/>
-</svg><output aria-live="off" aria-label="Simulated pit pressure in kilograms per square centimetre">0.000</output><small>kg/cm²</small>`;
+</svg><output aria-live="off" aria-label="Simulated pit vacuum in millimetres">0</output><small>mm</small>`;
 pin(pitMeter, 1000, 1110);
 const pressureOutput = pitMeter.querySelector('output'), pressureNeedle = pitMeter.querySelector('.needle');
 let pitReading = 0, shownPressure = '';
@@ -1097,24 +1101,25 @@ function updatePitMeter(dt) {
   const target = .145 * ((S.on.b1 ? S.set.b1 : 0) + (S.on.b2 ? S.set.b2 : 0));
   const tau = target > pitReading ? SPIN_UP_S : COAST_S;
   pitReading += (target - pitReading) * (1 - Math.exp(-dt / tau));
-  const value = pitReading.toFixed(3);
+  const mm = Math.min(100, pitReading / .3 * 100), value = mm.toFixed(0);   // client: vacuum, 0-100 mm
   if (shownPressure === value) return;
   pressureOutput.value = shownPressure = value;
-  pressureNeedle.setAttribute('transform', `rotate(${-135 + Number(value) / .3 * 270} 60 60)`);
+  pressureNeedle.setAttribute('transform', `rotate(${-135 + mm / 100 * 270} 60 60)`);
 }
 
 const burnerEnabled = () => S.burn.a || S.burn.b;
 const burnerReading = key => S.burn[key] ? burnerT : 0;
 
 function updateHeater(now) {
-  const reading = heaterReading(heaterStart === null ? null : now - heaterStart);
+  const reading = heaterReading(heaterStart === null ? null : now - heaterStart), was = heating;
   heating = reading.heating;
+  if (was && !heating && reading.cutoff) notify('🔥 Burner reached 70 °C — switched OFF automatically', true);
   if (burnerSwitch.getAttribute('aria-checked') !== String(heating)) {
     burnerSwitch.setAttribute('aria-checked', String(heating));
     burnerSwitch.querySelector('span').textContent = heating ? 'ON' : 'OFF';
   }
-  cancelCycle.hidden = !burnerEnabled() || heating;
-  burnerSwitch.disabled = !S.running || !cancelCycle.hidden;
+  cancelCycle.hidden = true;                          // no automatic restart any more: tap Burner to start a new heat
+  burnerSwitch.disabled = !S.running;
   if (tempStatus.textContent !== reading.state) tempStatus.textContent = reading.state;
   if (burnerT === reading.temperature) return;
   burnerT = reading.temperature;
@@ -1124,8 +1129,9 @@ function updateHeater(now) {
   tempValue.style.color = digits.parentElement.style.color = heatBar.style.background = color;
   heatBar.style.width = (100 * burnerT / 70) + '%';
 }
+let simClock = 0, SIM_X = 1;   // simulation clock (s) and speed (client: 1x / 2x / 3x)
 function syncControls() {
-  const now = performance.now();
+  const now = simClock * 1000;
   if (!burnerEnabled()) heaterStart = null;
   else if (heaterStart === null) heaterStart = now;
   updatePitMeter(0);
@@ -1149,8 +1155,8 @@ blowerSwitch.onclick = () => {
   syncControls();
 };
 burnerSwitch.onclick = () => {
-  if (!cancelCycle.hidden) return;
-  S.burn.a = S.burn.b = !heating;
+  if (heating) { S.burn.a = S.burn.b = false; syncControls(); return; }
+  S.burn.a = S.burn.b = true; heaterStart = simClock * 1000;   // off or cut off: start a new heat from 0 °C
   syncControls();
 };
 cancelCycle.onclick = () => {
@@ -1340,6 +1346,15 @@ function setExt(on) {
 const modeSel = document.createElement('label'); modeSel.className = 'mode-select';
 modeSel.innerHTML = '<span>MODE</span><select aria-label="Ventilation mode"><option value="">Select mode…</option>' + [[1, 'Closed cycle'], [2, 'Into compartment'], [3, 'Supply & exhaust'], [4, 'Standard blower'], [5, 'Mixed Regime']].map(([k, n]) => '<option value="' + k + '">Mode ' + k + ' · ' + n + '</option>').join('') + '</select>';
 document.querySelector('header .top-actions')?.prepend(modeSel);
+{ // client: simulation speed 1x / 2x / 3x
+  const sp = document.createElement('div'); sp.className = 'speed-select'; sp.setAttribute('role', 'radiogroup'); sp.setAttribute('aria-label', 'Simulation speed');
+  sp.innerHTML = [1, 2, 3].map(k => '<button type="button" role="radio" data-x="' + k + '" aria-checked="' + (k === 1) + '">' + k + '×</button>').join('');
+  sp.addEventListener('click', e => { const k = +e.target.dataset?.x; if (!k) return; SIM_X = k; sp.querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.x === k))); notify('Speed ' + k + '×', true); });
+  modeSel.after(sp);
+  const st = document.createElement('style'); st.textContent = `.speed-select{display:flex;gap:4px;padding:4px;border-radius:14px;background:#ffffff;border:1px solid #d7e0e8;box-shadow:0 2px 10px #0b2a3d14;margin-right:6px}
+.speed-select button{min-width:52px;min-height:44px;border:0;border-radius:10px;background:transparent;color:#1d3557;font:800 clamp(14px,.95vw,22px) Arial,sans-serif;cursor:pointer}
+.speed-select button[aria-checked=true]{background:#0d2536;color:#fff}`; document.head.append(st);
+}
 const modeSelect = modeSel.querySelector('select');
 modeSelect.addEventListener('change', () => { if (modeSelect.value) chooseMode(+modeSelect.value); });
 { const st = document.createElement('style'); st.textContent = `
@@ -1453,7 +1468,7 @@ const flowOf = key => typeof key === 'function' ? key(flows) : key === 'pitIn' ?
 let last = 0;
 function frame(now) {
   if (!flangeMeshes) buildFlanges();
-  const dt = Math.min(.05, Math.max(0, last ? (now - last) / 1000 : .016)); last = Math.max(last, now);
+  const dt = Math.min(.05, Math.max(0, last ? (now - last) / 1000 : .016)) * SIM_X; last = Math.max(last, now); simClock += dt;   // speed setting scales the whole simulation
   for (const p of parts.values()) if (p.type === 'blower') {                         // spin up / coast down
     const target = S.on[p.key] ? S.set[p.key] : 0, tau = target > p.speed ? SPIN_UP_S : COAST_S;
     p.speed += (target - p.speed) * (1 - Math.exp(-dt / tau)); if (!target && p.speed < .002) p.speed = 0;
@@ -1466,7 +1481,7 @@ function frame(now) {
   flows.exq = S.on.exb && S.open.vexA && S.open.vexB && S.open.v58 && S.open.v123 ? 200 * sp('exb') : 0; flows.aiuQ = S.on.aiu && S.open.kl ? 250 * sp('aiu') : 0;
   if (crack114 && S.open.v114 && S.open.v117) { flows.toCompt = flows.qm * .2; flows.recirc = flows.qm - flows.toCompt; }
   updatePitMeter(dt);
-  updateHeater(now);
+  updateHeater(simClock * 1000);
   const litBurners = { a: heating && S.burn.a, b: heating && S.burn.b };
   stepPit(S.pit, flows, S.running ? dt * SIM_SPEED / 3600 : 0, dt, S.running, litBurners);
   S.pit.Ta = burnerReading('a');

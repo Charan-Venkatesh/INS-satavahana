@@ -243,10 +243,39 @@ export function initCoach(A) {
     const path = vocal === '2' ? 'vocal2/' + file : file;
     return embeddedVoice ? embeddedVoice.files[path] : VDIR + path + '?v=teacher1';
   }
+  // Warm the recorded voice at playback: tame the metallic top end, add body, glue it with a soft compressor and a
+  // touch of room, and let each sentence's pitch and pace vary a little so it stops sounding machine-regular.
+  let ctx = null, bus = null;
+  function voiceBus() {
+    if (bus) return bus;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    ctx = new AC();
+    const f = (type, freq, gain, q) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = freq; if (gain != null) n.gain.value = gain; if (q) n.Q.value = q; return n; };
+    const hp = f('highpass', 85), body = f('lowshelf', 220, 2.5), nasal = f('peaking', 1100, -1.5, 1), harsh = f('peaking', 3600, -2.5, 1.1), air = f('highshelf', 6000, -5);
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -26; comp.knee.value = 20; comp.ratio.value = 2.2; comp.attack.value = .01; comp.release.value = .2;
+    const out = ctx.createGain(); out.gain.value = 1.15;
+    const len = Math.floor(ctx.sampleRate * .35), ir = ctx.createBuffer(1, len, ctx.sampleRate), d = ir.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+    const room = ctx.createConvolver(); room.buffer = ir; const wet = ctx.createGain(); wet.gain.value = .09;
+    const input = ctx.createGain();
+    input.connect(hp); hp.connect(body); body.connect(nasal); nasal.connect(harsh); harsh.connect(air); air.connect(comp); comp.connect(out);
+    air.connect(room); room.connect(wet); wet.connect(out); out.connect(ctx.destination);
+    return (bus = { input });
+  }
+  function humanise(a) {
+    try {
+      const b = voiceBus(); if (!b) return;
+      if (ctx.state === 'suspended') ctx.resume();
+      a.preservesPitch = false; a.mozPreservesPitch = false; a.webkitPreservesPitch = false;
+      a.playbackRate = 1 + (Math.random() - .5) * .05;   // ±2.5 %: slightly different pitch and pace each sentence
+      ctx.createMediaElementSource(a).connect(b.input);
+    } catch {}
+  }
+  const gapAfter = line => { const e = line.trim().slice(-1), j = Math.random() * 120; return (e === '?' ? 430 : e === ':' ? 300 : e === ',' ? 200 : 380) + j; };
   let switchClip = null;
   function playClip(file, my) {
     return new Promise(res => {
-      const a = audio = new Audio();
+      const a = audio = new Audio(); if (/^https?:$/.test(location.protocol) || embeddedVoice) humanise(a);   // file:// media would play silent through Web Audio
       // Restart only this sentence. Leave the demo and its step callbacks intact.
       const play = switchClip = () => {
         a.src = clipSource(file);
@@ -302,7 +331,7 @@ export function initCoach(A) {
       if (marks) { spans.forEach((x, j) => { x.classList.toggle('said', j < i); x.classList.toggle('now', j === i); }); log.scrollTop = log.scrollHeight; }
       const f = clips[norm(lines[i])];
       if (!(f && await playClip(f, my) !== false)) await synthSay(lines[i], my);
-      if (i < lines.length - 1) await wait(vocal === '1' ? 330 : 225);              // a breath between sentences, like a person
+      if (i < lines.length - 1) await wait(gapAfter(lines[i]) * (vocal === '1' ? 1 : .75));   // a breath between sentences, longer after a question, varying like a person
     }
     if (my === talkId) { onLine?.(lines.length); talking = false; status(); if (marks) { el.classList.remove('live'); liveEl = null; } }
   }

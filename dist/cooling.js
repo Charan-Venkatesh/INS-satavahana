@@ -686,6 +686,7 @@ pipe('CMJ', 'cm', 'side', [[1015, 845], [1015, 760]], 'side', { r: RS });
 pipe('cm', 'v91', 'side', [[1015, 700], [1015, 690], [1045, 690], [1045, 900], [1110, 900], [1110, 1090]], 'side', { r: RS });
 pipe('v91', 'SH2', 'side', [[1110, 1090], [1110, 1145], [1158, 1145]], 'side', { r: RS });
 pipe('C1', 'v92', 'side', [[1067, 1028], [1067, 1190]], 'side', { r: RS });
+pipe('C1', 'SUC', 'side', [[1067, 1028], [1087, 1028], [1087, 1165], [1158, 1165]], 'side', { r: RS });   // client: the loop's second leg runs down and joins the suction header, as marked
 pipe('v92', 'v89', 'side', [[1067, 1190], [1067, 1262], [1138, 1262]], 'side', { r: RS });
 pipe('v89', 'out89', 'side', [[1138, 1262], [1138, 1296]], 'side', { r: RS });
 // air blowing (optional): compressed air in at 53, through 47 into the supply main to clear a blocked line; 51 vents

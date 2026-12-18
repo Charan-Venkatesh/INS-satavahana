@@ -1,6 +1,6 @@
 {
   "offline_file": "C:\\Users\\gorle.c.venkatesh\\Downloads\\UploadFromMobile\\INS-satavahana\\dist\\offline\\Battery-Agitation-Offline.html",
-  "bytes": 102316526,
+  "bytes": 102316371,
   "embedded_assets": [
     "assets/assembled-battery-agitation.glb",
     "assets/transparent-straight-pipe.png",
@@ -12,10 +12,10 @@
     "assets/logo-satavahana.png",
     "assets/blower_assembly.glb",
     "assets/pump_set.glb",
-    "assets/icon-192.png",
-    "assets/logo-enc.png"
+    "assets/logo-enc.png",
+    "assets/icon-192.png"
   ],
-  "service_worker_cache": "battery-3d-c6b8349ddd23705c",
+  "service_worker_cache": "battery-3d-ba8bb34a9b8c6bb2",
   "cached_assets": 1632,
   "no_external_runtime_dependencies": true
 }

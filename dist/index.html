@@ -12,7 +12,7 @@
 :root{
   --navy-950:#061631;--navy-900:#0a2550;--navy-800:#103468;--navy-700:#1b4a8a;--navy-600:#2c63ad;
   --gold:#b8901f;--gold-hi:#d9b349;--gold-lo:#8f6d12;--ivory:#fffdf7;--ink:#0d2a52;--slate:#53698a;--mist:#6b809f;--line:#0d2a5214;
-  --u:clamp(10px,min(1.05vw,1.9vh),30px);           /* one unit: scales from phone to a 120-inch TV */
+  --u:clamp(10px,min(1.05vw,1.9vh),calc(30px*var(--ui,1)));           /* one unit: scales from phone to a 120-inch TV */
   --ease:cubic-bezier(.22,.9,.24,1);
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -224,7 +224,7 @@ footer .right{justify-self:end}
 
 /* tablets, portrait screens, phones */
 @media (max-width:1100px),(max-aspect-ratio:1/1){
-  :root{--u:clamp(9px,2.1vw,15px)}
+  :root{--u:clamp(9px,2.1vw,calc(15px*var(--ui,1)))}
   .cards{grid-template-columns:1fr;max-width:calc(var(--u)*48);margin:0 auto;width:100%}
   .card{flex-direction:row}.shot{width:42%;height:auto;min-height:calc(var(--u)*15)}
   .title h1{font-size:calc(var(--u)*2.6);letter-spacing:.1em}

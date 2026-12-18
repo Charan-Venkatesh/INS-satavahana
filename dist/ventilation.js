@@ -4,7 +4,7 @@
 // pipelines and turned so the top view shows them exactly as in the supplied blower picture.
 // Plan coordinates are the supplied drawing's (2000 × 1572, x right, y down, skew straightened); world = (x − 1000, h, y − 786).
 import './offline-support.js';
-import {heaterReading} from './ventilation-heater.js';
+import {newHeater, stepHeater} from './ventilation-heater.js';
 import {attachZoom} from './zoom-control.js';
 let Z = { z: 1, px: 0, py: 0 };   // zoom state (zoom-control.js)
 import * as T from 'three';
@@ -467,15 +467,20 @@ function burner(id, key, x, y, title) {
   return addPart(id, 'burner', x, y, title, 110, { key, lamp: lamp(lg, 9, 24), mat: m, glow, nozzles, ember, face: { c: fc, tex: ftex, shown: '' }, label: title.replace('H₂ burner', 'H₂ BURNER') });
 }
 function diamond(x, y, kind) {
-  const top = canvasTexture(128, (c, s) => {
-    c.fillStyle = kind === 'cool' ? '#4e94c4' : '#ffffff'; c.fillRect(0, 0, s, s);
-    if (kind === 'cool') { c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 4; for (let i = 1; i < 7; i++) { c.beginPath(); c.moveTo(i * s / 7, 8); c.lineTo(i * s / 7, s - 8); c.stroke(); } }
-    else { c.fillStyle = '#1d2327'; for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(s * (.15 + i * .0875), s * (.15 + i * .0875), 4, 0, 7); c.fill(); } }
+  const coil = on => canvasTexture(128, (c, s) => {          // cooler face: serpentine water coil, blue when running, grey when off
+    c.fillStyle = on ? '#4e94c4' : '#b4bcc1'; c.fillRect(0, 0, s, s);
+    c.strokeStyle = on ? '#e9f6ff' : '#f1f3f4'; c.lineWidth = 7; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath();
+    for (let i = 0; i < 5; i++) { const yy = s * (.16 + i * .17); if (i % 2 === 0) { c.moveTo(s * .14, yy); c.lineTo(s * .86, yy); } else { c.moveTo(s * .86, yy); c.lineTo(s * .14, yy); } if (i < 4) { const nx = i % 2 === 0 ? s * .86 : s * .14; c.moveTo(nx, yy); c.lineTo(nx, yy + s * .17); } }
+    c.stroke();
   });
-  const side = new T.MeshStandardMaterial({ color: kind === 'cool' ? '#2f6f9e' : '#46525a', metalness: .5, roughness: .4 }), face = new T.MeshStandardMaterial({ map: top, metalness: .3, roughness: .5 });
+  const top = kind === 'cool' ? coil(false) : canvasTexture(128, (c, s) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, s, s);
+    c.fillStyle = '#1d2327'; for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(s * (.15 + i * .0875), s * (.15 + i * .0875), 4, 0, 7); c.fill(); }
+  });
+  const side = new T.MeshStandardMaterial({ color: kind === 'cool' ? '#7b868c' : '#46525a', metalness: .5, roughness: .4 }), face = new T.MeshStandardMaterial({ map: top, metalness: .3, roughness: .5 });
   const b = new T.Mesh(new T.BoxGeometry(68, 40, 68), [side, side, face, side, side, side]);
   b.rotation.y = Math.PI / 4; b.position.copy(P(x, y, PIPE_Y)); scene.add(b);
-  return { side, face };
+  return { side, face, texOn: kind === 'cool' ? coil(true) : null, texOff: kind === 'cool' ? top : null };
 }
 function louvre(x, y, dir) {
   const g = new T.Group(); g.position.copy(P(x, y, PIPE_Y)); g.rotation.y = -{ r: 0, l: Math.PI }[dir]; scene.add(g);
@@ -613,7 +618,22 @@ blower('bg', 650, 880, 122, 'Galley blower', ([fx, fy, fh], [ax, ay, ah], h) => 
   plume(782, ay, 1, 0, 'qg');
   arrow(830, ay, 'r', 'dirty', 'qg', 2, 26);
 });
-const filterBox = diamond(385, 760, 'filter'); diamond(910, 512, 'cool');
+const filterBox = diamond(385, 760, 'filter'); const cooler = diamond(910, 512, 'cool');
+// Cooler water lines (WATER IN / WATER OUT): grey while the cooler is off, blue with water running when it is on.
+const coolWater = new T.MeshStandardMaterial({ color: '#8f999f', metalness: .4, roughness: .45 });
+{ const tube = pts => { const path = new T.CurvePath(); for (let i = 1; i < pts.length; i++) path.add(new T.LineCurve3(P(pts[i - 1][0], pts[i - 1][1], PIPE_Y - 2), P(pts[i][0], pts[i][1], PIPE_Y - 2))); scene.add(new T.Mesh(new T.TubeGeometry(path, pts.length * 4, 4.5, 8, false), coolWater)); };
+  tube([[890, 528], [890, 610]]); tube([[930, 528], [930, 600]]);
+  const inEnd = new T.Mesh(new T.SphereGeometry(9, 16, 12), coolWater); inEnd.position.copy(P(890, 612, PIPE_Y - 2)); scene.add(inEnd);
+  const arrow = new T.Mesh(new T.ConeGeometry(10, 18, 3), coolWater); arrow.position.copy(P(930, 612, PIPE_Y - 2)); arrow.rotation.x = Math.PI / 2; scene.add(arrow);
+  symText('WATER IN', 890, 640, 11); symText('WATER OUT', 936, 640, 11); }
+const COOL_ON = new T.Color('#2a95cf'), COOL_OFF = new T.Color('#8f999f'), COOL_SIDE_ON = new T.Color('#2f6f9e'), COOL_SIDE_OFF = new T.Color('#7b868c');
+let coolerOn = null;
+function coolerLook(on) {
+  if (on === coolerOn) return; coolerOn = on;
+  cooler.face.map = on ? cooler.texOn : cooler.texOff; cooler.face.needsUpdate = true;
+  cooler.side.color.copy(on ? COOL_SIDE_ON : COOL_SIDE_OFF); coolWater.color.copy(on ? COOL_ON : COOL_OFF);
+  coolWater.emissive.set(on ? '#0d4d73' : '#000000'); coolWater.emissiveIntensity = on ? .5 : 0;
+}
 const FILTER_IDLE = new T.Color('#8e9ca3'), filterCol = FILTER_IDLE.clone();
 { // 101 · H₂ sensor, as drawn ( -ᑕ‖—| ): short tail, a cup open to the right, a double bar, then the line into the pipe
   const g = new T.Group(); g.position.copy(P(0, 890, SYM_Y)); scene.add(g);
@@ -847,7 +867,7 @@ function tap(id) {
   } else if (p.type === 'blower') {
     if (!S.on[p.key] && !mode) { const m = missingFor(p.key); if (m.length) { warn('⚠ ' + p.title + ' cannot start — open ' + m.join(', ') + ' first.'); return; } }
     S.on[p.key] = !S.on[p.key];
-    if (id === 'b1' || id === 'b2') { if (S.on[id]) blowerEnabled = true; syncControls(); }
+    if (id === 'b1' || id === 'b2' || (mode === 3 && (id === 'std' || id === 'exb'))) { if (S.on[id]) blowerEnabled = true; syncControls(); }
     if (S.on[p.key] && p.key !== 'bg' && !S.open.vin && !S.open.v117) setTimeout(() => S.on[p.key] && !S.open.vin && !S.open.v117 && warn('⚠ 118 is closed — the pit cannot draw fresh air.'), 1500);
   } else if (p.type === 'burner') {
     S.burn[p.key] = !S.burn[p.key];
@@ -872,8 +892,8 @@ const SPOTS = [
 ].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; });
 {
   const st = document.createElement('style');
-  st.textContent = `.vinfo{position:absolute;transform:translate(-50%,-50%);width:clamp(28px,calc(var(--k,1)*56px),84px);height:clamp(28px,calc(var(--k,1)*56px),84px);border:0;background:transparent;pointer-events:auto;padding:0;cursor:pointer}
-.vinfo span{display:block;margin:auto;width:clamp(14px,calc(var(--k,1)*32px),52px);height:clamp(14px,calc(var(--k,1)*32px),52px);box-sizing:border-box;border-radius:50%;border:clamp(1px,calc(var(--k,1)*2.5px),3px) solid #1f3a33;color:#1f3a33;font:700 clamp(9px,calc(var(--k,1)*20px),32px)/1 Georgia,serif;display:grid;place-items:center;text-align:center;background:#ffffffd9}`;
+  st.textContent = `.vinfo{position:absolute;transform:translate(-50%,-50%);width:clamp(28px,calc(var(--k,1)*56px),calc(84px*var(--ui,1)));height:clamp(28px,calc(var(--k,1)*56px),calc(84px*var(--ui,1)));border:0;background:transparent;pointer-events:auto;padding:0;cursor:pointer}
+.vinfo span{display:block;margin:auto;width:clamp(14px,calc(var(--k,1)*32px),calc(52px*var(--ui,1)));height:clamp(14px,calc(var(--k,1)*32px),calc(52px*var(--ui,1)));box-sizing:border-box;border-radius:50%;border:clamp(1px,calc(var(--k,1)*2.5px),calc(3px*var(--ui,1))) solid #1f3a33;color:#1f3a33;font:700 clamp(9px,calc(var(--k,1)*20px),calc(32px*var(--ui,1)))/1 Georgia,serif;display:grid;place-items:center;text-align:center;background:#ffffffd9}`;
   document.head.append(st);
 }
 const startBtn = document.querySelector('#start'), resetBtn = document.querySelector('#reset');
@@ -897,23 +917,23 @@ showRunState();
 {
   const st = document.createElement('style');
   st.textContent = `
-.port-no{position:absolute;transform:translate(-50%,-50%);pointer-events:none;font:700 clamp(7px,calc(var(--k,1)*22px),36px)/1 Arial,sans-serif;color:#fff;background:#1d4f6e;border:2px solid #fff;border-radius:.5em;padding:.18em .42em;box-shadow:0 .15em .5em #0b2a3d55;white-space:nowrap;z-index:3}
+.port-no{position:absolute;transform:translate(-50%,-50%);pointer-events:none;font:700 clamp(7px,calc(var(--k,1)*22px),calc(36px*var(--ui,1)))/1 Arial,sans-serif;color:#fff;background:#1d4f6e;border:2px solid #fff;border-radius:.5em;padding:.18em .42em;box-shadow:0 .15em .5em #0b2a3d55;white-space:nowrap;z-index:3}
 .port-no.dim{background:#6b8494}
 .vcard{position:absolute;font-family:Arial,sans-serif;color:#173f57;background:linear-gradient(180deg,#ffffffee,#eef5faee);border:1.5px solid #9dbcd2;border-radius:1em;box-shadow:0 .5em 1.6em #12405e26;pointer-events:auto;z-index:4}
 .vcard.vent-pressure{transform:translate(-50%,-100%);animation:none;pointer-events:none;text-align:center;
- font-size:clamp(6px,calc(var(--k,1)*17px),24px);width:11.5em;padding:.55em .3em .7em;border-top:.32em solid #1f7fbf}
+ font-size:clamp(6px,calc(var(--k,1)*17px),calc(24px*var(--ui,1)));width:11.5em;padding:.55em .3em .7em;border-top:.32em solid #1f7fbf}
 .vent-pressure h3{margin:0;font-size:.93em;letter-spacing:.1em}
 .vent-pressure svg{display:block;width:8em;margin:.1em auto -.7em}
 .vent-pressure output{font:bold 1.85em/1 Arial;font-variant-numeric:tabular-nums}
 .vent-pressure small{font-size:1em;margin-left:.2em;font-weight:700}
-.btemp{transform:translate(-50%,-50%);font-size:clamp(6px,calc(var(--k,1)*13px),26px);width:15em;padding:.7em .9em .8em;text-align:center}
+.btemp{transform:translate(-50%,-50%);font-size:clamp(6px,calc(var(--k,1)*13px),calc(26px*var(--ui,1)));width:15em;padding:.7em .9em .8em;text-align:center}
 .btemp h3,.modes h3{margin:0 0 .35em;font-size:.8em;letter-spacing:.14em;color:#3c6680}
 .btemp .tv{font:700 2em/1.1 Arial;color:#2f7fd0;transition:color .3s}.btemp .tv small{font-size:.45em;margin-left:.15em}
 #circuit{container-type:inline-size}
 body.vent-compact .zoom-ctl{bottom:136px;right:10px}
 @media(max-height:490px){body.vent-compact .zoom-ctl{flex-direction:row;align-items:center;bottom:126px;gap:3px}
  body.vent-compact .zoom-ctl button{width:36px;height:36px}}
-.vent-controls{position:absolute;z-index:5;left:clamp(8px,1.5cqw,36px);top:50%;transform:translateY(-50%);width:clamp(184px,16cqw,272px);display:grid;gap:clamp(8px,2vh,24px);font:600 clamp(14px,1.1cqw,21px)/1.2 Arial,sans-serif;color:#102e58;max-height:96%;overflow:auto;touch-action:pan-y}
+.vent-controls{position:absolute;z-index:5;left:clamp(8px,1.5cqw,calc(36px*var(--ui,1)));top:50%;transform:translateY(-50%);width:clamp(184px,16cqw,calc(272px*var(--ui,1)));display:grid;gap:clamp(8px,2vh,calc(24px*var(--ui,1)));font:600 clamp(14px,1.1cqw,calc(21px*var(--ui,1)))/1.2 Arial,sans-serif;color:#102e58;max-height:96%;overflow:auto;touch-action:pan-y}
 .vent-controls section{background:#ffffffed;border:1px solid #bacde3;box-shadow:0 3px 10px #0c356312;border-radius:14px;padding:6px}
 .vent-controls button{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;padding:8px;border:0;border-radius:9px;min-height:46px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
 .vent-controls button:disabled{opacity:.58;cursor:default}
@@ -927,6 +947,7 @@ body.vent-compact .zoom-ctl{bottom:136px;right:10px}
 .vent-controls .cancel-cycle{justify-content:center;min-height:32px;font-size:.85em;color:#174c82}
 .heat-track{height:5px;margin:0 9px 10px;background:#e0e8f2;border-radius:6px;overflow:hidden}
 .heat-track i{display:block;width:0;height:100%;transition:width .1s linear}
+.vent-controls.m3 section:nth-child(n+2){display:none}
 .fan-options:not([hidden]){display:flex;gap:5px;margin-top:4px}
 .fan-options button{justify-content:center;border:1px solid #b5cae0;background:#f3f7fd;font-size:.9em;padding:4px}
 .fan-options button[aria-pressed=true]{color:white;background:#087348;border-color:#087348}
@@ -942,7 +963,7 @@ body.vent-compact .zoom-ctl{bottom:136px;right:10px}
  #circuit #viewport,#circuit #labels{bottom:118px}
 }
 
-.modes{transform:translate(-50%,-50%);font-size:clamp(7px,calc(var(--k,1)*14px),26px);width:27em;padding:.8em 1em 1em}
+.modes{transform:translate(-50%,-50%);font-size:clamp(7px,calc(var(--k,1)*14px),calc(26px*var(--ui,1)));width:27em;padding:.8em 1em 1em}
 .modes .tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:.35em;margin-bottom:.6em}
 .modes .tabs button{min-height:3.2em;border-radius:.6em;border:1px solid #a9c4d6;background:#fff;color:#1d4d6b;font:700 .82em/1.15 Arial;padding:.2em}
 .modes .tabs button small{display:block;font-weight:400;font-size:.82em;color:#5a7586}
@@ -958,7 +979,7 @@ body.vent-compact .zoom-ctl{bottom:136px;right:10px}
 .modes .hint{font-size:.8em;color:#5a7586;margin:.1em 0 .5em}
 .modes .cur{font-size:1em;color:#0f4566;line-height:1.35}.modes .cur b{color:#1f7fbf;margin-right:.3em}
 .modes .dots{display:flex;gap:.35em;margin-top:.5em}.modes .dots i{width:.75em;height:.75em;border-radius:50%;background:#d5e2ea}.modes .dots i.d{background:#22a35a}.modes .dots i.n{background:#1f7fbf;box-shadow:0 0 0 .2em #1f7fbf44}
-.tap-tip{position:absolute;transform:translate(-50%,-100%);pointer-events:none;z-index:6;font:700 clamp(10px,calc(var(--k,1)*15px),28px)/1.25 Arial,sans-serif;background:#1f7fbf;color:#fff;padding:.45em .75em;border-radius:.7em;box-shadow:0 .4em 1.2em #0b2a3d55;max-width:16em;text-align:center;animation:tipBob 1.2s ease-in-out infinite}
+.tap-tip{position:absolute;transform:translate(-50%,-100%);pointer-events:none;z-index:6;font:700 clamp(10px,calc(var(--k,1)*15px),calc(28px*var(--ui,1)))/1.25 Arial,sans-serif;background:#1f7fbf;color:#fff;padding:.45em .75em;border-radius:.7em;box-shadow:0 .4em 1.2em #0b2a3d55;max-width:16em;text-align:center;animation:tipBob 1.2s ease-in-out infinite}
 .tap-tip b{display:block;letter-spacing:.06em}.tap-tip span{display:block;font-weight:400;font-size:.82em;opacity:.95}
 .tap-tip::after{content:"";position:absolute;left:50%;bottom:-.5em;transform:translateX(-50%);border:.55em solid transparent;border-bottom:0;border-top-color:#1f7fbf}
 .tap-tip.below{transform:translate(-50%,0)}.tap-tip.below::after{bottom:auto;top:-.5em;border-top:0;border-bottom:.55em solid #1f7fbf}
@@ -975,16 +996,16 @@ body.vent-compact .zoom-ctl{bottom:136px;right:10px}
 .vinfo-card button{margin-top:8px;width:100%;height:46px;border-radius:10px;border:0;background:#1d4f6e;color:#fff;font:700 15px Arial}
 
 
-.mode-bar{position:absolute;transform:translate(-50%,-50%) scale(.94);width:clamp(200px,12.5vw,300px);display:flex;flex-direction:column;align-items:stretch;gap:clamp(8px,.6vw,14px);padding:clamp(12px,.9vw,20px);box-sizing:border-box;background:linear-gradient(180deg,#ffffffee,#f1f7fbee);border:1px solid #c9d8e2;border-radius:clamp(14px,1vw,24px);box-shadow:0 12px 34px #12405e2b;backdrop-filter:blur(4px);z-index:15;font-family:Arial,sans-serif;opacity:0;pointer-events:none;transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1)}
+.mode-bar{position:absolute;transform:translate(-50%,-50%) scale(.94);width:clamp(200px,12.5vw,calc(300px*var(--ui,1)));display:flex;flex-direction:column;align-items:stretch;gap:clamp(8px,.6vw,calc(14px*var(--ui,1)));padding:clamp(12px,.9vw,calc(20px*var(--ui,1)));box-sizing:border-box;background:linear-gradient(180deg,#ffffffee,#f1f7fbee);border:1px solid #c9d8e2;border-radius:clamp(14px,1vw,calc(24px*var(--ui,1)));box-shadow:0 12px 34px #12405e2b;backdrop-filter:blur(4px);z-index:15;font-family:Arial,sans-serif;opacity:0;pointer-events:none;transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1)}
 .mode-bar.show{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
 @keyframes mbIn{from{opacity:0;translate:-14px 0}to{opacity:1;translate:0 0}}@keyframes mbGlow{0%,100%{box-shadow:0 4px 14px #1d4f6e44}50%{box-shadow:0 0 0 5px #1d4f6e22,0 6px 18px #1d4f6e55}}@keyframes mbPop{0%{scale:1}40%{scale:1.22}100%{scale:1}}
 .mode-bar.show button{animation:mbIn .45s cubic-bezier(.2,.8,.2,1) both}.mode-bar.show button:nth-child(2){animation-delay:.06s}.mode-bar.show button:nth-child(3){animation-delay:.12s}.mode-bar.show button:nth-child(4){animation-delay:.18s}.mode-bar.show button:nth-child(5){animation-delay:.24s}
-.mode-bar .ml{font:700 clamp(11px,.72vw,19px)/1.3 Arial;letter-spacing:.16em;color:#4a7088;text-align:center}
-.mode-bar .seg{display:flex;flex-direction:column;gap:clamp(4px,.35vw,9px)}
-.mode-bar button{display:flex;align-items:center;gap:clamp(6px,.5vw,12px);min-height:clamp(42px,2.9vw,72px);padding:0 clamp(8px,.7vw,18px);border:0;border-radius:clamp(9px,.7vw,16px);background:transparent;color:#1d4f6e;cursor:pointer;text-align:left;transition:background .2s,color .2s,transform .12s}
-.mode-bar button b{flex:0 0 auto;display:grid;place-items:center;width:clamp(24px,1.7vw,40px);height:clamp(24px,1.7vw,40px);border-radius:50%;background:#e3edf4;color:#1d4f6e;font:700 clamp(12px,.85vw,20px)/1 Arial;transition:background .2s,color .2s}
-.mode-bar button span{display:flex;flex-direction:column;font:700 clamp(13px,.9vw,22px)/1.15 Arial;white-space:nowrap}
-.mode-bar button small{font:400 clamp(11px,.72vw,17px)/1.2 Arial;color:#5a7586;margin-top:2px}
+.mode-bar .ml{font:700 clamp(11px,.72vw,calc(19px*var(--ui,1)))/1.3 Arial;letter-spacing:.16em;color:#4a7088;text-align:center}
+.mode-bar .seg{display:flex;flex-direction:column;gap:clamp(4px,.35vw,calc(9px*var(--ui,1)))}
+.mode-bar button{display:flex;align-items:center;gap:clamp(6px,.5vw,calc(12px*var(--ui,1)));min-height:clamp(42px,2.9vw,calc(72px*var(--ui,1)));padding:0 clamp(8px,.7vw,calc(18px*var(--ui,1)));border:0;border-radius:clamp(9px,.7vw,calc(16px*var(--ui,1)));background:transparent;color:#1d4f6e;cursor:pointer;text-align:left;transition:background .2s,color .2s,transform .12s}
+.mode-bar button b{flex:0 0 auto;display:grid;place-items:center;width:clamp(24px,1.7vw,calc(40px*var(--ui,1)));height:clamp(24px,1.7vw,calc(40px*var(--ui,1)));border-radius:50%;background:#e3edf4;color:#1d4f6e;font:700 clamp(12px,.85vw,calc(20px*var(--ui,1)))/1 Arial;transition:background .2s,color .2s}
+.mode-bar button span{display:flex;flex-direction:column;font:700 clamp(13px,.9vw,calc(22px*var(--ui,1)))/1.15 Arial;white-space:nowrap}
+.mode-bar button small{font:400 clamp(11px,.72vw,calc(17px*var(--ui,1)))/1.2 Arial;color:#5a7586;margin-top:2px}
 .mode-bar button:hover{background:#eef5fa;transform:translateX(3px)}.mode-bar button:active{transform:scale(.97)}
 .mode-bar button.on{background:#1d4f6e;color:#fff;box-shadow:0 4px 14px #1d4f6e44;animation:mbGlow 2.4s ease-in-out infinite!important}.mode-bar button.on b{animation:mbPop .45s ease-out}.mode-bar button.on b{background:#fff;color:#1d4f6e}.mode-bar button.on small{color:#cfe3f0}
 .mode-bar button.soon{opacity:.5}
@@ -1009,8 +1030,8 @@ body.vent-compact .zoom-ctl{bottom:136px;right:10px}
 const anchored = [];                                    // HTML pinned to plan points (repositioned in layout)
 function pin(el, x, y) { labelsRoot.append(el); const a = { el, x, y }; anchored.push(a); return a; }
 // client: name every main part on the drawing (white name tags, as on circuits 1 and 3)
-{ const st = document.createElement('style'); st.textContent = `.nametag{position:absolute;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;font:700 clamp(10px,calc(var(--k,1)*17px),24px)/1.15 Arial,sans-serif;color:#123a52;background:#ffffffee;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.55em;padding:.25em .6em .3em;box-shadow:0 .25em .7em #12405e22;z-index:3}`; document.head.append(st);
-  for (const [t, x, y] of [['Blower 1', 1300, 505], ['Blower 2', 1300, 750], ['Galley blower', 650, 955], ['H₂ burner 1', 560, 470], ['H₂ burner 2', 565, 618], ['Cooler', 910, 572], ['Filter', 318, 760]]) {
+{ const st = document.createElement('style'); st.textContent = `.nametag{position:absolute;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;font:700 clamp(8px,calc(var(--k,1)*17px),calc(24px*var(--ui,1)))/1.15 Arial,sans-serif;color:#123a52;background:#ffffffee;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.55em;padding:.25em .6em .3em;box-shadow:0 .25em .7em #12405e22;z-index:3}`; document.head.append(st);
+  for (const [t, x, y] of [['Blower 1', 1300, 505], ['Blower 2', 1300, 750], ['Galley blower', 650, 955], ['H₂ burner 1', 560, 470], ['H₂ burner 2', 565, 618], ['Cooler', 898, 438], ['Filter', 318, 760]]) {
     const e = document.createElement('div'); e.className = 'nametag'; e.textContent = t; pin(e, x, y); } }
 
 // ---- every valve port number on the drawing
@@ -1041,14 +1062,25 @@ for (const [id, n, x, y] of PORTS) {
 }
 
 // Circuit 2 side controls share the drawing's blower and burner state.
-let heaterStart = null, burnerT = 0, heating = false;
-let blowerEnabled = false, interlocking = false;
+const heater = newHeater();
+let burnerT = 0, heating = false, burnerState = 'Off';
+let mode = 0, blowerEnabled = false, interlocking = false;
 const interlockSelection = { b1: false, b2: false };
 function blowerOptions(id, label) {
   return `<div class="fan-options" id="${id}" role="group" aria-label="${label}" hidden>
     <button type="button" data-fan="b1">Blower 1</button>
     <button type="button" data-fan="b2">Blower 2</button>
   </div>`;
+}
+// Mode 3 runs only two blowers, shown by their names; every other mode keeps Blower 1 / Blower 2.
+const fanSet = () => mode === 3 ? [['std', 'Supply blower'], ['exb', 'Exhaust blower']] : [['b1', 'Blower 1'], ['b2', 'Blower 2']];
+const fanIds = () => fanSet().map(f => f[0]);
+let fanShown = '';
+function showFanOptions() {
+  const key = fanIds().join();
+  if (key === fanShown) return; fanShown = key;
+  fanOptions.innerHTML = fanSet().map(([id, name]) => '<button type="button" data-fan="' + id + '">' + name + '</button>').join('');
+  controls.classList.toggle('m3', mode === 3);
 }
 const controls = document.createElement('div');
 controls.className = 'vent-controls';
@@ -1076,7 +1108,7 @@ const temperatureCard = document.createElement('div');
 temperatureCard.className = 'vcard btemp';
 temperatureCard.innerHTML = '<h3>BURNER TEMPERATURE</h3><div class="tv"><span>0</span><small>°C</small></div>';
 const digits = temperatureCard.querySelector('.tv span');
-pin(temperatureCard, 1320, 900);
+pin(temperatureCard, 1230, 890);
 
 // Display-only simulation. Use the cell preview's nominal pressure per full-speed blower.
 const pitMeter = document.createElement('div');
@@ -1098,7 +1130,9 @@ pin(pitMeter, 1000, 1110);
 const pressureOutput = pitMeter.querySelector('output'), pressureNeedle = pitMeter.querySelector('.needle');
 let pitReading = 0, shownPressure = '';
 function updatePitMeter(dt) {
-  const target = .145 * ((S.on.b1 ? S.set.b1 : 0) + (S.on.b2 ? S.set.b2 : 0));
+  const sp4 = Math.max(S.on.aiu ? parts.get('aiu').speed : 0, S.on.std ? parts.get('std').speed : 0);
+  const target = mode === 4 ? (sp4 > 0.02 ? (5 + 5 * sp4) * .003 : 0)      // Mode 4: pit vacuum stays between 5 and 10 mm
+    : .145 * ((S.on.b1 ? S.set.b1 : 0) + (S.on.b2 ? S.set.b2 : 0));
   const tau = target > pitReading ? SPIN_UP_S : COAST_S;
   pitReading += (target - pitReading) * (1 - Math.exp(-dt / tau));
   const mm = Math.min(100, pitReading / .3 * 100), value = mm.toFixed(0);   // client: vacuum, 0-100 mm
@@ -1108,18 +1142,22 @@ function updatePitMeter(dt) {
 }
 
 const burnerEnabled = () => S.burn.a || S.burn.b;
-const burnerReading = key => S.burn[key] ? burnerT : 0;
+const burnerReading = key => (S.burn[key] || (key === 'a' ? flows.qa : flows.qb) > 0) ? burnerT : 0;
 
-function updateHeater(now) {
-  const reading = heaterReading(heaterStart === null ? null : now - heaterStart), was = heating;
+function updateHeater(dt) {
+  const armed = (S.burn.a && flows.qa > 0) || (S.burn.b && flows.qb > 0);
+  const wasCooling = heater.cooling, reading = stepHeater(heater, { running: S.running, air: flows.qa + flows.qb > 0, armed }, dt);
   heating = reading.heating;
-  if (was && !heating && reading.cutoff) notify('🔥 Burner reached 70 °C — switched OFF automatically', true);
-  if (burnerSwitch.getAttribute('aria-checked') !== String(heating)) {
-    burnerSwitch.setAttribute('aria-checked', String(heating));
-    burnerSwitch.querySelector('span').textContent = heating ? 'ON' : 'OFF';
+  if (reading.cutoff) notify('🔥 Burner reached 70 °C — switched OFF automatically', true);
+  else if (wasCooling && !heater.cooling && armed) notify('🔥 Burner back at 40 °C — switched ON automatically', true);
+  const on = burnerEnabled();                          // the Burner switch shows whether it is armed; the burner fires and cuts out by itself
+  if (burnerSwitch.getAttribute('aria-checked') !== String(on)) {
+    burnerSwitch.setAttribute('aria-checked', String(on));
+    burnerSwitch.querySelector('span').textContent = on ? 'ON' : 'OFF';
   }
-  cancelCycle.hidden = true;                          // no automatic restart any more: tap Burner to start a new heat
+  cancelCycle.hidden = true;
   burnerSwitch.disabled = !S.running;
+  burnerState = reading.state;
   if (tempStatus.textContent !== reading.state) tempStatus.textContent = reading.state;
   if (burnerT === reading.temperature) return;
   burnerT = reading.temperature;
@@ -1129,19 +1167,17 @@ function updateHeater(now) {
   tempValue.style.color = digits.parentElement.style.color = heatBar.style.background = color;
   heatBar.style.width = (100 * burnerT / 70) + '%';
 }
-let simClock = 0, SIM_X = 1;   // simulation clock (s) and speed (client: 1x / 2x / 3x)
+let simClock = 0; const SIM_X = 1;   // simulation clock (s); speed is fixed at 1x
 function syncControls() {
-  const now = simClock * 1000;
-  if (!burnerEnabled()) heaterStart = null;
-  else if (heaterStart === null) heaterStart = now;
   updatePitMeter(0);
-  updateHeater(now);
+  updateHeater(0);
   const active = [blowerEnabled, interlocking];
   [blowerSwitch, lockSwitch].forEach((button, i) => {
     button.disabled = !S.running;
     button.setAttribute('aria-checked', String(active[i]));
     button.querySelector('span').textContent = active[i] ? 'ON' : 'OFF';
   });
+  showFanOptions();
   fanOptions.hidden = !blowerEnabled;
   lockOptions.hidden = !interlocking;
   for (const b of fanOptions.children) b.setAttribute('aria-pressed', String(S.on[b.dataset.fan]));
@@ -1150,13 +1186,12 @@ function syncControls() {
 blowerSwitch.onclick = () => {
   blowerEnabled = !blowerEnabled;
   if (!blowerEnabled) {
-    for (const id of ['b1', 'b2']) if (S.on[id]) { tapAt[id] = -Infinity; tap(id); }
+    for (const id of ['b1', 'b2', 'std', 'exb']) if (S.on[id]) { tapAt[id] = -Infinity; tap(id); }
   }
   syncControls();
 };
 burnerSwitch.onclick = () => {
-  if (heating) { S.burn.a = S.burn.b = false; syncControls(); return; }
-  S.burn.a = S.burn.b = true; heaterStart = simClock * 1000;   // off or cut off: start a new heat from 0 °C
+  S.burn.a = S.burn.b = !burnerEnabled();              // arm / disarm; it fires only with air through it
   syncControls();
 };
 cancelCycle.onclick = () => {
@@ -1173,11 +1208,11 @@ for (const b of lockOptions.children) b.onclick = () => {
   interlockSelection[id] = !interlockSelection[id];
   syncControls();
 };
-for (const b of fanOptions.children) b.onclick = () => {
-  const id = b.dataset.fan;
+fanOptions.addEventListener('click', e => {
+  const id = e.target.dataset?.fan; if (!id) return;
   tapAt[id] = -Infinity;
   parts.get(id).button.click();
-};
+});
 syncControls();
 // Realistic burner unit seen from above: brushed-steel housing with bolts, a glass inspection window over the
 // catalyst bed with live flames, and a digital temperature display. Flame colour follows the client's bands:
@@ -1257,7 +1292,7 @@ SPOTS.push(...[['exb', -50, 305, () => blowerView('exb', 'Exhaust Blower', () =>
 // ---- ventilation modes 1, 2 and 5 (3 and 4 follow with the engine-room section)
 // Mode 1 · closed: 103 open (everything else shut) → one blower: 109 + Blower 1 or 110 + Blower 2 → 114 → 117 → 122 → crack 114.
 // Mode 2 · into compartment: Mode 1, then open 118.   Mode 5 · urgent dive: Mode 1, then open 134 and start the galley blower.
-let mode = 0, crack114 = false, crack126 = false, modeWarned = '';
+let crack114 = false, crack126 = false, modeWarned = '';
 const pair = () => (S.open.v109 && S.on.b1) || (S.open.v110 && S.on.b2);
 const MODE1 = [
   ['Open 103 (done when the mode is chosen)', () => S.flap.a || S.flap.b, ['fa', 'fb']],
@@ -1346,15 +1381,6 @@ function setExt(on) {
 const modeSel = document.createElement('label'); modeSel.className = 'mode-select';
 modeSel.innerHTML = '<span>MODE</span><select aria-label="Ventilation mode"><option value="">Select mode…</option>' + [[1, 'Closed cycle'], [2, 'Into compartment'], [3, 'Supply & exhaust'], [4, 'Standard blower'], [5, 'Mixed Regime']].map(([k, n]) => '<option value="' + k + '">Mode ' + k + ' · ' + n + '</option>').join('') + '</select>';
 document.querySelector('header .top-actions')?.prepend(modeSel);
-{ // client: simulation speed 1x / 2x / 3x
-  const sp = document.createElement('div'); sp.className = 'speed-select'; sp.setAttribute('role', 'radiogroup'); sp.setAttribute('aria-label', 'Simulation speed');
-  sp.innerHTML = [1, 2, 3].map(k => '<button type="button" role="radio" data-x="' + k + '" aria-checked="' + (k === 1) + '">' + k + '×</button>').join('');
-  sp.addEventListener('click', e => { const k = +e.target.dataset?.x; if (!k) return; SIM_X = k; sp.querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.x === k))); notify('Speed ' + k + '×', true); });
-  modeSel.after(sp);
-  const st = document.createElement('style'); st.textContent = `.speed-select{display:flex;gap:4px;padding:4px;border-radius:14px;background:#ffffff;border:1px solid #d7e0e8;box-shadow:0 2px 10px #0b2a3d14;margin-right:6px}
-.speed-select button{min-width:52px;min-height:44px;border:0;border-radius:10px;background:transparent;color:#1d3557;font:800 clamp(14px,.95vw,22px) Arial,sans-serif;cursor:pointer}
-.speed-select button[aria-checked=true]{background:#0d2536;color:#fff}`; document.head.append(st);
-}
 const modeSelect = modeSel.querySelector('select');
 modeSelect.addEventListener('change', () => { if (modeSelect.value) chooseMode(+modeSelect.value); });
 { const st = document.createElement('style'); st.textContent = `
@@ -1362,7 +1388,7 @@ modeSelect.addEventListener('change', () => { if (modeSelect.value) chooseMode(+
 .vcard.modes{display:none!important}
 .tap-tip{display:none!important}
 .mode-select{display:flex;align-items:center;gap:10px;margin-right:6px;font:700 13px Arial,sans-serif;letter-spacing:.14em;color:#4a7088}
-.mode-select select{-webkit-appearance:none;appearance:none;min-height:52px;min-width:clamp(210px,14vw,320px);padding:0 44px 0 16px;border-radius:12px;border:2px solid #1d4f6e;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%231d4f6e' stroke-width='2.4' fill='none'/%3E%3C/svg%3E") no-repeat right 16px center;color:#1d4f6e;font:700 clamp(14px,.95vw,22px) Arial,sans-serif;letter-spacing:0;cursor:pointer;box-shadow:0 4px 14px #12405e1f;transition:border-color .2s,box-shadow .2s}
+.mode-select select{-webkit-appearance:none;appearance:none;min-height:52px;min-width:clamp(210px,14vw,calc(320px*var(--ui,1)));padding:0 44px 0 16px;border-radius:12px;border:2px solid #1d4f6e;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%231d4f6e' stroke-width='2.4' fill='none'/%3E%3C/svg%3E") no-repeat right 16px center;color:#1d4f6e;font:700 clamp(14px,.95vw,calc(22px*var(--ui,1))) Arial,sans-serif;letter-spacing:0;cursor:pointer;box-shadow:0 4px 14px #12405e1f;transition:border-color .2s,box-shadow .2s}
 .mode-select select:hover{box-shadow:0 0 0 4px #1d4f6e22,0 4px 14px #12405e1f}
 .mode-select select:focus-visible{outline:3px solid #1f7fbf;outline-offset:2px}
 .mode-select.on select{background-color:#1d4f6e;color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%23ffffff' stroke-width='2.4' fill='none'/%3E%3C/svg%3E")}
@@ -1446,6 +1472,9 @@ function layout() {
 setExt(false);                                            // start in the normal view (needs the layout helpers above)
 // widen the view just enough that every label and tag stays inside the screen (only at the normal, un-zoomed view)
 function fitToLabels() {
+  fitToLabels2(); declutter();
+}
+function fitToLabels2() {
   fitPad = { l: 0, r: 0, t: 0, b: 0 }; layout(); if (Z && Z.z > 1.001) return;
   for (let pass = 0; pass < 2; pass++) {
     const c = circuit.getBoundingClientRect(), o = { l: 0, r: 0, t: 0, b: 0 }, M = 14;
@@ -1457,6 +1486,42 @@ function fitToLabels() {
     const k = 1 / pxPerUnit; for (const s of 'lrtb') fitPad[s] += o[s] * k * 1.05; layout();
   }
 }
+// Keep the name tags clear of every other label (port numbers, i buttons, cards, each other) at any screen size: the drawing
+// shrinks with the screen but text has a minimum size, so tags are nudged to the nearest free spot beside their part.
+function declutter() {
+  const tags = [...circuit.querySelectorAll('#labels > .nametag')].filter(t => t.offsetParent);
+  const box = r => ({ l: r.left, r: r.right, t: r.top, b: r.bottom });
+  const obst = [...circuit.querySelectorAll('#labels > .port-no, #labels > .vinfo, #labels > .vcard, .vent-controls')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => box(e.getBoundingClientRect()));
+  const hit = (a, b, pad = 3) => a.l < b.r + pad && b.l < a.r + pad && a.t < b.b + pad && b.t < a.b + pad;
+  const c = circuit.getBoundingClientRect(), placed = [];
+  for (const t of tags) {
+    const ox = +t.dataset.dx || 0, oy = +t.dataset.dy || 0, r0 = t.getBoundingClientRect(); if (!r0.width) continue;
+    const base = { l: r0.left - ox, r: r0.right - ox, t: r0.top - oy, b: r0.bottom - oy }, h = base.b - base.t;
+    const free = (dx, dy) => { const q = { l: base.l + dx, r: base.r + dx, t: base.t + dy, b: base.b + dy };
+      return q.l >= c.left + 4 && q.r <= c.right - 4 && q.t >= c.top + 4 && q.b <= c.bottom - 4 && !obst.some(o => hit(q, o)) && !placed.some(o => hit(q, o)); };
+    let best = free(0, 0) ? [0, 0] : null;
+    for (let d = 4; !best && d <= 28; d += 4) for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) { if (free(dx * d, dy * d)) { best = [dx * d, dy * d]; break; } }
+    const [dx, dy] = best || [0, 0];
+    if (dx !== ox || dy !== oy) { t.dataset.dx = dx; t.dataset.dy = dy; t.style.translate = dx + 'px ' + dy + 'px'; }
+    placed.push({ l: base.l + dx, r: base.r + dx, t: base.t + dy, b: base.b + dy });
+  }
+  // i buttons that still sit under a port number are nudged clear of it (and of the name tags)
+  const fixed = [...circuit.querySelectorAll('#labels > .port-no, #labels > .vcard:not(.btemp), .vent-controls')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => box(e.getBoundingClientRect()));
+  const infos = [...circuit.querySelectorAll('#labels > .vinfo, #labels > .btemp')].filter(e => e.offsetParent);
+  for (const t of infos) {
+    const ox = +t.dataset.dx || 0, oy = +t.dataset.dy || 0, r0 = t.getBoundingClientRect(); if (!r0.width) continue;
+    const base = { l: r0.left - ox, r: r0.right - ox, t: r0.top - oy, b: r0.bottom - oy };
+    const free = (dx, dy) => { const q = { l: base.l + dx, r: base.r + dx, t: base.t + dy, b: base.b + dy };
+      return !fixed.some(o => hit(q, o, 8)) && !placed.some(o => hit(q, o, 4)); };
+    let best = free(0, 0) ? [0, 0] : null;
+    for (let d = 4; !best && d <= 260; d += 4) for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) { if (free(dx * d, dy * d)) { best = [dx * d, dy * d]; break; } }
+    const [dx, dy] = best || [0, 0];
+    if (dx !== ox || dy !== oy) { t.dataset.dx = dx; t.dataset.dy = dy; t.style.marginLeft = dx + 'px'; t.style.marginTop = dy + 'px'; }
+    placed.push({ l: base.l + dx, r: base.r + dx, t: base.t + dy, b: base.b + dy });
+  }
+}
+setInterval(() => { if (!document.hidden) declutter(); }, 400);
+let lastDeclutter = 0;
 new ResizeObserver(fitToLabels).observe(host);
 window.visualViewport?.addEventListener('resize', fitToLabels);
 layout(); requestAnimationFrame(fitToLabels); setTimeout(fitToLabels, 1500);
@@ -1480,8 +1545,10 @@ function frame(now) {
   flows.m3 = S.on.std && path3 ? 250 * sp('std') : 0; flows.ex = flows.m3 && crack126 ? 50 : 0; flows.co2 = S.on.std && S.open.v129 ? 120 * sp('std') : 0;
   flows.exq = S.on.exb && S.open.vexA && S.open.vexB && S.open.v58 && S.open.v123 ? 200 * sp('exb') : 0; flows.aiuQ = S.on.aiu && S.open.kl ? 250 * sp('aiu') : 0;
   if (crack114 && S.open.v114 && S.open.v117) { flows.toCompt = flows.qm * .2; flows.recirc = flows.qm - flows.toCompt; }
+  if (now - lastDeclutter > 350) { lastDeclutter = now; declutter(); }
   updatePitMeter(dt);
-  updateHeater(simClock * 1000);
+  updateHeater(dt);
+  coolerLook(S.running && flows.qm > 1);
   const litBurners = { a: heating && S.burn.a, b: heating && S.burn.b };
   stepPit(S.pit, flows, S.running ? dt * SIM_SPEED / 3600 : 0, dt, S.running, litBurners);
   S.pit.Ta = burnerReading('a');
@@ -1506,7 +1573,7 @@ function frame(now) {
     if (p.wheel) p.wheel.rotation.y += (p.wheelTarget - p.wheel.rotation.y) * Math.min(1, dt * 6);
     if (p.blade) p.blade.rotation.y += (p.bladeTarget - p.blade.rotation.y) * Math.min(1, dt * 6);
     if (p.type === 'burner') {
-      const T0 = heating ? burnerReading(p.key) : 0, k = Math.min(1, Math.max(0, (T0 - 40) / 80));
+      const T0 = burnerReading(p.key), k = Math.min(1, Math.max(0, (T0 - 40) / 80));
       burnerLook(p, dt); p.ember.material.opacity = 0;
       const lit = Math.min(1, Math.max(0, (k - .08) / .6)), t = now / 1000;
       for (const n of p.nozzles) {                                                   // each flame flickers on its own

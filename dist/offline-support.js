@@ -1,3 +1,5 @@
+// Big screens (TVs, 4K, 120-inch walls): scale the interface caps with the screen so labels and panels keep their proportion to the drawing.
+const setUi=()=>document.documentElement.style.setProperty('--ui',Math.max(1,Math.min(3,Math.min(innerWidth/1920,innerHeight/1000))).toFixed(3));setUi();addEventListener('resize',setUi);
 const status=document.querySelector('#offline-status');
 const setStatus=text=>{if(status)status.textContent=text};
 const isFile=location.protocol==='file:'||window.BATTERY_PORTABLE===true;

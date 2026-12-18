@@ -22,8 +22,8 @@
 // })
 
 const css = `
-:root{--chw:clamp(300px,22vw,380px)}
-#cherry-bubble{position:fixed;right:16px;top:calc(var(--ch-top,80px) + 14px);z-index:80;display:flex;align-items:center;gap:10px;height:52px;padding:0 20px 0 8px;border-radius:999px;border:2px solid #d9b349;background:#0a2550;color:#fff;cursor:pointer;box-shadow:0 10px 26px #0a255040;font:700 16px/1 Inter,system-ui,Arial,sans-serif;letter-spacing:.02em;transition:transform .2s,box-shadow .2s}
+:root{--chw:clamp(300px,22vw,calc(380px*var(--ui,1)))}
+#cherry-bubble{position:fixed;right:16px;top:calc(var(--ch-top,80px) + 14px);z-index:80;display:flex;align-items:center;gap:10px;height:52px;padding:0 20px 0 8px;border-radius:999px;border:2px solid #d9b349;background:#0a2550;color:#fff;cursor:pointer;box-shadow:0 10px 26px #0a255040;font:700 16px/1 Inter,system-ui,Arial,sans-serif;letter-spacing:.02em;transition:transform .2s,box-shadow .2s;scale:var(--ui,1);transform-origin:top right}
 #cherry-bubble:hover{transform:translateY(-2px);box-shadow:0 14px 30px #0a255055}
 #cherry-bubble .ch-mono{width:36px;height:36px;font-size:17px}
 body.cherry-open #cherry-bubble{display:none}

@@ -183,7 +183,7 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null, ghost = false } =
   const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.Float32BufferAttribute(sPos, 3)); sg.setAttribute('aU', new T.Float32BufferAttribute(sU, 1)); sg.setAttribute('aSeed', new T.Float32BufferAttribute(sSeed, 1));
   const lines = new T.LineSegments(sg, m); lines.renderOrder = 4; lines.frustumCulled = false; streams.add(lines);
   let chevron = null;                                                // flow arrows: dark chevrons that travel along the pipe while water flows
-  const chevs = [], nChev = Math.max(1, Math.round(len / 220))   /* client: fewer arrows */, cs = Math.max(.7, Math.min(1.4, r / 8.5));
+  const chevs = [], nChev = Math.max(1, Math.round(len / 440))   /* client: fewer arrows */, cs = Math.max(.7, Math.min(1.4, r / 8.5));
   for (let i = 0; i < nChev; i++) {
     const c = new T.Mesh(CHEV_GEO, CHEV_MAT); c.scale.setScalar(cs); c.rotation.order = 'YXZ'; c.renderOrder = 8; c.visible = false; scene.add(c); chevs.push(c);
   }
@@ -221,8 +221,8 @@ function pipeUpdate(p, dt, q, color, px, now) {
   const cu = p.coreMat.uniforms; cu.uAlpha.value = p.show; cu.uReach.value = p.fill; cu.uColor.value.copy(color); p.core.visible = p.streams.visible;   // the dark-blue flow, clear on large displays
   cu.uPhase.value += dt * (flowing ? .09 + .18 * Math.min(1.5, q / 600) : 0);       // pulses travel with the flow; still when blocked
   // bubbles ride the flow; where the air is blocked they drift slowly up to the closed part
-  const b = p.bmat.uniforms; b.uAlpha.value = p.show; b.uScale.value = px; b.uColor.value.copy(color); p.bpts.visible = false;
-  if (false) {
+  const b = p.bmat.uniforms; b.uAlpha.value = p.show; b.uScale.value = px; b.uColor.value.copy(color); p.bpts.visible = p.show > .01;
+  if (flowing || p.fill > 0) {
     const v = (flowing ? 16 + 84 * Math.min(1.5, q / 600) : 6) / p.len, t = now / 1000;
     for (let i = 0; i < p.bubbles.length; i++) {
       const s = p.bubbles[i]; s.u += v * s.sp * dt; if (s.u >= (flowing ? 1 : p.fill)) s.u = flowing ? s.u % 1 : Math.random() * p.fill * .3;
@@ -243,7 +243,7 @@ function pipeUpdate(p, dt, q, color, px, now) {
     }
     p.sgeo.attributes.position.needsUpdate = p.sgeo.attributes.aAlpha.needsUpdate = true;
   }
-  p.spts.visible = false;
+  p.spts.visible = p.show > .01;
   { const on = flowing && p.fill > 0 && p.show > .5;            // arrows run in the flow direction, only where water is moving
     if (on) p.chevPhase = (p.chevPhase + dt * (14 + 20 * Math.min(1.5, q / 600)) / p.len   /* client: slower flow */) % 1;
     for (let i = 0; i < p.chevs.length; i++) {
@@ -403,7 +403,8 @@ function gauge(line, dialAt, pipeKey, tag = '', { cock = null, R = 27, vDown = f
     const brass = new T.MeshStandardMaterial({ color: '#c9a24a', metalness: .9, roughness: .3 });
     const stem = new T.Mesh(new T.CylinderGeometry(4.2, 4.2, 14, 16), brass); stem.quaternion.copy(q); stem.position.copy(base).addScaledVector(d, R + 6); stem.scale.y = .5; scene.add(stem);
     const nut = new T.Mesh(new T.CylinderGeometry(5.2, 5.2, 4, 6), brass); nut.quaternion.copy(q); nut.position.copy(base).addScaledVector(d, R + 10); scene.add(nut); }
-  const nom = /^v8[34]$/.test(pipeKey) ? 3.2 : pipeKey === 'v47' ? 2.8 : pipeKey === 'ix' ? 1.4 : /^(ma1|mb1|ep1|es1|b3i|bfi)$/.test(pipeKey) ? 2.6 : 1.8;   // kg/cm²: pump discharge highest, panel outlets lowest
+  const air = (pipes.find(q => q.from === pipeKey) || pipes.find(q => q.to === pipeKey) || {}).air;   // the line leaving the tapping: its colour sets the reading
+  const nom = air === 'cold' ? 1.8 : air === 'warm' ? 0.8 : pipeKey === 'v47' ? 2.8 : pipeKey === 'ix' ? 1.4 : 1.8;   // kg/cm²: PG on the blue (supply) lines 1.8, on the red (return) lines 0.8
   gauges.push({ id: 'PG-' + String(gauges.length + 1).padStart(2, '0'), set: dial(dialAt[0], dialAt[1], 'arrow', R), pipeKey, at: dialAt, nom, p: 0, tag, up: nn[1] > dialAt[1] + 5 });   // cock below the gauge: its tag goes above
 }
 // thermocouple t / pressure sensor P: the schematic's boxed dark triangle beside the pipe
@@ -462,7 +463,30 @@ for (const [name, pit] of Object.entries(PITS)) {
   const floor = new T.Mesh(new T.PlaneGeometry(w, h), mat.pit); floor.rotation.x = -Math.PI / 2; floor.position.copy(c); scene.add(floor);
   const wallM = new T.MeshBasicMaterial({ color: '#1d2327' }), W = 5;   // client 8 Dec: a plain box with a dark wall, as in the drawing
   for (const [ww, hh, dx, dz] of [[w + W, W, 0, -h / 2], [w + W, W, 0, h / 2], [W, h + W, -w / 2, 0], [W, h + W, w / 2, 0]]) { const m = new T.Mesh(new T.PlaneGeometry(ww, hh), wallM); m.rotation.x = -Math.PI / 2; m.position.copy(c).add(new T.Vector3(dx, 1, dz)); scene.add(m); }
-  // client 16 Dec: no battery cells drawn in Circuit 3's pits (the boxes stay, as on the drawing)
+  // battery cells in the pit (four per pit, light yellow like Circuit 2); the cooling coil runs through them
+  const orientation = facing(new T.Vector3(0, 0, -1), new T.Vector3(0, 1, 0));
+  const slot = (w - 16) / 4;
+  for (let i = 0; i < 4; i++) {
+    const b = battery3D({ opaque: true, coverColor: 0xf6e9b0, edgeColor: 0xb8a05a });
+    b.group.quaternion.copy(orientation);
+    const bounds = new T.Box3().setFromObject(b.group);
+    const size = bounds.getSize(new T.Vector3());
+    const sc = Math.min((slot - 4) / size.x, (h - 66) / size.z);
+    b.group.scale.setScalar(sc);
+    b.group.position.set(c.x + (i - 1.5) * slot, 55, c.z + 18)
+      .addScaledVector(bounds.getCenter(new T.Vector3()), -sc);
+    scene.add(b.group);
+    batteries.push({ b, sc, pit: name });
+  }
+  // vent hose: each cell's nipple is joined to the next cell's, in a clear hose arching over the lid
+  const row = batteries.filter(q => q.pit === name), hoseM = new T.MeshLambertMaterial({ color: 0xe0b84a, emissive: 0x6a4a08 });
+  row.forEach(q => q.b.group.updateMatrixWorld(true));
+  for (let i = 0; i + 1 < row.length; i++) {
+    const [p0, p1] = [row[i], row[i + 1]].map(q => q.b.nipple.clone().multiplyScalar(1).applyMatrix4(q.b.group.matrixWorld)), sc = row[i].sc, up = 1.5 * sc;
+    const lift = (z, y) => new T.Vector3(0, y, z), mid = p0.clone().lerp(p1, .5).add(lift(-2.2 * sc, up));   // the plan is seen from above: the arch bulges up the screen (toward -z)
+    const curve = new T.CatmullRomCurve3([p0.clone(), p0.clone().add(lift(-.9 * sc, up * .6)), mid, p1.clone().add(lift(-.9 * sc, up * .6)), p1.clone()]);
+    const hose = new T.Mesh(new T.TubeGeometry(curve, 60, Math.max(1.8, .07 * sc), 12, false), hoseM); hose.renderOrder = 6; scene.add(hose);
+  }
 }
 
 // ---------------------------------------------------------------- pumps (Blender pump set) seen from the side, as drawn:
@@ -510,13 +534,13 @@ gv('v17', 900, 790, 'Valve 17 · III battery pit inlet', { vertical: true, s: .5
 cv('bfi', 1476, 790, 'F/E battery breaker · inlet valve', { vertical: true, down: true, s: .48 }); cv('v60', 1697, 815, 'Valve 60 · F/E battery breaker outlet', { vertical: true, s: .48 });
 gv('v56', 1438, 700, 'Valve 56 · F/E battery pit inlet', { vertical: true, s: .55 }); gv('vfp', 1738, 920, 'F/E battery pit outlet valve', { vertical: true, s: .55 });
 // pump suction / discharge
-gv('v81', 1258, 990, 'Valve 81 · pump 5/17 suction', { s: .5 });
+gv('v81', 1298, 936, 'Valve 81 · pump 5/17 suction', { vertical: true, s: .5 });   // as drawn: on the vertical straight under 5/17
 const D1 = 1125, D2 = 1290;                                    // discharge lines of 40/15 and 5/17 (pump flanges, estimated before load)
 cv('v84', D1, 750, 'Valve 84 · pump 40/15 discharge', { vertical: true, s: .48 }); cv('v83', D2, 750, 'Valve 83 · pump 5/17 discharge', { vertical: true, s: .48 });
 // salinometer / ion-exchange loop, drains, blowing connection, expansion tank
 angleValve('v39', 1067, 662, 'Valve 39 · salinometer and ion-exchange supply', [1, 0], [0, 1]);
 angleValve('v36', 1015, 955, 'Valve 36 · salinometer', [1, 0], [0, -1]); angleValve('v34', 972, 845, 'Valve 34 · salinometer from ion-exchange filter', [0, 1], [1, 0]);
-angleValve('v98', 938, 1110, 'Valve 98 · ion-exchange filter bypass', [0, -1], [1, 0]); angleValve('v91', 1110, 1145, 'Valve 91 · salinometer return', [0, -1], [1, 0]);
+angleValve('v98', 938, 1110, 'Valve 98 · ion-exchange filter bypass', [0, -1], [1, 0]); gv('v91', 1110, 1090, 'Valve 91 · salinometer return', { vertical: true, s: .45 });
 cv('v92', 1067, 1190, 'Valve 92 · drain line', { vertical: true, down: true, s: .42, flip: true }); angleValve('v89', 1138, 1262, 'Valve 89 · drain', [-1, 0], [0, 1], .4);
 angleValve('v47', 1198, 575, 'Valve 47 · air blowing into the main', [0, -1], [1, 0], .4); angleValve('v53', 1298, 575, 'Valve 53 · air blowing inlet', [-1, 0], [0, 1], .4);
 gv('v51', 1272, 610, 'Valve 51 · blowing line vent', { s: .38 });   // as drawn: line drops in from the left, vent leaves downward
@@ -641,7 +665,7 @@ pipe('S77', 'SUC', 'cold', [[1365, 1100], [1365, 1165], [1158, 1165]], 'cold', {
 pipe('S77', 'v77', 'cold', [[1365, 1100], [1395, 1100]], 'cold', { r: RS }); pipe('v77', 'out77', 'cold', [[1395, 1100], [1395, 1132]], 'cold', { r: RS });
 pipe('SUC', 'SH2', 'cold', [[1158, 1165], [1158, 1145]], 'cold', { r: RM });
 pipe('SH2', 'S1', 'cold', [[1158, 1145], [1158, 990]], 'cold', { r: RM });
-pipe('S1', 'v81', 'cold', [[1158, 990], [1258, 990]], 'cold', { r: RM });
+pipe('S1', 'v81', 'cold', [[1158, 990], [1298, 990], [1298, 936]], 'cold', { r: RM });   // branch off the suction vertical, then up through 81
 pipe('v84', 'DH0', 'cold', [[D1, 750], [D1, 728], [1148, 728]], 'cold', { r: RM });
 pipe('v83', 'DH0', 'cold', [[D2, 750], [D2, 728], [1148, 728]], 'cold', { r: RM });
 // salinometer / ion-exchange side loop back to the suction, and the drain through 92 / 89
@@ -659,8 +683,8 @@ pipe('IXo', 'v34', 'side', [[972, 1110], ...hopV(972, 1046, 1010), [972, 845]], 
 { const dot = new T.Mesh(new T.SphereGeometry(7, 16, 12), BLACK); dot.position.copy(P(972, 1110, PIPE_Y + 4)); scene.add(dot); }   // the drawing's junction dot
 pipe('v34', 'CMJ', 'side', [[972, 845], [1015, 845]], 'side', { r: RS });
 pipe('CMJ', 'cm', 'side', [[1015, 845], [1015, 760]], 'side', { r: RS });
-pipe('cm', 'v91', 'side', [[1015, 700], [1015, 690], [1045, 690], [1045, 900], [1110, 900], [1110, 1145]], 'side', { r: RS });
-pipe('v91', 'SH2', 'side', [[1110, 1145], [1158, 1145]], 'side', { r: RS });
+pipe('cm', 'v91', 'side', [[1015, 700], [1015, 690], [1045, 690], [1045, 900], [1110, 900], [1110, 1090]], 'side', { r: RS });
+pipe('v91', 'SH2', 'side', [[1110, 1090], [1110, 1145], [1158, 1145]], 'side', { r: RS });
 pipe('C1', 'v92', 'side', [[1067, 1028], [1067, 1190]], 'side', { r: RS });
 pipe('v92', 'v89', 'side', [[1067, 1190], [1067, 1262], [1138, 1262]], 'side', { r: RS });
 pipe('v89', 'out89', 'side', [[1138, 1262], [1138, 1296]], 'side', { r: RS });
@@ -687,11 +711,11 @@ pipe('vfp', 'JF', 'warm', [[1738, 920], [1738, 729], [1697, 729]], 'warm', { r: 
 // return header (red, out at the other end), so every cell sits in the closed loop and none is a dead end
 // pumps last: their suction and discharge pipes run to the model's own flanges
 pump('p1', 1140, 860, true, 'Pump 40/15', ([sx, sy, sh], [dx, dy, dh]) => {
-  pipe('S1', 'p1', 'cold', [[1158, 990], [1060, 990], [1060, sy], [sx - 2, sy, sh]], 'cold', { r: RM });
+  pipe('S1', 'p1', 'cold', [[1158, 990], [1158, 908], [sx, 908], [sx, sy], [sx - 2, sy, sh]], 'cold', { r: RM });   // straight up from the suction vertical into 40/15
   pipe('p1', 'v84', 'cold', [[dx, dy, dh], [dx, dy - 14, PIPE_Y], [D1, 790], [D1, 750]], 'cold', { r: RM });
 });
 pump('p2', 1275, 860, false, 'Pump 5/17', ([sx, sy, sh], [dx, dy, dh]) => {
-  pipe('v81', 'p2', 'cold', [[1258, 990], [1345, 990], [1345, sy], [sx + 2, sy, sh]], 'cold', { r: RM });
+  pipe('v81', 'p2', 'cold', [[1298, 936], [sx, 936], [sx, sy], [sx + 2, sy, sh]], 'cold', { r: RM });   // straight up from 81 into 5/17
   pipe('p2', 'v83', 'cold', [[dx, dy, dh], [dx, dy - 14, PIPE_Y], [D2, 790], [D2, 750]], 'cold', { r: RM });
 });
 
@@ -715,7 +739,7 @@ const ARROW_MAT = new T.MeshBasicMaterial({ color: '#0f3550', toneMapped: false 
 function darrow(x, y, dir) { const m = new T.Mesh(new T.ShapeGeometry(new T.Shape([new T.Vector2(-9, -12), new T.Vector2(6, 0), new T.Vector2(-9, 12), new T.Vector2(-4, 0)])), ARROW_MAT);
   m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, { r: 0, l: Math.PI, u: Math.PI / 2, d: -Math.PI / 2 }[dir], 0); m.position.copy(P(x, y, PIPE_Y + 18)); m.renderOrder = 9; scene.add(m); }
 for (const [x, y, d] of [[700, UPL, 'r'], [715, LOW, 'l'], [1550, UPL, 'l'], [1405, LOW, 'r'], [600, 1185, 'u'], [634, 780, 'u'], [900, 950, 'd'], [856, 760, 'd'], [1170, 490, 'd'], [1148, 590, 'u'],
-  [1438, 930, 'd'], [1476, 730, 'd'], [1138, 1318, 'u'], [1395, 1152, 'u'], [1045, 800, 'd'], [972, 940, 'u'], [1015, 800, 'u'], [1030, 1028, 'r'], [1045, 1110, 'l'], [1415, 1060, 'd'], [1697, 600, 'u'], [1738, 1100, 'u']]) darrow(x, y, d);
+  [1438, 930, 'd'], [1476, 730, 'd'], [1138, 1318, 'u'], [1395, 1152, 'u'], [1045, 800, 'd'], [972, 940, 'u'], [1015, 800, 'u'], [1030, 1028, 'r'], [1045, 1110, 'l'], [1415, 1060, 'd'], [1697, 600, 'u'], [1738, 1100, 'u']].filter((_, i) => i % 2 === 0)) darrow(x, y, d);
 { const f = new T.LineLoop(new T.BufferGeometry().setFromPoints([P(140, 338, -18), P(1792, 338, -18), P(1792, 1478, -18), P(140, 1478, -18)]), new T.LineBasicMaterial({ color: '#2d4f66' })); scene.add(f); }
 // ---------------------------------------------------------------- state and the water network
 const valveIds = [...parts.values()].filter(p => p.type === 'valve').map(p => p.id);
@@ -806,7 +830,7 @@ for (const p of parts.values()) {
 }
 // next-step guide: the water only moves while a pump runs, so the screen says what to do next until it does
 const guideEl = document.createElement('div'); guideEl.id = 'next-step'; guideEl.setAttribute('role', 'status'); circuit.append(guideEl);
-{ const st = document.createElement('style'); st.textContent = '#next-step{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:19;max-width:92%;padding:12px 20px;border-radius:12px;background:#1f3a33ee;color:#fff;font:700 clamp(14px,1.1vw,30px)/1.35 system-ui;text-align:center;box-shadow:0 6px 24px #0005;pointer-events:none}#next-step.ok{background:#1f6f4aee}#next-step:empty{display:none}'; document.head.append(st); }
+{ const st = document.createElement('style'); st.textContent = '#next-step{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:19;max-width:92%;padding:12px 20px;border-radius:12px;background:#1f3a33ee;color:#fff;font:700 clamp(14px,1.1vw,calc(30px*var(--ui,1)))/1.35 system-ui;text-align:center;box-shadow:0 6px 24px #0005;pointer-events:none}#next-step.ok{background:#1f6f4aee}#next-step:empty{display:none}'; document.head.append(st); }
 // which process (requirements v2) is being run, read from the valves opened: 1 pump 415, 2 pump 517, 3 salinometer,
 // 4 ion exchanger, 5 air blowing. Client: no mode screen or menu on Circuit 3 — the guide follows what is opened.
 const SYS = [['ma1', 'ma2'], ['mb1', 'mb2'], ['ep1', 'ep2'], ['es1', 'es2']];   // panel inlet / outlet pairs
@@ -951,7 +975,7 @@ const DTEXT = [
   ['Battery Breaker', 745, 800, 'big nm'], ['Battery Breaker', 1585, 1095, 'big nm'],
   ['Cooler', 1060, 502, 'nm'], ['Cooler', 1280, 502, 'nm'], ['Expansion tank', 1401, 673, 'rot tank nm'], ['For blowing', 1316, 575, 'left nm'],
   ['Ion-Exchange filter', 1002, 1305, 'nm'], ['90', 1101, 1234, 'b'], ['86', 1185, 1065, 'b'],
-  ['P', 1112, 705, 'sym'], ['CM', 986, 730, 'sym'], ['PG', 1088, 854, 'pg'], ['PG', 972, 1270, 'pg'], ['PG', 1033, 1270, 'pg']
+  ['P', 1112, 705, 'sym'], ['CM', 986, 730, 'sym'], ['PG', 1088, 866, 'pg'], ['PG', 972, 1284, 'pg'], ['PG', 1033, 1284, 'pg']
 ].map(([t, x, y, k]) => { const e = document.createElement('div'); e.className = 'dtext ' + k; e.innerHTML = t; labelsRoot.append(e); return { e, x, y }; });
 { const st = document.createElement('style'); st.textContent = `.dtext{position:absolute;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;text-align:center;font:700 calc(var(--num,13px)*.95)/1.2 Arial,sans-serif;color:#123a52;background:#ffffffee;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.55em;padding:.28em .65em .32em;box-shadow:0 .25em .7em #12405e22}
 .dtext.rot{transform:translate(-50%,-50%) rotate(-90deg)}
@@ -1065,8 +1089,8 @@ for (const d of DTEXT) { const t = d.e.textContent; if (t === 'P') d.e.addEventL
   for (const sp of SPOTS) if (HOST[sp.id]) { HOST[sp.id].append(sp.button); sp.inLabel = true; } }
 // double-click a PG (its dial or its chip): the gauge in 3D, reading the live pressure at that tapping
 const gaugeView = g => openBlowerDetail({ kind: 'gauge', title: g.id + ' · Pressure gauge' + (g.pipeKey === 'ix' ? ' · ion-exchange filter' : /^v8[34]$/.test(g.pipeKey) ? ' · pump discharge' : ''), pressure: () => g.p });
-for (const g of gauges) { g.chip.style.pointerEvents = 'auto'; g.chip.style.cursor = 'zoom-in'; g.chip.title = g.id + ' · Tap for the 3D view'; g.chip.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); gaugeView(g); }); }
-circuit.addEventListener('click', e => {
+for (const g of gauges) { g.chip.style.pointerEvents = 'auto'; g.chip.style.cursor = 'zoom-in'; g.chip.title = g.id + ' · Double-click for the 3D view'; g.chip.addEventListener('dblclick', e => { e.preventDefault(); e.stopPropagation(); gaugeView(g); }); }
+circuit.addEventListener('dblclick', e => {
   if (e.target !== renderer.domElement) return;
   const hr = host.getBoundingClientRect(), x = e.clientX - hr.left, y = e.clientY - hr.top; let best = null, bd = 1e9;
   for (const g of gauges) { const [sx, sy] = screenPoint(g.at[0], g.at[1], PIPE_Y + 6), d = Math.hypot(sx - x, sy - y); if (d < bd) { bd = d; best = g; } }
@@ -1098,7 +1122,7 @@ function layout() {
     const [sx, sy] = screenPoint(p.x, p.y), s = Math.max(44, p.size * pxPerUnit);
     Object.assign(p.button.style, { left: sx + 'px', top: sy + 'px', width: s + 'px', height: s + 'px', minWidth: '44px', minHeight: '44px' });
   }
-  labelsRoot.style.setProperty('--num', Math.min(34, Math.max(10, 18 * pxPerUnit)).toFixed(1) + 'px');   // client: labels readable on the big screen
+  labelsRoot.style.setProperty('--num', Math.min(34, Math.max(6, 18 * pxPerUnit)).toFixed(1) + 'px');   // client: labels readable on the big screen
   for (const { p, e } of numEls) {
     if (p.type === 'pump') { const [sx, sy] = screenPoint(p.x, p.y + 50, 80); Object.assign(e.style, { left: sx + 'px', top: sy + 'px' }); continue; }
     const [sx, sy] = screenPoint(p.x, p.y, 80), r = Math.max(14, p.size * pxPerUnit * .42), side = TAG_SIDE[p.id] || 'ur';
@@ -1155,7 +1179,7 @@ function frame(now) {
   for (const k in DIAMONDS) tint(DIAMONDS[k], pipes.some(p => p.to === DIAMOND_PIPE[k] && p.vflow));
   const spd = Math.max(parts.get('p1').speed, parts.get('p2').speed);
   for (const g of gauges) {
-    const near = pipes.filter(p => p.from === g.pipeKey || p.to === g.pipeKey), want = near.some(p => p.vflow) ? g.nom * spd : near.some(p => p.fill === 1) ? g.nom * .45 * spd : 0;
+    const near = pipes.filter(p => p.from === g.pipeKey || p.to === g.pipeKey), want = near.some(p => p.vflow || p.fill === 1) ? g.nom * spd : 0;
     g.p += (want - g.p) * Math.min(1, dt * 2.5); if (g.p < .005) g.p = 0;
     g.set(g.p); const t = g.p.toFixed(2); const vb = g.chip.querySelector('b'); if (vb.textContent !== t) vb.textContent = t; g.chip.classList.toggle('live', g.p > .05);
   }

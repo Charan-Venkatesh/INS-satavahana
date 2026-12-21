@@ -85,15 +85,27 @@ hash_=hashlib.sha256()
 for rel in core:
  if rel!='./':hash_.update((dist/rel[2:]).read_bytes())
 version='battery-3d-'+hash_.hexdigest()[:16]
-sw='''const CACHE=__VERSION__;const CORE=__CORE__;
-async function prepare(){const cache=await caches.open(CACHE);await Promise.all(CORE.map(async path=>{const response=await fetch(new Request(path,{credentials:'same-origin',cache:'reload'}));if(!response.ok)throw new Error('Offline asset failed');const content=response.headers.get('content-type')||'';if(!path.endsWith('.html')&&path!=='./'&&content.includes('text/html'))throw new Error('Login page is not an offline asset');if(path==='./'||path.endsWith('.html')){const text=await response.clone().text();if(!text.includes('bundle.js')&&!text.includes('app.js')&&!text.includes('data-ins-page'))throw new Error('Sign in before offline preparation')}await cache.put(path,response)}));await self.skipWaiting()}
+# Offline cache (client: "latency while opening the website"): the app files are cached on install, the ~1600 voice clips
+# only later in the background; anything whose content hash is unchanged is copied from the previous cache, not downloaded.
+app=[r for r in core if '/voice/' not in r]; later=[r for r in core if '/voice/' in r]
+file_hash={r:hashlib.sha256((dist/('index.html' if r=='./' else r[2:])).read_bytes()).hexdigest()[:16] for r in core}
+sw='''const CACHE=__VERSION__;const APP=__APP__;const LATER=__LATER__;const HASH=__HASH__;
+async function olds(){const out=[];for(const k of await caches.keys())if(k.startsWith('battery-3d-')&&k!==CACHE){const c=await caches.open(k);const m=await c.match('./__files.json');out.push({c,h:m?await m.json():{}})}return out}
+async function take(cache,path,old){if(await cache.match(path))return;   // already saved in this version (an interrupted install resumes)
+ for(const o of old)if(o.h[path]&&o.h[path]===HASH[path]){const r=await o.c.match(path);if(r){await cache.put(path,r);return}}   // unchanged: reuse, no download
+ const response=await fetch(new Request(path,{credentials:'same-origin',cache:'reload'}));if(!response.ok)throw new Error('Offline asset failed');const content=response.headers.get('content-type')||'';if(!path.endsWith('.html')&&path!=='./'&&content.includes('text/html'))throw new Error('Login page is not an offline asset');if(path==='./'||path.endsWith('.html')){const text=await response.clone().text();if(!text.includes('bundle.js')&&!text.includes('app.js')&&!text.includes('data-ins-page'))throw new Error('Sign in before offline preparation')}await cache.put(path,response)}
+async function prepare(){const cache=await caches.open(CACHE),old=await olds();await Promise.all(APP.map(p=>take(cache,p,old)));await cache.put('./__files.json',new Response(JSON.stringify(HASH),{headers:{'content-type':'application/json'}}));await self.skipWaiting()}
+let warming=null;
+async function warm(){const cache=await caches.open(CACHE),old=await olds(),todo=[];for(const p of LATER)if(!(await cache.match(p)))todo.push(p);let i=0;const lane=async()=>{while(i<todo.length){const p=todo[i++];try{await take(cache,p,old)}catch{}}};await Promise.all([lane(),lane()]);   // two at a time, in the background
+ for(const k of await caches.keys())if(k.startsWith('battery-3d-')&&k!==CACHE)await caches.delete(k);for(const client of await self.clients.matchAll())client.postMessage({type:'OFFLINE_READY'})}
+async function complete(){const cache=await caches.open(CACHE);return !!(await cache.match(LATER[LATER.length-1]||APP[0]))}
 self.addEventListener('install',event=>event.waitUntil(prepare()));
-self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('battery-3d-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();for(const client of await self.clients.matchAll())client.postMessage({type:'OFFLINE_READY'})})()));
-self.addEventListener('message',event=>{if(event.data?.type==='CHECK_OFFLINE')event.source?.postMessage({type:'OFFLINE_READY'})});
+self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+self.addEventListener('message',event=>{const t=event.data?.type;if(t==='WARM')event.waitUntil(warming||(warming=warm().finally(()=>{warming=null})));if(t==='CHECK_OFFLINE')event.waitUntil(complete().then(ok=>{if(ok)event.source?.postMessage({type:'OFFLINE_READY'});else return warming||(warming=warm().finally(()=>{warming=null}))}))});
 self.addEventListener('fetch',event=>{const request=event.request,url=new URL(request.url);if(request.method!=='GET'||url.origin!==self.location.origin||url.pathname.includes('/offline/'))return;
  if(request.mode==='navigate'){const page=url.pathname.endsWith('agitation.html')?'./agitation.html':url.pathname.endsWith('ventilation.html')?'./ventilation.html':url.pathname.endsWith('cooling.html')?'./cooling.html':'./';event.respondWith((async()=>{try{const response=await fetch(request);if(response.ok&&(response.headers.get('content-type')||'').includes('text/html')){const text=await response.clone().text();if(text.includes('bundle.js')||text.includes('app.js')||text.includes('data-ins-page'))(await caches.open(CACHE)).put(page,response.clone())}return response}catch{return(await caches.open(CACHE)).match(page)}})());return}
  event.respondWith((async()=>{const cache=await caches.open(CACHE);try{const response=await fetch(request);if(response.ok)cache.put(request,response.clone());return response}catch{return(await cache.match(request,{ignoreSearch:true}))||Response.error()}})())});   // network first: online always gets fresh files, offline uses the saved copy
-'''.replace('__VERSION__',json.dumps(version)).replace('__CORE__',json.dumps(core))
+'''.replace('__VERSION__',json.dumps(version)).replace('__APP__',json.dumps(app)).replace('__LATER__',json.dumps(later)).replace('__HASH__',json.dumps(file_hash))
 (dist/'sw.js').write_text(sw)
 manifest={'offline_file':str(output),'bytes':output.stat().st_size,'embedded_assets':embedded,'service_worker_cache':version,'cached_assets':len(core),'no_external_runtime_dependencies':True}
 (root/'portable-build.json').write_text(json.dumps(manifest,indent=2));print(json.dumps(manifest,indent=2))

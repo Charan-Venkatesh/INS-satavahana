@@ -301,7 +301,9 @@ export function initCoach(A) {
       onLine?.(i);
       if (marks) { spans.forEach((x, j) => { x.classList.toggle('said', j < i); x.classList.toggle('now', j === i); }); log.scrollTop = log.scrollHeight; }
       const f = clips[norm(lines[i])];
-      if (!(f && await playClip(f, my) !== false)) await synthSay(lines[i], my);
+      // Client, 22 Dec 2026: only SHIVAI's recorded (Maya 2 Ahana) voice is used. A sentence without a clip is
+      // shown and given a quiet reading pause; the browser's own computer voice is never used.
+      if (!(f && await playClip(f, my) !== false)) await wait(Math.min(6000, 900 + lines[i].length * 55));
       if (i < lines.length - 1) await wait(vocal === '1' ? 330 : 225);              // a breath between sentences, like a person
     }
     if (my === talkId) { onLine?.(lines.length); talking = false; status(); if (marks) { el.classList.remove('live'); liveEl = null; } }

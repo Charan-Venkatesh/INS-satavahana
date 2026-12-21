@@ -22,6 +22,11 @@ def maya_text(line):
     t = _re.sub(r'\biii\b', 'three', t, flags=_re.I)                   # III compartment: Maya read it as "Italy"
     t = _re.sub(r'\b(inlet|outlet|Open) (\d+) ', r'\1, \2, ', t)       # pause around valve numbers in lists
     t = _re.sub(r'\bexa\b', 'E X A', t, flags=_re.I)
+    t = _re.sub(r'\b([fecm]) ([er])\b', lambda m: m[1].upper() + ' ' + m[2].upper(), t)   # F/E, E/R, M/R, C/R compartments
+    t = _re.sub(r'\b(\d+) l\b', r'\1 litres', t)
+    t = _re.sub(r'\b[Cc]ooler (\d) (\d+) (\d+)', r'Cooler \1, valves \2 and \3,', t)   # cooler 1 (35 / 40)
+    t = _re.sub(r'lined up (\d+) (\d+) open', r'lined up, \1 and \2 open', t)
+    t = _re.sub(r'lined up (\d+) open', r'lined up, \1 open', t)
     return t
 
 ap = argparse.ArgumentParser()

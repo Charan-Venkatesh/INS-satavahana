@@ -241,7 +241,7 @@ export function initCoach(A) {
   const sentences = t => t.split(/(?<=[.!?:])\s+|\n+/).map(x => x.trim()).filter(x => /[a-z0-9]/i.test(x));
   function clipSource(file) {
     const path = vocal === '2' ? 'vocal2/' + file : file;
-    return embeddedVoice ? embeddedVoice.files[path] : VDIR + path + '?v=teacher1';
+    return embeddedVoice ? embeddedVoice.files[path] : VDIR + path + '?v=teacher2';
   }
   let switchClip = null;
   function playClip(file, my) {

@@ -1,8 +1,7 @@
 SHIVAI Vocal 1 and Vocal 2
-Synthetic Indian English narration produced locally using Sulabh Katiyar’s Indic Tiny TTS English, female voice, revision c2b1dd7607a2198483a7373a4d861e6663cc1c7c.
-https://huggingface.co/sulabhkatiyar/indic-tiny-tts-english
-Training data: LIMMITS 2024, SYSPIN project, © Indian Institute of Science, Bangalore, SPIRE Lab.
-https://ee.iisc.ac.in/limmitsdataset/SYSPIN-Dataset-Terms.pdf
-Acoustic weights and training data: CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
-Vocos vocoder: https://huggingface.co/charactr/vocos-mel-24khz (MIT).
-The two readings vary in delivery, pitch, pacing, equalisation and simulated classroom ambience.
+Indian English narration by the built-in voice "Ahana" of Maya 2 Native (Maya Research), generated locally
+on Apple silicon with mlx-audio (MIT) using scripts/render-maya-voice.py.
+https://huggingface.co/maya-research/maya2-native   Weights and code: Apache-2.0.
+Upstream components: Qwen3-1.7B-Base (Apache-2.0), Kyutai Mimi codec (CC-BY-4.0), SpeechBrain ECAPA-TDNN (Apache-2.0).
+The voice is synthetic (AI-generated). No effects are added. Vocal 1 uses the full phrasing ("I am", "let us"),
+Vocal 2 the conversational phrasing ("I'm", "let's").

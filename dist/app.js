@@ -323,7 +323,8 @@ function buildPipeFlow(section, path, group, componentBounds){
  const len=path.getLength(),cs=rad/12;section.len=len;section.chevs=[];section.chevPhase=Math.random();section.bounds=componentBounds;
  if(['gauge','stub'].includes(section.stage))return;
  section.lut=path.getSpacedPoints(Math.max(8,Math.round(len/4))-1);
- for(let i=0,n=Math.max(1,Math.round(len/(100*cs)));i<n;i++){const c=new T.Mesh(CHEV_GEO,CHEV_MAT);c.scale.setScalar(cs);c.rotation.order='YXZ';c.renderOrder=8;c.visible=false;group.add(c);section.chevs.push(c)}
+ pipeBubbles(section,group,rad,len,componentBounds);
+ for(let i=0,n=Math.max(1,Math.round(len/(440*cs)))   /* client 21 Dec 2026: same arrow spacing as Circuit 3 */;i<n;i++){const c=new T.Mesh(CHEV_GEO,CHEV_MAT);c.scale.setScalar(cs);c.rotation.order='YXZ';c.renderOrder=8;c.visible=false;group.add(c);section.chevs.push(c)}
 }
 const CHEV_GEO=new T.ShapeGeometry(new T.Shape([new T.Vector2(-9,-11),new T.Vector2(3,0),new T.Vector2(-9,11),new T.Vector2(-3,0)])),CHEV_MAT=new T.MeshBasicMaterial({color:'#0f2a44',transparent:true,opacity:.95,depthWrite:false,depthTest:false});
 const hiddenUnder=(bounds,v)=>bounds.some(b=>v.x>b.min.x&&v.x<b.max.x&&v.z>b.min.z&&v.z<b.max.z);   // no arrow on top of a valve, reducer or filter
@@ -339,6 +340,37 @@ function chevronUpdate(section,dt,on,velocity,reverse){
   c.rotation.set(-Math.PI/2,Math.atan2(-(b.z-a.z),b.x-a.x),0);
   if(hiddenUnder(section.bounds,c.position))c.visible=false}
 }
+// Client, 21 Dec 2026: bubbles and white flecks riding inside the pipe exactly as in Circuits 2 and 3
+// (same shaders, sizes and densities as cooling.js); they travel with the arrows and stop at the flow front.
+const BUB_COLOR=new T.Color('#9fd3ff');
+const PT_VS='attribute float aAlpha;attribute float aSize;uniform float uScale;varying float vA;void main(){vA=aAlpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=aSize*uScale;}';
+function pipeBubbles(section,group,r,len,bounds){
+ const pts=(n,sizeOf,mat)=>{const pos=new Float32Array(n*3),al=new Float32Array(n),sz=new Float32Array(n),geo=new T.BufferGeometry();
+  for(let i=0;i<n;i++)sz[i]=sizeOf();
+  geo.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));geo.setAttribute('aAlpha',new T.BufferAttribute(al,1).setUsage(T.DynamicDrawUsage));geo.setAttribute('aSize',new T.BufferAttribute(sz,1));
+  const o=new T.Points(geo,mat);o.frustumCulled=false;o.renderOrder=6;o.visible=false;group.add(o);return {o,geo,pos,al}};
+ const nb=Math.max(2,Math.round(len/(r>9?60:80))),ns=Math.max(2,Math.round(len/(r>9?40:55)));   // client 21 Dec: fewer than Circuit 3
+ const bmat=new T.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,uniforms:{uColor:{value:BUB_COLOR},uScale:{value:1},uAlpha:{value:1}},vertexShader:PT_VS,
+  fragmentShader:'uniform vec3 uColor;uniform float uAlpha;varying float vA;void main(){vec2 c=gl_PointCoord-.5;float d=length(c)*2.;if(d>1.)discard;float rim=smoothstep(.62,.82,d)*(1.-smoothstep(.9,1.,d));float glint=smoothstep(.28,.0,length(c-vec2(-.17,-.17))*2.);vec3 col=mix(uColor,vec3(1.),glint*.8);float a=(rim*.95+.22*(1.-d)+glint*.6)*vA*uAlpha;if(a<.01)discard;gl_FragColor=vec4(col,a);}'});
+ const smat=new T.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,uniforms:{uScale:{value:1},uAlpha:{value:1}},vertexShader:PT_VS,
+  fragmentShader:'uniform float uAlpha;varying float vA;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;vec3 col=mix(vec3(1.),vec3(.55,.62,.68),smoothstep(.55,1.,d));float a=(1.-smoothstep(.75,1.,d))*vA*uAlpha;if(a<.01)discard;gl_FragColor=vec4(col,a);}'});
+ section.bub={r,bounds,b:pts(nb,()=>r*(.32+Math.random()*.25),bmat),s:pts(ns,()=>r*(.14+Math.random()*.14),smat),bmat,smat,
+  bubbles:Array.from({length:nb},()=>({u:Math.random(),off:(Math.random()*2-1)*r*.45,h:(Math.random()*2-1)*r*.3,sp:.8+Math.random()*.4,wob:Math.random()*6.28})),
+  snow:Array.from({length:ns},()=>({u:Math.random(),off:(Math.random()*2-1)*r*.7,h:(Math.random()*2-1)*r*.5,sp:.6+Math.random()*.8,ph:Math.random()*6.28,a:.6+Math.random()*.4}))};
+}
+const _bubPx=()=>renderer.domElement.height/((camera.top-camera.bottom)/(camera.zoom||1));
+function bubblesUpdate(section,dt,on,reach,velocity,reverse){
+ const B=section.bub;if(!B)return;const show=on&&reach>0&&viewMode!=='front';B.b.o.visible=B.s.o.visible=show;if(!show)return;
+ const px=_bubPx();B.bmat.uniforms.uScale.value=B.smat.uniforms.uScale.value=px;
+ const lut=section.lut,N=lut.length,t=performance.now()/1000,v=velocity>0?(24+28*Math.min(1.5,visSpeed(velocity)))*(B.r/12)/section.len:0;
+ const place=(list,P,k,wob,amp,hy)=>{for(let i=0;i<list.length;i++){const q=list[i];q.u+=v*q.sp*k*dt;if(q.u>=1)q.u%=1;
+  const uu=reverse?1-q.u:q.u,f=Math.min(1,uu)*(N-1),j=Math.floor(f),w=f-j,a=lut[j],c=lut[Math.min(N-1,j+1)];
+  const dx=c.x-a.x,dz=c.z-a.z,L=Math.hypot(dx,dz)||1,off=q.off+Math.sin(t*wob+(q.wob??q.ph))*amp;
+  const x=a.x+dx*w-dz/L*off,z=a.z+dz*w+dx/L*off;P.pos[i*3]=x;P.pos[i*3+1]=a.y+(c.y-a.y)*w+q.h+hy(q,t);P.pos[i*3+2]=z;
+  P.al[i]=q.u<=reach&&!hiddenUnder(B.bounds,{x,z})?(q.a??1):0}
+  P.geo.attributes.position.needsUpdate=P.geo.attributes.aAlpha.needsUpdate=true};
+ place(B.bubbles,B.b,1,3,1.5,()=>2);place(B.snow,B.s,.8,1.6,3,(q,t)=>Math.cos(t*1.3+q.ph)*2);
+}
 function pipeFlowUpdate(dt){
  const hi=density(45),pitRelief=pitVenting();
  for(const section of pipeSections){const {branch,stage,core}=section;
@@ -350,7 +382,7 @@ function pipeFlowUpdate(dt){
   const front=idx<2?fill.common-idx:Math.min(fill.common-idx,fill[branch]-(idx-2));
   const reach=returning||sensing&&pitReturnPressure>0?1:Math.max(0,Math.min(1,front));
   core.visible=!!on&&reach>0;
-  if(!core.visible){chevronUpdate(section,dt,false);continue}
+  if(!core.visible){chevronUpdate(section,dt,false);bubblesUpdate(section,dt,false);continue}
   // A gauge line fills to sense pressure; it is not a through-flow outlet.
   const velocity=sensing?(pitRelief||reach<1?.15:0):returning?.35:stage==='common'?Math.max(HEADER_SHOW,air.mTotal/(hi*1.96e-4)):
    stage==='header'?Math.max(HEADER_SHOW,b.open?a.v.header:0):a.v[stage]||0;
@@ -362,6 +394,7 @@ function pipeFlowUpdate(dt){
   // During pit relief hide the vertical arrows between each safety valve and hand reducer.
   const hideArrows=stage==='safety'||(pitRelief&&(stage==='filter'||stage==='hand'));
   chevronUpdate(section,dt,!hideArrows&&reach>=.98&&velocity>0,velocity,returning);
+  bubblesUpdate(section,dt,true,reach,velocity,returning);
  }
 }
 function clearPipes(list,oldMaterial,components){
@@ -659,8 +692,12 @@ function topBattery(side,box,centre,S,parts){
  b.group.scale.setScalar(sc);b.group.quaternion.copy(q);
  const mid=new T.Vector3(0,b.size.H/2*sc,0).applyQuaternion(q);b.group.position.set(c.x,190,c.z+20).sub(mid);scene.add(b.group);b.group.updateMatrixWorld(true);
  const N=b.group.localToWorld(b.nipple.clone()),up=new T.Vector3(0,1,0).applyQuaternion(q);
- const curve=new T.CatmullRomCurve3([S.clone(),new T.Vector3(S.x,S.y+25,S.z+25),S.clone().lerp(N,.5).add(new T.Vector3(0,40,0)),N.clone().addScaledVector(up,42),N.clone()]);
+ // Client, 21 Dec 2026: each cell's hose leaves the "To the Cells" pipe straight above its own cell and drops
+ // straight down to the lid inlet (no slanted runs); inside the cell it continues as the J downpipe.
+ const T0=new T.Vector3(N.x,S.y,S.z),L=N.clone().addScaledVector(up,42);
+ const curve=new T.CurvePath();curve.add(new T.LineCurve3(T0,new T.Vector3(N.x,L.y,L.z)));curve.add(new T.LineCurve3(new T.Vector3(N.x,L.y,L.z),N.clone()));
  const hose=new T.Mesh(new T.TubeGeometry(curve,96,3.4,14,false),hoseMaterial);scene.add(hose);
+ const tee=new T.Mesh(new T.CylinderGeometry(5.2,5.2,9,20),new T.MeshStandardMaterial({color:0x1d1f21,roughness:.75}));tee.position.copy(T0);tee.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(N.x,L.y,L.z).sub(T0).normalize());scene.add(tee);
  parts.forEach((p,k)=>{const n=p.frames.length;p.framesTop=Array.from({length:n},(_,f)=>curve.getPointAt(((f/n)+k/parts.length)%1).toArray())});
  topBatteries.push({side,b,hose,sc});
  // touch area fitted to this cell (plan coordinates are world + (900, 750)); replaces the old shared battery box

@@ -405,7 +405,7 @@ function gauge(line, dialAt, pipeKey, tag = '', { cock = null, R = 27, vDown = f
     const nut = new T.Mesh(new T.CylinderGeometry(5.2, 5.2, 4, 6), brass); nut.quaternion.copy(q); nut.position.copy(base).addScaledVector(d, R + 10); scene.add(nut); }
   const air = (pipes.find(q => q.from === pipeKey) || pipes.find(q => q.to === pipeKey) || {}).air;   // the line leaving the tapping: its colour sets the reading
   const nom = air === 'cold' ? 1.8 : air === 'warm' ? 0.8 : pipeKey === 'v47' ? 2.8 : pipeKey === 'ix' ? 1.4 : 1.8;   // kg/cm²: PG on the blue (supply) lines 1.8, on the red (return) lines 0.8
-  gauges.push({ id: 'PG-' + String(gauges.length + 1).padStart(2, '0'), set: dial(dialAt[0], dialAt[1], 'arrow', R), pipeKey, at: dialAt, nom, p: 0, tag, up: nn[1] > dialAt[1] + 5 });   // cock below the gauge: its tag goes above
+  gauges.push({ id: 'PG-' + String(gauges.length + 1).padStart(2, '0'), set: dial(dialAt[0], dialAt[1], 'arrow', R), pipeKey, at: dialAt, R, nom, p: 0, tag, up: nn[1] > dialAt[1] + 5 });   // cock below the gauge: its tag goes above
 }
 // thermocouple t / pressure sensor P: the schematic's boxed dark triangle beside the pipe
 function sensor(x, y, side = 1, letter = 't') {
@@ -1089,13 +1089,40 @@ for (const d of DTEXT) { const t = d.e.textContent; if (t === 'P') d.e.addEventL
   for (const sp of SPOTS) if (HOST[sp.id]) { HOST[sp.id].append(sp.button); sp.inLabel = true; } }
 // double-click a PG (its dial or its chip): the gauge in 3D, reading the live pressure at that tapping
 const gaugeView = g => openBlowerDetail({ kind: 'gauge', title: g.id + ' · Pressure gauge' + (g.pipeKey === 'ix' ? ' · ion-exchange filter' : /^v8[34]$/.test(g.pipeKey) ? ' · pump discharge' : ''), pressure: () => g.p });
-for (const g of gauges) { g.chip.style.pointerEvents = 'auto'; g.chip.style.cursor = 'zoom-in'; g.chip.title = g.id + ' · Double-click for the 3D view'; g.chip.addEventListener('dblclick', e => { e.preventDefault(); e.stopPropagation(); gaugeView(g); }); }
-circuit.addEventListener('dblclick', e => {
-  if (e.target !== renderer.domElement) return;
-  const hr = host.getBoundingClientRect(), x = e.clientX - hr.left, y = e.clientY - hr.top; let best = null, bd = 1e9;
+for (const g of gauges) { g.chip.style.pointerEvents = 'auto'; g.chip.style.cursor = 'zoom-in'; g.chip.title = g.id + ' · Double-tap for the 3D view'; }
+// Client, 22 Dec 2026: the browser's own double-click needs both taps on the same spot, which fingers miss. Two taps on the
+// same gauge within 0.6 s open it, wherever on (or just beside) its dial or value tag each one lands.
+let finger = null;                                          // where the finger really landed: browsers shift a tap onto the nearest button
+circuit.addEventListener('pointerdown', e => { finger = { x: e.clientX, y: e.clientY }; }, true);
+function gaugeAt(e) {
+  const X = e.detail && finger ? finger.x : e.clientX, Y = e.detail && finger ? finger.y : e.clientY;
+  const chip = e.target.closest?.('.gval'); if (chip) return gauges.find(g => g.chip === chip) || null;
+  const hr = host.getBoundingClientRect(), x = X - hr.left, y = Y - hr.top; let best = null, bd = Math.max(30, 34 * pxPerUnit);
+  const btn = e.target.closest?.('button, input, select, a');
+  if (btn) {
+    // On small screens a valve's invisible 44 px touch area reaches over the gauge beside it: a tap on the gauge or tag as
+    // drawn is the gauge's, unless it is right on the valve. detail 0 = keyboard, or SHIVAI pressing the valve.
+    if (!btn.matches('.part-button') || !e.detail) return null;
+    const br = btn.getBoundingClientRect(), bx = br.left + br.width / 2, by = br.top + br.height / 2, near = Math.hypot(X - bx, Y - by);
+    if (near < Math.max(8, 13 * pxPerUnit)) return null;
+    for (const g of gauges) {
+      const [sx, sy] = screenPoint(g.at[0], g.at[1], PIPE_Y + 6), d = Math.hypot(sx - x, sy - y), c = g.chip.getBoundingClientRect();
+      const onChip = X >= c.left && X <= c.right && Y >= c.top && Y <= c.bottom;
+      const dd = onChip ? Math.min(d, Math.hypot(X - (c.left + c.width / 2), Y - (c.top + c.height / 2))) : d;
+      if ((onChip || d <= g.R * pxPerUnit + 3) && dd < bd) { bd = dd; best = g; }
+    }
+    return best;
+  }
   for (const g of gauges) { const [sx, sy] = screenPoint(g.at[0], g.at[1], PIPE_Y + 6), d = Math.hypot(sx - x, sy - y); if (d < bd) { bd = d; best = g; } }
-  if (best && bd < Math.max(18, 30 * pxPerUnit)) { e.preventDefault(); gaugeView(best); }
-});
+  return best;
+}
+let gaugeTap = { g: null, t: 0 };
+addEventListener('click', e => {                             // on the window, so SHIVAI's Learning mode does not count it as a valve tap
+  if (!circuit.contains(e.target)) return;
+  const g = gaugeAt(e), t = e.timeStamp; if (g && e.target.closest('.part-button')) { e.stopPropagation(); e.preventDefault(); }   // when the finger landed, even if the screen is busy
+  if (g && g === gaugeTap.g && t - gaugeTap.t < 600) { gaugeTap = { g: null, t: 0 }; gaugeView(g); }
+  else gaugeTap = { g, t };
+}, true);
 // ---------------------------------------------------------------- layout and screen positions
 const v3 = new T.Vector3();
 function screenPoint(x, y, h = PIPE_Y) { v3.copy(P(x, y, h)).project(camera); return [(v3.x + 1) / 2 * host.clientWidth, (1 - v3.y) / 2 * host.clientHeight]; }

@@ -13,7 +13,7 @@ import {openBlowerDetail} from './blower-detail.js';
 import {loadBlower, MAX_REV_PER_S, SPIN_UP_S, COAST_S} from './blower-model.js';
 import {EST, ALARM, DANGER, ventFlows, stepPit} from './ventilation-model.js';
 import {modePicker} from './mode-picker.js';
-import {initCoach} from './coach.js';
+import {initCoach, demoSpeed} from './coach.js';
 
 const host = document.querySelector('#viewport'), labelsRoot = document.querySelector('#labels'), circuit = document.querySelector('#circuit');
 const P = (x, y, h = 0) => new T.Vector3(x - 1000, h, y - 786);
@@ -1167,7 +1167,7 @@ function updateHeater(dt) {
   tempValue.style.color = digits.parentElement.style.color = heatBar.style.background = color;
   heatBar.style.width = (100 * burnerT / 70) + '%';
 }
-let simClock = 0; const SIM_X = 1;   // simulation clock (s); speed is fixed at 1x
+let simClock = 0;   // simulation clock (s); 1x, or the Training speed (demoSpeed)
 function syncControls() {
   updatePitMeter(0);
   updateHeater(0);
@@ -1533,7 +1533,7 @@ const flowOf = key => typeof key === 'function' ? key(flows) : key === 'pitIn' ?
 let last = 0;
 function frame(now) {
   if (!flangeMeshes) buildFlanges();
-  const dt = Math.min(.05, Math.max(0, last ? (now - last) / 1000 : .016)) * SIM_X; last = Math.max(last, now); simClock += dt;   // speed setting scales the whole simulation
+  const dt = Math.min(.05, Math.max(0, last ? (now - last) / 1000 : .016)) * demoSpeed.rate; last = Math.max(last, now); simClock += dt;   // speed setting scales the whole simulation
   for (const p of parts.values()) if (p.type === 'blower') {                         // spin up / coast down
     const target = S.on[p.key] ? S.set[p.key] : 0, tau = target > p.speed ? SPIN_UP_S : COAST_S;
     p.speed += (target - p.speed) * (1 - Math.exp(-dt / tau)); if (!target && p.speed < .002) p.speed = 0;
@@ -1558,7 +1558,7 @@ function frame(now) {
   // pipes and arrows
   const dirty = tmpC.copy(AIR.dirty), px = pxPerUnit * renderer.getPixelRatio();
   const airflowDt = dt * AIRFLOW_PLAYBACK_RATE;
-  const airflowTime = now * AIRFLOW_PLAYBACK_RATE;
+  const airflowTime = simClock * 1000 * AIRFLOW_PLAYBACK_RATE;
   for (const p of pipes) pipeUpdate(p, airflowDt, p.reached ? flowOf(p.key) : 0, p.air === 'dirty' ? dirty : AIR[p.air], px, airflowTime);
   const pulse = .55 + .35 * Math.sin(airflowTime / 260);
   for (const a of arrows) {

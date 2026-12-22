@@ -5,7 +5,7 @@ import {createBatteryBubbles} from './battery-bubbles.js';
 import {branchFlow,density} from './airflow-model.js';
 import {openBatteryDetail,photoLid,createVapour,battery3D,facing} from './battery-detail.js';
 import * as T from 'three';
-import {initCoach} from './coach.js';
+import {initCoach,demoSpeed} from './coach.js';
 import {openBlowerDetail} from './blower-detail.js';
 import {AirflowNetwork} from './airflow3d.js';
 import {GLTFLoader} from './assets/loaders/GLTFLoader.js';
@@ -1035,7 +1035,7 @@ function clientAdditions(){
  fitToLabels();
 }
 
-let last=performance.now();function animate(now){const dt=Math.min(.05,(now-last)/1000);last=now;updatePitRelief(dt);updateFlow();wheelUpdate(dt);backdropUpdate(dt);for(const battery of integratedBatteries)battery.update(dt);if(webglAvailable){if(actualModelReady)nativeAirUpdate(dt*FLOW_ANIMATION_RATE);else network.update(flowing?dt:0)}renderer.render(scene,camera);requestAnimationFrame(animate)}
+let last=performance.now();function animate(now){const dt=Math.min(.05,(now-last)/1000)*demoSpeed.rate;last=now;updatePitRelief(dt);updateFlow();wheelUpdate(dt);backdropUpdate(dt);for(const battery of integratedBatteries)battery.update(dt);if(webglAvailable){if(actualModelReady)nativeAirUpdate(dt*FLOW_ANIMATION_RATE);else network.update(flowing?dt:0)}renderer.render(scene,camera);requestAnimationFrame(animate)}
 const chooser=document.querySelector('#component-select');for(const p of parts.values()){const option=document.createElement('option');option.value=p.id;option.textContent=p.title;chooser.append(option)}chooser.onchange=()=>{if(chooser.value)select(chooser.value);else clearSelection()};
 details();layout();requestAnimationFrame(animate);
 // Read-only state for touch-display verification and integrations.

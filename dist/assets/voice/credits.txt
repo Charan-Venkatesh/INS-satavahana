@@ -3,5 +3,5 @@ Indian English narration by the built-in voice "Ahana" of Maya 2 Native (Maya Re
 on Apple silicon with mlx-audio (MIT) using scripts/render-maya-voice.py.
 https://huggingface.co/maya-research/maya2-native   Weights and code: Apache-2.0.
 Upstream components: Qwen3-1.7B-Base (Apache-2.0), Kyutai Mimi codec (CC-BY-4.0), SpeechBrain ECAPA-TDNN (Apache-2.0).
-The voice is synthetic (AI-generated). No effects are added. Vocal 1 uses the full phrasing ("I am", "let us"),
+The voice is synthetic (AI-generated). No effects are added to the speech; the faint hiss in the pauses between words is silenced. Vocal 1 uses the full phrasing ("I am", "let us"),
 Vocal 2 the conversational phrasing ("I'm", "let's").

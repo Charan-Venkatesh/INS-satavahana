@@ -12,7 +12,7 @@ let Z = { z: 1, px: 0, py: 0 };   // zoom state (zoom-control.js)
 import * as T from 'three';
 import {battery3D, facing, openBatteryDetail} from './battery-detail.js';
 import {openBlowerDetail} from './blower-detail.js';
-import {initCoach} from './coach.js';
+import {initCoach, demoSpeed} from './coach.js';
 import {loadPump, PUMP_REV_PER_S, PUMP_SPIN_UP_S, PUMP_COAST_S} from './pump-model.js';
 
 const host = document.querySelector('#viewport'), labelsRoot = document.querySelector('#labels'), circuit = document.querySelector('#circuit');
@@ -1155,9 +1155,9 @@ function frame(now) {
   if (!flangeMeshes) buildFlanges();
   const elapsed = Math.max(0, last ? (now - last) / 1000 : .016);
   last = Math.max(last, now);
-  const dt = Math.min(.05, elapsed);
+  const dt = Math.min(.05, elapsed) * demoSpeed.rate;
   // Preserve elapsed travel time at low frame rates, with a cap after tab suspension.
-  const travelTime = Math.min(.25, elapsed);
+  const travelTime = Math.min(.25, elapsed) * demoSpeed.rate;
   for (const p of parts.values()) if (p.type === 'pump') {                          // spin up / coast down
     const target = S.on[p.key] ? S.set[p.key] : 0, tau = target > p.speed ? PUMP_SPIN_UP_S : PUMP_COAST_S;
     p.speed += (target - p.speed) * (1 - Math.exp(-dt / tau)); if (!target && p.speed < .002) p.speed = 0;

@@ -92,6 +92,11 @@ body.cherry-open .vm{right:var(--chw)!important}
 #cherry-point b{position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;padding:4px 10px;border-radius:999px;background:#0a2550;color:#fff;font:700 12.5px/1.3 Inter,system-ui,Arial,sans-serif;letter-spacing:.02em;box-shadow:0 4px 12px #0a255040;border:1px solid #d9b349}
 #cherry-point.up b{top:auto;bottom:calc(100% + 8px)}
 @keyframes chPt{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+.demo-speed{display:inline-flex;align-items:center;gap:4px;padding:4px;border-radius:999px;background:#e6ecf4;border:1px solid #d9b349}
+.demo-speed[hidden]{display:none!important}
+@media(max-width:2499px){.demo-speed{margin-right:-14px}.demo-speed:not([hidden])~.mode-select{margin-right:0}.demo-speed:not([hidden])~.mode-select>span{display:none}.demo-speed:not([hidden])~.mode-select select{min-width:0;width:214px;padding:0 28px 0 10px;font-size:13px;background-position:right 10px center;text-overflow:ellipsis}}   /* room for the title in Circuit 2 */
+header .demo-speed button{min-width:44px!important;min-height:44px!important;padding:0 8px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:#103468!important;font:800 16px/1 Inter,system-ui,Arial,sans-serif!important}
+header .demo-speed button[aria-pressed="true"]{background:#0a2550!important;color:#ffdb78!important}
 @media(max-width:700px){:root{--chw:48vw}#cherry{font-size:13.5px}#cherry .ch-modes small{display:none}#cherry .ch-quick{grid-template-columns:1fr 1fr}#cherry-bubble{height:46px;font-size:14px;padding-right:14px}}
 @media(prefers-reduced-motion:reduce){#cherry *,#cherry{animation:none!important;transition:none!important}}`;
 
@@ -108,7 +113,14 @@ const ICON = {
   stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>'
 };
 
+// Training speed (client, 22 Dec 2026): 1x 2x 3x buttons in the header, shown only while Training mode is open. The voice,
+// the pauses and the circuit's own animation all follow it; outside Training it is always 1x.
+export const demoSpeed = { rate: 1 };
+const voiceRate = () => ({ 1: 1, 2: 1.5, 3: 2 })[demoSpeed.rate];   // browsers distort speech played faster than this: the voice stays clear while the circuit runs at the full 2x / 3x
+const TAP_GAP = 520;                                       // the circuits ignore a second tap on a part within 0.5 s
 const wait = ms => new Promise(r => setTimeout(r, ms));
+const pace = ms => wait(ms / demoSpeed.rate);
+const tapPace = ms => wait(Math.max(Math.min(ms, TAP_GAP), ms / demoSpeed.rate));
 const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 const SYM = /[✓✗⚠👆▶■⏸🍒🎓🎬]️?\s*/gu;                       // symbols the circuit texts may carry: never shown, never said
 const tidy = t => String(t || '').replace(SYM, '').replace(/[ \t]+\n/g, '\n').trim();
@@ -137,6 +149,20 @@ export function initCoach(A) {
   const fitTop = () => document.documentElement.style.setProperty('--ch-top', (document.querySelector('header')?.getBoundingClientRect().bottom || 70) + 'px');
   fitTop(); addEventListener('resize', fitTop); addEventListener('load', fitTop);
   const $ = q => box.querySelector(q);
+  const speedBar = document.createElement('div'); speedBar.className = 'demo-speed'; speedBar.hidden = true;
+  speedBar.setAttribute('role', 'group'); speedBar.setAttribute('aria-label', 'Training speed');
+  speedBar.innerHTML = [1, 2, 3].map(r => `<button type="button" data-rate="${r}" aria-label="Training speed ${r} times">${r}x</button>`).join('');
+  (document.querySelector('header .top-actions') || document.body).prepend(speedBar);
+  function setSpeed(r) {
+    demoSpeed.rate = r; if (audio) audio.playbackRate = audio.defaultPlaybackRate = voiceRate();
+    for (const b of speedBar.children) b.setAttribute('aria-pressed', String(+b.dataset.rate === r));
+  }
+  speedBar.onclick = e => { const b = e.target.closest('button'); if (b) setSpeed(+b.dataset.rate); };
+  function showSpeed() {                                   // Training on: shown; Training off (Learning, or SHIVAI closed): hidden and back to 1x
+    const on = mode === 'train' && box.classList.contains('open');
+    if (on === !speedBar.hidden) return;
+    speedBar.hidden = !on; setSpeed(1); fitTop();
+  }
   const log = $('.ch-log'), quick = $('.ch-quick'), voiceBtn = $('.ch-voice'), stt = $('.ch-stt'), prog = $('.ch-prog');
   let mode = '', voice = true, runId = 0, paused = false, running = false, talking = false;
 
@@ -241,12 +267,12 @@ export function initCoach(A) {
   const sentences = t => t.split(/(?<=[.!?:])\s+|\n+/).map(x => x.trim()).filter(x => /[a-z0-9]/i.test(x));
   function clipSource(file) {
     const path = vocal === '2' ? 'vocal2/' + file : file;
-    return embeddedVoice ? embeddedVoice.files[path] : VDIR + path + '?v=teacher2';
+    return embeddedVoice ? embeddedVoice.files[path] : VDIR + path + '?v=teacher3';
   }
   let switchClip = null;
   function playClip(file, my) {
     return new Promise(res => {
-      const a = audio = new Audio();
+      const a = audio = new Audio(); a.defaultPlaybackRate = a.playbackRate = voiceRate();
       // Restart only this sentence. Leave the demo and its step callbacks intact.
       const play = switchClip = () => {
         a.src = clipSource(file);
@@ -303,8 +329,8 @@ export function initCoach(A) {
       const f = clips[norm(lines[i])];
       // Client, 22 Dec 2026: only SHIVAI's recorded (Maya 2 Ahana) voice is used. A sentence without a clip is
       // shown and given a quiet reading pause; the browser's own computer voice is never used.
-      if (!(f && await playClip(f, my) !== false)) await wait(Math.min(6000, 900 + lines[i].length * 55));
-      if (i < lines.length - 1) await wait(vocal === '1' ? 330 : 225);              // a breath between sentences, like a person
+      if (!(f && await playClip(f, my) !== false)) await pace(Math.min(6000, 900 + lines[i].length * 55));
+      if (i < lines.length - 1) await pace(vocal === '1' ? 330 : 225);              // a breath between sentences, like a person
     }
     if (my === talkId) { onLine?.(lines.length); talking = false; status(); if (marks) { el.classList.remove('live'); liveEl = null; } }
   }
@@ -331,7 +357,7 @@ export function initCoach(A) {
   const pick = k => { const a = LINES[k]; let i = Math.floor(Math.random() * a.length); if (a.length > 1 && i === used[k]) i = (i + 1) % a.length; used[k] = i; return a[i]; };
 
   // ---- open / close: the panel docks at the side and the circuit makes room for it
-  const setOpen = open => { if (!open) { point(null); clearTimeout(idleT); } box.classList.toggle('open', open); document.body.classList.toggle('cherry-open', open); fitTop(); dispatchEvent(new Event('resize')); };
+  const setOpen = open => { if (!open) { point(null); clearTimeout(idleT); } box.classList.toggle('open', open); document.body.classList.toggle('cherry-open', open); showSpeed(); fitTop(); dispatchEvent(new Event('resize')); };
   bubble.onclick = () => {
     setOpen(true); status();
     if (!mode && !log.childElementCount) { say('intro', 'Welcome', 'Hello, I am SHIVAI, your trainer.', 'Choose Training to watch me operate the circuit first, or Learning to operate it yourself while I guide you.'); setQuick(); }
@@ -349,7 +375,7 @@ export function initCoach(A) {
   }
   function setMode(k) {
     if (mode === k) return; const was = mode; stopTraining(true); clearTimeout(idleT); point(null); mode = k;
-    box.querySelectorAll('.ch-modes button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    box.querySelectorAll('.ch-modes button').forEach(b => b.classList.toggle('on', b.dataset.k === k)); showSpeed();
     setVoice(k in voiceChoice ? voiceChoice[k] : k === 'train');
     if (k === 'learn') startLearning(was === 'train'); else startTraining();
   }
@@ -436,7 +462,7 @@ export function initCoach(A) {
         await say('ok', 'Running', s.text); if (cancelled()) return;
         for (const e of A.explain || []) {                    // after the procedure: what the trainee is looking at (e.g. the battery pit)
           while (paused && !cancelled()) await wait(200); if (cancelled()) return;
-          point(e.show || null); let did = false; await say('step', e.chip || 'Explained', e.text, e.why || '', i => { if (i >= 1 && !did && e.do) { did = true; e.do(); } }); if (cancelled()) return; if (!did && e.do) e.do(); await wait(400);
+          point(e.show || null); let did = false; await say('step', e.chip || 'Explained', e.text, e.why || '', i => { if (i >= 1 && !did && e.do) { did = true; e.do(); } }); if (cancelled()) return; if (!did && e.do) e.do(); await pace(400);
         }
         point(null); await say('ok', 'Complete', 'That is the complete procedure.', 'Now switch to Learning and try it yourself.'); break;
       }
@@ -448,12 +474,12 @@ export function initCoach(A) {
         const nLead = sentences(cleanText(lead)).length;
         await say('step', badge(s), lead + ' ' + s.text, c.why || '', i => { if (i >= nLead + 1) act(); });   // done right after the instruction is said
         if (cancelled()) return; while (paused && !cancelled()) await wait(200); if (cancelled()) return;
-        act(); await wait(A.settle ? A.settle + 600 : 1000); if (cancelled()) return;
+        act(); await tapPace(A.settle ? A.settle + 600 : 1000); if (cancelled()) return;
         continue;
       }
-      if (!c.ids.length) { await wait(800); continue; }
+      if (!c.ids.length) { await tapPace(800); continue; }
       A.perform(c.ids[0]);                                   // the same step again (e.g. hand reducer taps): no new words
-      await wait(A.settle ? A.settle + 600 : 1000);
+      await tapPace(A.settle ? A.settle + 600 : 1000);
     }
     if (!cancelled()) { running = false; setQuick(); }
   }
@@ -470,11 +496,11 @@ export function initCoach(A) {
         progress({ step: n, total }); point(st.show || st.ids?.[0] || null);
         const lead = ti === 0 ? 'Let us begin.' : pick('lead'), nLead = sentences(cleanText(lead)).length;
         let acted = false;
-        const act = async () => { if (acted || cancelled()) return; acted = true; for (const id of st.ids || []) { await hold(); if (cancelled()) return; point(id); A.perform(id); await wait(A.settle ? A.settle + 250 : 700); } };
+        const act = async () => { if (acted || cancelled()) return; acted = true; for (const id of st.ids || []) { await hold(); if (cancelled()) return; point(id); A.perform(id); await tapPace(A.settle ? A.settle + 250 : 700); } };
         let doing = null;
         await say('step', 'Step ' + n + ' of ' + total, lead + ' ' + st.text, st.why || '', i => { if (i >= nLead + 1 && !doing) doing = act(); });
         if (cancelled()) return; await hold(); await (doing || act()); if (cancelled()) return;
-        await wait(500);
+        await pace(500);
       }
     }
     point(A.tourEnd?.show || null); progress(null, true);

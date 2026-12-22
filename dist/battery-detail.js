@@ -102,12 +102,12 @@ export function photoLid({ W = 1, L = 1.9, nippleHose = true, hose = nippleHose,
   add(cy(0.06 * w, 0.2 * w, 40), k.clearM, 0, top + 0.116 * w, z).castShadow = false;
   for (const [h, m] of [[0.06, k.redM], [0.08, k.redM], [0.12, k.rubberM]]) add(new THREE.TorusGeometry(0.061 * w, 0.004 * w, 6, 40), m, 0, top + h * w, z).rotation.x = Math.PI / 2;
   // open threaded hole
-  z = zAt(centre[3]);
+  z = zAt(centre[3]); const hole = new THREE.Vector3(0, top, z);
   add(new THREE.TorusGeometry(0.07 * w, 0.012 * w, 10, 40), k.steel, 0, top + 0.004 * w, z).rotation.x = Math.PI / 2;
   add(cy(0.05 * w, 0.003 * w, 32), k.holeM, 0, top + 0.002 * w, z);
   // the two small cream domes at the lid ends
   for (const e of [-0.45, 0.45]) add(new THREE.SphereGeometry(0.035 * w, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), k.lidM, 0, top, e * L);
-  return { group, vent, nipple };
+  return { group, vent, nipple, hole };
 }
 
 /* ---------- Shared: battery reference picture, posed like the supplied dimension drawing ---------- */
@@ -121,8 +121,13 @@ const DRAWING_DIR = (() => { const th = 3.927, ph = 1.02; return new THREE.Vecto
 function inletDownpipe(lid, width, height) {
   // Client, 6 Dec 2026: the blue inlet pipe inside the cell is a J: straight down from the lid, then a U-bend at the
   // bottom turning back up a short way.
-  const { x, z } = lid.nipple;
-  const depth = height * 0.86, r = width * 0.075, toward = x > 0 ? -1 : 1, bottom = -depth + r;
+  // Client, 22 Dec 2026: a second J under the open hole at the other end of the lid, its bend turned the opposite way.
+  const toward = lid.nipple.x > 0 ? -1 : 1;
+  jPipe(lid, lid.nipple, toward, width, height, 'Internal air inlet downpipe');
+  jPipe(lid, lid.hole, -toward, width, height, 'Internal air inlet downpipe 2');
+}
+function jPipe(lid, { x, z }, toward, width, height, name) {
+  const depth = height * 0.86, r = width * 0.075, bottom = -depth + r;
   const path = new THREE.CurvePath();
   path.add(new THREE.LineCurve3(new THREE.Vector3(0, 0.015, 0), new THREE.Vector3(0, bottom, 0)));
   const a = new THREE.Vector3(0, bottom, 0), b = new THREE.Vector3(toward * 2 * r, bottom, 0);
@@ -132,7 +137,7 @@ function inletDownpipe(lid, width, height) {
     new THREE.TubeGeometry(path, 80, width * 0.028, 16, false),
     new THREE.MeshStandardMaterial({ color: 0x287b9f, metalness: 0.15, roughness: 0.35 })
   );
-  pipe.name = 'Internal air inlet downpipe';
+  pipe.name = name;
   pipe.position.set(x, 0, z);
   lid.group.add(pipe);
 }

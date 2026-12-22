@@ -1,6 +1,6 @@
 {
   "offline_file": "/Users/charanvenkatesh/Downloads/3d-/battery-pit-touchscreen/dist/offline/Battery-Agitation-Offline.html",
-  "bytes": 99394821,
+  "bytes": 99394831,
   "embedded_assets": [
     "assets/assembled-battery-agitation.glb",
     "assets/transparent-straight-pipe.png",
@@ -11,11 +11,11 @@
     "assets/battery-photo-top.jpg",
     "assets/logo-satavahana.png",
     "assets/blower_assembly.glb",
-    "assets/logo-enc.png",
     "assets/pump_set.glb",
+    "assets/logo-enc.png",
     "assets/icon-192.png"
   ],
-  "service_worker_cache": "battery-3d-e3420ef5e7528aa7",
+  "service_worker_cache": "battery-3d-7801981fd65cf3c4",
   "cached_assets": 1692,
   "no_external_runtime_dependencies": true
 }

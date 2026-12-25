@@ -392,7 +392,8 @@ function pipeFlowUpdate(dt){
   // Half-speed visual bands make the direction easier to follow on the touchscreen.
   if(velocity>0)u.uPhase.value=(u.uPhase.value+dt*.2*(.5+.9*Math.min(1.5,visSpeed(velocity))))%1;
   // During pit relief hide the vertical arrows between each safety valve and hand reducer.
-  const hideArrows=stage==='safety'||(pitRelief&&(stage==='filter'||stage==='hand'));
+  // Client, 25 Dec 2026: no arrow marks inside the battery pit (the "To the Cells" pipe and its hoses).
+  const hideArrows=stage==='safety'||stage==='manifold'||stage==='hose'||(pitRelief&&(stage==='filter'||stage==='hand'));
   chevronUpdate(section,dt,!hideArrows&&reach>=.98&&velocity>0,velocity,returning);
   bubblesUpdate(section,dt,true,reach,velocity,returning);
  }

@@ -11,11 +11,11 @@
     "assets/battery-photo-top.jpg",
     "assets/logo-satavahana.png",
     "assets/blower_assembly.glb",
-    "assets/icon-192.png",
+    "assets/pump_set.glb",
     "assets/logo-enc.png",
-    "assets/pump_set.glb"
+    "assets/icon-192.png"
   ],
-  "service_worker_cache": "battery-3d-577e77f4087c7a79",
+  "service_worker_cache": "battery-3d-dd74bcd57a97dac2",
   "cached_assets": 863,
   "no_external_runtime_dependencies": true
 }

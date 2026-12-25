@@ -123,21 +123,20 @@ function inletDownpipe(lid, width, height, through = false) {
   // Client, 25 Dec 2026: one pipe with two J bends at the bottom, one to each side (along the open centre row).
   // through: the lower part is also drawn over the plates, so the bends can be seen from every side of the cut-away cell.
   const { x, z } = lid.nipple, r = width * 0.13, bottom = -height * 0.86 + r, tip = bottom + height * 0.12;
-  const V = (q, y) => new THREE.Vector3(0, y, q), color = 0x287b9f;
-  const bend = (d, from) => {
-    const path = new THREE.CurvePath();
-    path.add(new THREE.LineCurve3(V(0, from), V(0, bottom)));
-    path.add(new THREE.CubicBezierCurve3(V(0, bottom), V(0, bottom - r * 1.33), V(d * 2 * r, bottom - r * 1.33), V(d * 2 * r, bottom)));
-    path.add(new THREE.LineCurve3(V(d * 2 * r, bottom), V(d * 2 * r, tip)));
-    return new THREE.TubeGeometry(path, 80, width * 0.034, 16, false);
+  // Client, 26 Dec 2026: transparent blue, like clear glass.
+  const V = (q, y) => new THREE.Vector3(0, y, q), R = width * 0.034, line = (a, b) => new THREE.LineCurve3(a, b);
+  const glass = over => new THREE.MeshPhysicalMaterial({ color: 0x3aa0ff, emissive: 0x0b4fa8, emissiveIntensity: 0.35, transparent: true, opacity: 0.5,
+    roughness: 0.08, metalness: 0, clearcoat: 1, depthWrite: false, depthTest: !over });
+  const add = (curves, over, name) => {
+    const path = new THREE.CurvePath(); curves.forEach(c => path.add(c));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(path, 80, R, 20, false), glass(over)); m.name = name; m.renderOrder = over ? 20 : 5; m.position.set(x, 0, z); lid.group.add(m);
   };
-  for (const d of [1, -1]) {
-    const pipe = new THREE.Mesh(bend(d, 0.015), new THREE.MeshStandardMaterial({ color, metalness: 0.15, roughness: 0.35 }));
-    pipe.name = 'Internal air inlet downpipe, bend ' + (d > 0 ? 1 : 2); pipe.position.set(x, 0, z); lid.group.add(pipe);
-    if (!through) continue;
-    const over = new THREE.Mesh(bend(d, -height * 0.3), new THREE.MeshStandardMaterial({ color: 0x1f8fd0, metalness: 0.1, roughness: 0.4, transparent: true, depthTest: false }));
-    over.renderOrder = 20; over.name = pipe.name + ' (seen through the plates)'; over.position.copy(pipe.position); lid.group.add(over);
-  }
+  const cut = through ? -height * 0.2 : bottom;                 // below here it is drawn over the plates, above it stays behind the lid
+  add([line(V(0, 0.015), V(0, cut))], false, 'Internal air inlet downpipe');
+  if (through) add([line(V(0, cut), V(0, bottom))], true, 'Internal air inlet downpipe (seen through the plates)');
+  for (const d of [1, -1]) add([
+    new THREE.CubicBezierCurve3(V(0, bottom), V(0, bottom - r * 1.33), V(d * 2 * r, bottom - r * 1.33), V(d * 2 * r, bottom)),
+    line(V(d * 2 * r, bottom), V(d * 2 * r, tip))], through, 'Internal air inlet downpipe, bend ' + (d > 0 ? 1 : 2));
 }
 // Teal-green ribbed separators seen through the cut-away sides of the EKM cell (photo): wavy vertical threads,
 // dark between, light crests, with a thin cream frame at the corners.

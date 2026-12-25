@@ -118,28 +118,26 @@ const DRAWING_DIR = (() => { const th = 3.927, ph = 1.02; return new THREE.Vecto
 // Transparent case, electrolyte, 12 plates, photo lid with nipple, rising bubbles and white vent vapour, in
 // battery units (W 1 × L 1.9 × H 2.8, base at y 0). `facing(up, back)` returns the rotation that shows it
 // at the drawing's angle to a camera looking along -back with screen-up `up` (the main circuit's top view).
-function inletDownpipe(lid, width, height) {
-  // Client, 6 Dec 2026: the blue inlet pipe inside the cell is a J: straight down from the lid, then a U-bend at the
-  // bottom turning back up a short way.
-  // Client, 22 Dec 2026: a second J under the open hole at the other end of the lid, its bend turned the opposite way.
-  const toward = lid.nipple.x > 0 ? -1 : 1;
-  jPipe(lid, lid.nipple, toward, width, height, 'Internal air inlet downpipe');
-  jPipe(lid, lid.hole, -toward, width, height, 'Internal air inlet downpipe 2');
-}
-function jPipe(lid, { x, z }, toward, width, height, name) {
-  const depth = height * 0.86, r = width * 0.075, bottom = -depth + r;
-  const path = new THREE.CurvePath();
-  path.add(new THREE.LineCurve3(new THREE.Vector3(0, 0.015, 0), new THREE.Vector3(0, bottom, 0)));
-  const a = new THREE.Vector3(0, bottom, 0), b = new THREE.Vector3(toward * 2 * r, bottom, 0);
-  path.add(new THREE.CubicBezierCurve3(a, new THREE.Vector3(0, bottom - r * 1.33, 0), new THREE.Vector3(toward * 2 * r, bottom - r * 1.33, 0), b));
-  path.add(new THREE.LineCurve3(b, new THREE.Vector3(toward * 2 * r, bottom + height * 0.12, 0)));
-  const pipe = new THREE.Mesh(
-    new THREE.TubeGeometry(path, 80, width * 0.028, 16, false),
-    new THREE.MeshStandardMaterial({ color: 0x287b9f, metalness: 0.15, roughness: 0.35 })
-  );
-  pipe.name = name;
-  pipe.position.set(x, 0, z);
-  lid.group.add(pipe);
+function inletDownpipe(lid, width, height, through = false) {
+  // Client, 6 Dec 2026: the blue inlet pipe inside the cell goes straight down from the lid and bends back up at the bottom.
+  // Client, 25 Dec 2026: one pipe with two J bends at the bottom, one to each side (along the open centre row).
+  // through: the lower part is also drawn over the plates, so the bends can be seen from every side of the cut-away cell.
+  const { x, z } = lid.nipple, r = width * 0.13, bottom = -height * 0.86 + r, tip = bottom + height * 0.12;
+  const V = (q, y) => new THREE.Vector3(0, y, q), color = 0x287b9f;
+  const bend = (d, from) => {
+    const path = new THREE.CurvePath();
+    path.add(new THREE.LineCurve3(V(0, from), V(0, bottom)));
+    path.add(new THREE.CubicBezierCurve3(V(0, bottom), V(0, bottom - r * 1.33), V(d * 2 * r, bottom - r * 1.33), V(d * 2 * r, bottom)));
+    path.add(new THREE.LineCurve3(V(d * 2 * r, bottom), V(d * 2 * r, tip)));
+    return new THREE.TubeGeometry(path, 80, width * 0.034, 16, false);
+  };
+  for (const d of [1, -1]) {
+    const pipe = new THREE.Mesh(bend(d, 0.015), new THREE.MeshStandardMaterial({ color, metalness: 0.15, roughness: 0.35 }));
+    pipe.name = 'Internal air inlet downpipe, bend ' + (d > 0 ? 1 : 2); pipe.position.set(x, 0, z); lid.group.add(pipe);
+    if (!through) continue;
+    const over = new THREE.Mesh(bend(d, -height * 0.3), new THREE.MeshStandardMaterial({ color: 0x1f8fd0, metalness: 0.1, roughness: 0.4, transparent: true, depthTest: false }));
+    over.renderOrder = 20; over.name = pipe.name + ' (seen through the plates)'; over.position.copy(pipe.position); lid.group.add(over);
+  }
 }
 // Teal-green ribbed separators seen through the cut-away sides of the EKM cell (photo): wavy vertical threads,
 // dark between, light crests, with a thin cream frame at the corners.
@@ -510,7 +508,7 @@ function scene3d(root) {
 
     // lid fittings as on the real cell (shared with the main circuit's batteries)
     const lid = photoLid({ W, L }); lid.group.position.y = H; g.add(lid.group);
-    inletDownpipe(lid, W, H);
+    inletDownpipe(lid, W, H, true);
     vent = { ...lid.vent, y: lid.vent.y + H };
     base0 = Math.max(L, H, W) * 6.9;
   }

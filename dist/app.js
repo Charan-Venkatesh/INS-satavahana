@@ -737,16 +737,6 @@ function buildPlume(){
  const state=[];for(let i=0;i<count;i++)state.push({h:holes[Math.floor(i/PLUME_PER)],age:Math.random(),life:.8+Math.random()*.6,a:Math.random()*6.283,r:Math.random(),live:false});
  // Each perforated face stands as the base of the bell symbol in every view. Top view keeps the installed, face-up model unchanged.
  const valves={};model3d.traverse(n=>{const id=n.userData.touch_id;if(id==='port-safety'||id==='stbd-safety'){const side=id.split('-')[0],parts=[n];model3d.traverse(m=>{if(/safety[ _]mounting[ _]plenum/i.test(m.name)&&m.name.toLowerCase().startsWith(side))m.visible=false});const pivot=n.getWorldPosition(new T.Vector3());scene.add(safetyBell(pivot));const face=safetyFace(holes.filter(h=>h.side===side),pivot);model3d.add(face);parts.push(face);valves[side]={pivot,parts:parts.map(m=>({m,q:m.quaternion.clone(),p:m.position.clone()}))}}});
- for(const valve of Object.values(valves)){
-  const intake=new T.Group();intake.name='Pit air intake direction';intake.visible=false;
-  const material=new T.MeshBasicMaterial({color:'#087fc1'});
-  for(let i=0;i<9;i++){
-   const arrow=new T.Mesh(new T.ConeGeometry(4,13,12),material);
-   arrow.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(0,0,-1));
-   intake.add(arrow);
-  }
-  scene.add(intake);valve.intake=intake;
- }
  plume={pts,geo,state,level:{port:0,stbd:0},holes,valves};poseSafety();
 }
 // Safety valve drawn as the drawing's bell symbol: the pipe enters the narrow end and the perforated
@@ -780,13 +770,6 @@ function poseSafety(){
 function plumeUpdate(dt){
  if(!plume)return;const {geo,state,level}=plume,pos=geo.attributes.position.array,alpha=geo.attributes.aAlpha.array,size=geo.attributes.aSize.array,t0=performance.now()/1000;
  const active=pitVenting();
- for(const {pivot,intake} of Object.values(plume.valves)){
-  intake.visible=active;   // client 8 Dec 2026: keep the flow arrows below the safety valves while they take in air
-  intake.children.forEach((arrow,i)=>{
-   const progress=(t0*.4*FLOW_ANIMATION_RATE+Math.floor(i/3)/3)%1,distance=12+72*(1-progress);
-   arrow.position.set(pivot.x+(i%3-1)*(10+18*(1-progress)),pivot.y+18,pivot.z+distance);
-  });
- }
  if(active&&!plume.wasActive){
   // A single + click must show intake immediately, without waiting for respawn.
   for(const q of state)q.live=true;

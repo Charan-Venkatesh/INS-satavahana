@@ -11,6 +11,7 @@ import {attachZoom} from './zoom-control.js';
 let Z = { z: 1, px: 0, py: 0 };   // zoom state (zoom-control.js)
 import * as T from 'three';
 import {battery3D, facing, openBatteryDetail} from './battery-detail.js';
+import {openPitDetail} from './pit-detail.js';
 import {openBlowerDetail} from './blower-detail.js';
 import {initCoach, demoSpeed} from './coach.js';
 import {loadPump, PUMP_REV_PER_S, PUMP_SPIN_UP_S, PUMP_COAST_S} from './pump-model.js';
@@ -950,7 +951,12 @@ const pumpView = (id, title) => openBlowerDetail({
   kind: 'pump', title, flow: () => S.on[id] ? 42 * parts.get(id).speed : 0, speed: () => parts.get(id).speed, running: () => S.on[id], setPoint: () => S.set[id], setSpeed: v => { S.set[id] = v; },
   toggle: () => { const before = S.on[id]; tapAt[id] = -1e9; tap(id); return S.on[id] === before ? warnEl.textContent : ''; }
 });
+// client, 25 Dec 2026: the battery pits open in 3D like the battery cell, with the cells and the water pipes connected
+const pitView = name => openPitDetail(name === 'III'
+  ? { title: 'III battery pit', inlet: 'Water in · valve 17', outlet: 'Water out · valve 26', inletSide: 'right', flowing: () => coil3.vflow > 0 }
+  : { title: 'F/E battery pit', inlet: 'Water in · valve 56', outlet: 'Water out · pit outlet valve', inletSide: 'left', flowing: () => coilF.vflow > 0 });
 const SPOTS = [
+  ['pit3', 748, 1205, () => pitView('III')], ['pitF', 1610, 1301, () => pitView('FE')],
   ['p1', 1192, 805, () => pumpView('p1', 'Pump 40/15')], ['p2', 1335, 805, () => pumpView('p2', 'Pump 5/17')]
 ].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; });
 const startBtn = document.querySelector('#start'), resetBtn = document.querySelector('#reset');
@@ -1087,7 +1093,7 @@ INST_EL.P.e.addEventListener('click', cardP); INST_EL.CM.e.addEventListener('cli
 for (const d of DTEXT) { const t = d.e.textContent; if (t === 'P') d.e.addEventListener('click', cardP); else if (t === 'CM') d.e.addEventListener('click', cardCM); else if (t === 'Expansion tank') d.e.addEventListener('click', cardL); }
 // i buttons ride inside the name they belong to, so they never sit on top of it
 { const byText = (t, n = 0) => DTEXT.filter(d => d.e.textContent === t)[n].e, pumpTag = id => numEls.find(n => n.p.id === id).e;
-  const HOST = { p1: pumpTag('p1'), p2: pumpTag('p2') };
+  const HOST = { p1: pumpTag('p1'), p2: pumpTag('p2'), pit3: byText('Battery pit'), pitF: byText('Battery pit', 1) };
   for (const sp of SPOTS) if (HOST[sp.id]) { HOST[sp.id].append(sp.button); sp.inLabel = true; } }
 // double-click a PG (its dial or its chip): the gauge in 3D, reading the live pressure at that tapping
 const gaugeView = g => openBlowerDetail({ kind: 'gauge', title: g.id + ' · Pressure gauge' + (g.pipeKey === 'ix' ? ' · ion-exchange filter' : /^v8[34]$/.test(g.pipeKey) ? ' · pump discharge' : ''), pressure: () => g.p });
@@ -1121,6 +1127,12 @@ function gaugeAt(e) {
 let gaugeTap = { g: null, t: 0 };
 addEventListener('click', e => {                             // on the window, so SHIVAI's Learning mode does not count it as a valve tap
   if (!circuit.contains(e.target)) return;
+  if (!e.target.closest('button, input, select, a, dialog')) {          // a tap on the pit itself opens its 3D view (not after dragging the zoomed circuit)
+    const hr = host.getBoundingClientRect(), x = e.clientX - hr.left, y = e.clientY - hr.top;
+    if (!finger || Math.hypot(e.clientX - finger.x, e.clientY - finger.y) < 12) for (const [name, q] of Object.entries(PITS)) {
+      const [ax, ay] = screenPoint(q.x0, q.y0), [bx, by] = screenPoint(q.x1, q.y1); if (x > ax && x < bx && y > ay && y < by) { pitView(name); return; }
+    }
+  }
   const g = gaugeAt(e), t = e.timeStamp; if (g && e.target.closest('.part-button')) { e.stopPropagation(); e.preventDefault(); }   // when the finger landed, even if the screen is busy
   if (g && g === gaugeTap.g && t - gaugeTap.t < 600) { gaugeTap = { g: null, t: 0 }; gaugeView(g); }
   else gaugeTap = { g, t };

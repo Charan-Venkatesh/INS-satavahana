@@ -48,13 +48,19 @@ body.cherry-open .vm{right:var(--chw)!important}
 #cherry .ch-eq i:nth-child(2){animation-delay:.15s}#cherry .ch-eq i:nth-child(3){animation-delay:.3s}#cherry .ch-eq i:nth-child(4){animation-delay:.45s}
 @keyframes chEq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
 #cherry .ch-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;border:1px solid #ffffff30;background:#ffffff12;color:#fff;cursor:pointer;transition:background .2s}
-#cherry .ch-icon:hover{background:#ffffff24}
+#cherry .ch-icon:hover{background:#ffffff24}#cherry .ch-icon[hidden]{display:none}
 #cherry .ch-modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:14px 16px 0;padding:4px;border-radius:14px;background:#e6ecf4}
 #cherry .ch-modes button{border:0;border-radius:11px;background:transparent;padding:9px 6px;color:#4a5d78;font-size:15px;font-weight:700;cursor:pointer;transition:background .2s,color .2s,box-shadow .2s}
 #cherry .ch-modes button small{display:block;margin-top:1px;font-size:11.5px;font-weight:500;color:#7f91aa}
 #cherry .ch-modes button.on{background:#fff;color:#0a2550;box-shadow:0 1px 3px #0a255026,0 0 0 1px #d9b34966}
 #cherry .ch-modes button.on small{color:#a07c1c}
 #cherry .ch-prog{display:none;margin:12px 16px 0}
+#cherry .ch-choose{display:none;flex:1 1 auto;min-height:0;overflow-y:auto;flex-direction:column;justify-content:center;gap:14px;padding:20px 16px}
+#cherry .ch-choose p{margin:0 0 4px;text-align:center;font-size:18px;font-weight:700;color:#0a2550}
+#cherry .ch-choose button{display:block;width:100%;min-height:104px;padding:16px;border:2px solid #d9b349;border-radius:16px;background:#fff;color:#0a2550;text-align:center;cursor:pointer;box-shadow:0 4px 14px #0a255014}
+#cherry .ch-choose button:last-child{background:#0a2550;color:#fff}
+#cherry .ch-choose b{display:block;font-size:21px;margin-bottom:4px}#cherry .ch-choose span{font-size:14px;opacity:.85}
+#cherry.choosing .ch-choose{display:flex}#cherry.choosing :is(.ch-modes,.ch-prog,.ch-log,.ch-quick,.ch-voice){display:none!important}
 #cherry .ch-prog.on{display:block}
 #cherry .ch-prog span{display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#53698a}
 #cherry .ch-prog em{font-style:normal}
@@ -85,8 +91,6 @@ body.cherry-open .vm{right:var(--chw)!important}
 #cherry .ch-quick button.main{background:#0a2550;border-color:#0a2550;color:#fff}
 #cherry .ch-quick button.main:hover{background:#14407c}
 #cherry-point{position:fixed;z-index:79;display:none;pointer-events:none;border-radius:50%;border:3px solid #d9b349;box-shadow:0 0 0 5px #d9b34940,0 0 26px 4px #d9b34999;animation:chPt 1.3s ease-in-out infinite}
-#cherry-point b{position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;padding:4px 10px;border-radius:999px;background:#0a2550;color:#fff;font:700 12.5px/1.3 Inter,system-ui,Arial,sans-serif;letter-spacing:.02em;box-shadow:0 4px 12px #0a255040;border:1px solid #d9b349}
-#cherry-point.up b{top:auto;bottom:calc(100% + 8px)}
 @keyframes chPt{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
 .demo-speed{display:inline-flex;align-items:center;gap:4px;padding:4px;border-radius:999px;background:#e6ecf4;border:1px solid #d9b349}
 .demo-speed[hidden]{display:none!important}
@@ -136,7 +140,8 @@ export function initCoach(A) {
 <button type="button" class="ch-icon ch-voice" aria-pressed="true" aria-label="Voice on or off">${ICON.on}</button><button type="button" class="ch-icon ch-x" aria-label="Close">${ICON.close}</button></div>
 <div class="ch-modes" role="group" aria-label="Mode"><button type="button" data-k="learn">Learning<small>You operate · I guide</small></button><button type="button" data-k="train">Training<small>I operate · you watch</small></button></div>
 <div class="ch-prog" aria-live="polite"><span><em class="ch-pl"></em><em class="ch-pr"></em></span><b><i></i></b></div>
-<div class="ch-log" role="log" aria-live="polite"></div><div class="ch-quick"></div>`;
+<div class="ch-log" role="log" aria-live="polite"></div><div class="ch-quick"></div>
+<div class="ch-choose" role="group" aria-label="Choose a mode"><p>What would you like to do?</p><button type="button" data-pick="learn"><b>Learning</b><span>You operate the circuit, I guide you in text</span></button><button type="button" data-pick="train"><b>Training</b><span>I operate the circuit and explain with voice</span></button></div>`;
   document.body.append(bubble, box);
   const fitTop = () => document.documentElement.style.setProperty('--ch-top', (document.querySelector('header')?.getBoundingClientRect().bottom || 70) + 'px');
   fitTop(); addEventListener('resize', fitTop); addEventListener('load', fitTop);
@@ -158,8 +163,8 @@ export function initCoach(A) {
   const log = $('.ch-log'), quick = $('.ch-quick'), voiceBtn = $('.ch-voice'), stt = $('.ch-stt'), prog = $('.ch-prog');
   let mode = '', voice = true, runId = 0, paused = false, running = false, talking = false;
 
-  // ---- pointing: a gold ring and name tag on the part Cherry is talking about (follows zoom and pan)
-  const ring = document.createElement('div'); ring.id = 'cherry-point'; ring.innerHTML = '<b></b>'; document.body.append(ring);
+  // ---- pointing: a gold ring (client, 25 Dec 2026: no name, the part has its own label) on the part Cherry is talking about (follows zoom and pan)
+  const ring = document.createElement('div'); ring.id = 'cherry-point'; document.body.append(ring);
   let pointEl = null, pointRaf = 0;
   function findPart(id) {
     if (!id) return null;
@@ -177,12 +182,10 @@ export function initCoach(A) {
     const r = pointEl.getBoundingClientRect(), wide = r.width > r.height * 1.4;   // wide buttons (Start) get a rounded box, parts a circle
     const w = wide ? r.width + 16 : Math.max(56, Math.min(130, Math.max(r.width, r.height) + 22)), h = wide ? r.height + 16 : w;
     Object.assign(ring.style, { display: 'block', width: w + 'px', height: h + 'px', borderRadius: wide ? '16px' : '50%', left: (r.left + r.width / 2 - w / 2) + 'px', top: (r.top + r.height / 2 - h / 2) + 'px' });
-    ring.classList.toggle('up', r.top + r.height / 2 > innerHeight - 140);
     pointRaf = requestAnimationFrame(track);
   }
   function point(id) {
     pointEl = findPart(id);
-    ring.querySelector('b').textContent = pointEl ? (id === 'start' ? 'Start' : A.label(id)) : '';
     if (pointEl && !pointRaf) pointRaf = requestAnimationFrame(track);
     if (!pointEl) ring.style.display = 'none';
   }
@@ -299,25 +302,26 @@ export function initCoach(A) {
 
   // ---- open / close: the panel docks at the side and the circuit makes room for it
   const setOpen = open => { if (!open) { point(null); clearTimeout(idleT); } box.classList.toggle('open', open); document.body.classList.toggle('cherry-open', open); showSpeed(); fitTop(); dispatchEvent(new Event('resize')); };
-  bubble.onclick = () => {
-    setOpen(true); status();
-    if (!mode && !log.childElementCount) { say('intro', 'Welcome', 'Hello, I am SHIVAI, your trainer.', 'Choose Training to watch me operate the circuit first, or Learning to operate it yourself while I guide you.'); setQuick(); }
-  };
-  $('.ch-x').onclick = () => { setOpen(false); stopTraining(true); hush(); };
+  // Client, 25 Dec 2026: SHIVAI first asks Learning or Training, every time it is opened; the chat opens for the one chosen.
+  let lastMode = '';
+  bubble.onclick = () => { hush(); mode = ''; log.innerHTML = ''; box.classList.add('choosing'); setOpen(true); status(); };
+  box.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { delete voiceChoice.train; box.classList.remove('choosing'); setMode(b.dataset.pick); });
+  $('.ch-x').onclick = () => { stopTraining(true); hush(); mode = ''; setOpen(false); };
   box.querySelectorAll('.ch-modes button').forEach(b => b.onclick = () => setMode(b.dataset.k));
 
   function setQuick() {
     const q = mode === 'train' ? (running ? [paused ? ['Resume demo', 'play', resume, 1] : ['Pause demo', 'pause', pause, 1], ['Stop demo', 'stop', () => stopTraining()]] : [['Watch again', 'again', startTraining, 1]])
-      : mode === 'learn' ? [['What next?', 'next', nextHint, 1], ['Why this step?', 'why', why], ['Repeat', 'hear', () => speak(lastSpoken, lastEl)], ['Start again', 'again', startLearning]]
+      : mode === 'learn' ? [['What next?', 'next', nextHint, 1], ['Why this step?', 'why', why], ['Start again', 'again', startLearning]]
       : [];
     quick.innerHTML = '';
     for (const [t, ic, f, main] of q) { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = ICON[ic] + '<span>' + esc(t) + '</span>'; if (main) b.className = 'main'; b.onclick = f; quick.append(b); }
     status();
   }
   function setMode(k) {
-    if (mode === k) return; const was = mode; stopTraining(true); clearTimeout(idleT); point(null); mode = k;
+    if (mode === k) return; const was = mode || lastMode; lastMode = k; stopTraining(true); clearTimeout(idleT); point(null); mode = k; hush(); log.innerHTML = '';   // each mode has its own chat
     box.querySelectorAll('.ch-modes button').forEach(b => b.classList.toggle('on', b.dataset.k === k)); showSpeed();
-    setVoice(k in voiceChoice ? voiceChoice[k] : k === 'train');
+    voiceBtn.hidden = k === 'learn';                       // client, 25 Dec 2026: Learning is text only, the voice belongs to Training
+    setVoice(k === 'train' && voiceChoice.train !== false);
     if (k === 'learn') startLearning(was === 'train'); else startTraining();
   }
 
@@ -380,6 +384,7 @@ export function initCoach(A) {
         point(null); });
       return; }
     if (progressed && !w) { say('ok', 'Correct', pick('praise')); return; }
+    if (id && A.free?.(id)) return;                          // allowed any time in this mode: neither a step nor a mistake
     if (id && !before.done && A.undid?.(id)) { say('ok', 'Corrected', 'That is better. You closed it again.'); }
     else if (id && !before.done) { slips++; say('bad', 'Not the next step', A.whyNot?.(id) || pick('yet')); }   // the circuit can say why (e.g. which steps come first)
   }

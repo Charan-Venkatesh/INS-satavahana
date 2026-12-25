@@ -1,33 +1,34 @@
 // Burner temperature cycle (circuit 2). Starts at 0 °C. Once the circuit is running with air flowing it comes up to room
 // temperature (40 °C). With the burner switched ON and air through it the burner fires and the temperature climbs
-// gradually to 70 °C, where the burner cuts OFF by itself. The air then cools; when it is back at 40 °C the burner
-// lights again automatically, and so on. Switching the burner OFF never makes the temperature fall while it is firing.
+// gradually to 70 °C, where the burner cuts OFF by itself.
+const COOLED = 25;   // coolest the cooling water brings it, °C
 export const ROOM = 40, PEAK = 70;
 const ROOM_RATE = 10, HEAT_RATE = 4, COOL_RATE = 3;      // °C per second (simulation time)
 export const newHeater = () => ({ T: 0, firing: false, cooling: false });
 
-// armed: burner switch ON with air through a burner; air: any air through the burner section; running: circuit started
-export function stepHeater(h, { running, air, armed }, dt) {
+// Client, 25 Dec 2026: the cooling water decides. No water in the cooler: the burner's heat stays and the temperature climbs
+// to 70 °C, where the burner cuts OFF by itself. Water in the cooler: the temperature comes down, to 25 °C at the lowest.
+// armed: burner ON with air through it; air: any air through the burner section; water: water in the cooler; running: started
+export function stepHeater(h, { running, air, armed, water }, dt) {
   const was = h.firing;
   let cutoff = false;
   if (!running || !air) {                                  // circuit not complete: burner out, back to 0 °C
     h.firing = h.cooling = false;
     h.T = Math.max(0, h.T - COOL_RATE * 2 * dt);
-  } else if (h.T < ROOM && !armed) {                       // coming up to room temperature
+  } else if (water || !armed) {                            // cooling water in (or burner off): the temperature falls
+    h.T = Math.min(h.T, Math.max(COOLED, h.T - COOL_RATE * dt));
+    if (h.T <= ROOM || !armed) h.cooling = false;          // back at 40 °C: the cut-off resets and the burner lights again
+    h.firing = armed && !h.cooling;
+  } else if (h.T < ROOM) {                                 // coming up to room temperature
     h.firing = false; h.T = Math.min(ROOM, h.T + ROOM_RATE * dt);
-  } else if (!armed) {                                     // burner off: drift back to room temperature
-    h.firing = h.cooling = false; h.T = Math.max(ROOM, h.T - COOL_RATE * dt);
-  } else if (h.T < ROOM) {                                 // armed but still below room temperature
-    h.firing = false; h.T = Math.min(ROOM, h.T + ROOM_RATE * dt);
-  } else if (h.cooling) {                                  // cut off at 70: cool until 40 °C, then relight
-    h.firing = false; h.T = Math.max(ROOM, h.T - COOL_RATE * dt);
-    if (h.T <= ROOM) h.cooling = false;
-  } else {                                                 // firing: temperature only rises
-    h.firing = true; h.T = Math.min(PEAK, h.T + HEAT_RATE * dt);
+  } else if (h.cooling && h.T >= PEAK) {                   // cut off at 70 with no water: it stays hot until water is let in
+    h.firing = false;
+  } else {                                                 // firing without cooling water: the temperature rises
+    h.cooling = false; h.firing = true; h.T = Math.min(PEAK, h.T + HEAT_RATE * dt);
     if (h.T >= PEAK) { h.firing = false; h.cooling = true; cutoff = true; }
   }
   const T = Math.round(h.T);
   const state = !running || !air ? (T > 0 ? 'Cooling' : 'Off')
-    : h.firing ? 'Heating' : h.cooling ? 'Off · cut off at ' + PEAK + ' °C, cooling' : armed ? 'Ready' : 'Room temperature';
+    : h.cooling ? (water ? 'Cooling' : 'Off · cut off at ' + PEAK + ' °C') : h.firing ? (water ? 'Cooled by water' : 'Heating') : armed ? 'Ready' : 'Room temperature';
   return { temperature: T, heating: h.firing, state, cutoff: cutoff && was };
 }

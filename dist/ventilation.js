@@ -625,7 +625,7 @@ const coolWater = new T.MeshStandardMaterial({ color: '#8f999f', metalness: .4, 
   tube([[890, 528], [890, 610]]); tube([[930, 528], [930, 600]]);
   const inEnd = new T.Mesh(new T.SphereGeometry(9, 16, 12), coolWater); inEnd.position.copy(P(890, 612, PIPE_Y - 2)); scene.add(inEnd);
   const arrow = new T.Mesh(new T.ConeGeometry(10, 18, 3), coolWater); arrow.position.copy(P(930, 612, PIPE_Y - 2)); arrow.rotation.x = Math.PI / 2; scene.add(arrow);
-}   // the names are on the WATER IN / WATER OUT buttons
+  symText('WATER IN', 852, 640, 11); symText('WATER OUT', 976, 640, 11); }
 const COOL_ON = new T.Color('#2a95cf'), COOL_OFF = new T.Color('#8f999f'), COOL_SIDE_ON = new T.Color('#2f6f9e'), COOL_SIDE_OFF = new T.Color('#7b868c');
 let coolerOn = null;
 function coolerLook(on) {
@@ -1102,9 +1102,10 @@ controls.setAttribute('aria-label', 'Ventilation controls');
 controls.innerHTML = `
   <section><button type="button" role="switch" data-switch="blowers" aria-controls="blower-options">Blowers<span></span></button>
     ${blowerOptions('blower-options', 'Blower controls')}
-  </section>`;
+  </section>
+  <section><button type="button" role="switch" data-switch="cooler">Cooler<span></span></button></section>`;
 circuit.append(controls);
-const blowerSwitch = controls.querySelector('[role=switch]'), fanOptions = controls.querySelector('.fan-options');
+const blowerSwitch = controls.querySelector('[role=switch]'), coolerSwitch = controls.querySelector('[data-switch=cooler]'), fanOptions = controls.querySelector('.fan-options');
 const temperatureCard = document.createElement('div');
 temperatureCard.className = 'vcard btemp';
 temperatureCard.innerHTML = '<h3>BURNER TEMPERATURE</h3><div class="tv"><span>0</span><small>°C</small></div>';
@@ -1150,7 +1151,7 @@ function updateHeater(dt) {
   const armed = (S.burn.a && flows.qa > 0) || (S.burn.b && flows.qb > 0);
   const wasCooling = heater.cooling, reading = stepHeater(heater, { running: S.running, air: flows.qa + flows.qb > 0 && pipes.some(p => (p.from === 'h1' || p.from === 'h2') && p.fill > 0), armed, water: coolerWater }, dt);
   heating = reading.heating;
-  if (reading.cutoff) notify('🔥 Burner reached 70 °C — switched OFF. Let water into the cooler to bring it down.', true);
+  if (reading.cutoff) notify('🔥 Burner reached 70 °C — switched OFF. Switch the Cooler ON to bring it down.', true);
   else if (wasCooling && !heater.cooling && armed) notify('🔥 Burner back at 40 °C — switched ON automatically', true);
   burnerState = reading.state;
   if (burnerT === reading.temperature) return;
@@ -1159,17 +1160,11 @@ function updateHeater(dt) {
   const color = burnerT < 40 ? '#1766a5' : '#b35709';
   digits.parentElement.style.color = color;
 }
-// Client, 25 Dec 2026: WATER IN lets water into the cooler (the burner temperature falls), WATER OUT drains it (it rises)
-const waterBox = document.createElement('div'); waterBox.className = 'water-btns'; waterBox.setAttribute('role', 'group'); waterBox.setAttribute('aria-label', 'Cooler water');
-waterBox.innerHTML = '<button type="button" data-water="in">WATER IN</button><button type="button" data-water="out">WATER OUT</button>';
-waterBox.onclick = e => { const w = e.target.dataset?.water; if (!w) return; coolerWater = w === 'in'; syncControls();
-  notify(coolerWater ? 'Water IN — the cooler has water, the burner temperature comes down' : 'Water OUT — no water in the cooler, the burner temperature goes up', true); };
-pin(waterBox, 892, 668);
-{ const st = document.createElement('style'); st.textContent = `.water-btns{position:absolute;transform:translate(-50%,-50%);display:flex;gap:.5em;z-index:6;pointer-events:auto;font:700 clamp(9px,calc(var(--k,1)*18px),calc(26px*var(--ui,1)))/1 Arial,sans-serif}
-.water-btns button{font:inherit;min-height:max(34px,2.7em);padding:0 .75em;border-radius:.7em;border:1.5px solid #1f7fbf;background:#fff;color:#123a52;white-space:nowrap;cursor:pointer;box-shadow:0 .2em .6em #12405e22}
-.water-btns button[aria-pressed=true]{background:#1f7fbf;color:#fff}.water-btns button[data-water=out][aria-pressed=true]{background:#5a6b76;border-color:#5a6b76}.water-btns button:disabled{opacity:.55;cursor:default}
-@media(max-width:900px){.water-btns{font-size:7.5px;gap:3px}.water-btns button{min-height:26px;padding:0 5px;border-radius:6px;position:relative}.water-btns button::after{content:'';position:absolute;inset:-9px -1px}}
-body.vent-ext .water-btns,body.vent-ext .btemp{display:none}.nametag.ext{display:none}body.vent-ext .nametag.ext{display:block}body.vent-ext:not(.vent-m3) .nametag.m3-only{display:none}
+// Client, 26 Dec 2026: the cooler is switched in the side panel, under Blowers. ON: water runs through it and the burner
+// temperature falls; OFF: no water, the temperature rises.
+coolerSwitch.onclick = () => { coolerWater = !coolerWater; syncControls();
+  notify(coolerWater ? 'Cooler ON — water flows through it, the burner temperature comes down' : 'Cooler OFF — no water in it, the burner temperature goes up', true); };
+{ const st = document.createElement('style'); st.textContent = `body.vent-ext:not(.vent-m3) .btemp{display:none}.nametag.ext{display:none}body.vent-ext .nametag.ext{display:block}body.vent-ext:not(.vent-m3) .nametag.m3-only{display:none}
 body.vent-ext.vent-compact .nametag.main,body.vent-ext.vent-compact .vinfo.main{display:none!important}`; document.head.append(st); }
 window.__pipes = () => pipes.map(p => [p.from, p.to, p.reached, +p.fill.toFixed(2)]);
 let simClock = 0;   // simulation clock (s); 1x, or the Training speed (demoSpeed)
@@ -1179,7 +1174,9 @@ function syncControls() {
   blowerSwitch.disabled = !S.running;
   blowerSwitch.setAttribute('aria-checked', String(blowerEnabled));
   blowerSwitch.querySelector('span').textContent = blowerEnabled ? 'ON' : 'OFF';
-  for (const b of waterBox.children) { b.disabled = !S.running; b.setAttribute('aria-pressed', String(S.running && (b.dataset.water === 'in') === coolerWater)); }
+  coolerSwitch.disabled = !S.running;
+  coolerSwitch.setAttribute('aria-checked', String(coolerWater));
+  coolerSwitch.querySelector('span').textContent = coolerWater ? 'ON' : 'OFF';
   showFanOptions();
   fanOptions.hidden = !blowerEnabled;
   for (const b of fanOptions.children) b.setAttribute('aria-pressed', String(S.on[b.dataset.fan]));
@@ -1264,7 +1261,7 @@ const tempWord = t => t < 40 ? 'Blue · below 40 °C' : t <= 70 ? 'Orange · 40�
 const MORE_INFO = [
   ['h1', 752, 380, () => infoCard('H₂ burner 1', 'Catalytic hydrogen burner. Pit air passes through it after FLAP 103 and the hydrogen given off by the batteries is recombined with oxygen, which heats the air.', () => [['Temperature', burnerReading('a') + ' °C'], ['Colour', heating && S.burn.a && burnerT > 0 ? tempWord(burnerT) : 'Off'], ['Air through it', Math.round(flows.qa) + ' m³/h'], ['Flap 103', S.flap.a ? 'OPEN' : 'CLOSED']])],
   ['h2', 582, 545, () => infoCard('H₂ burner 2', 'Second catalytic hydrogen burner, in parallel with burner 1 behind its own FLAP 103.', () => [['Temperature', burnerReading('b') + ' °C'], ['Colour', heating && S.burn.b && burnerT > 0 ? tempWord(burnerT) : 'Off'], ['Air through it', Math.round(flows.qb) + ' m³/h'], ['Flap 103', S.flap.b ? 'OPEN' : 'CLOSED']])],
-  ['clr', 960, 470, () => infoCard('Cooler', 'Air cooler after the burners. It takes the heat added by the burners back out before the air reaches blowers 1 and 2 (valves 109 / 110).', () => [['Air through it', Math.round(flows.qm) + ' m³/h'], ['Water', coolerWater ? 'IN' : 'OUT'], ['Outlet temperature', Math.round(coolerWater ? S.pit.Tcool : Math.max(S.pit.Tcool, burnerT)) + ' °C'], ['Air velocity (V)', flows.velocity.toFixed(1) + ' m/s']])],
+  ['clr', 960, 470, () => infoCard('Cooler', 'Air cooler after the burners. It takes the heat added by the burners back out before the air reaches blowers 1 and 2 (valves 109 / 110).', () => [['Air through it', Math.round(flows.qm) + ' m³/h'], ['Cooler', coolerWater ? 'ON' : 'OFF'], ['Outlet temperature', Math.round(coolerWater ? S.pit.Tcool : Math.max(S.pit.Tcool, burnerT)) + ' °C'], ['Air velocity (V)', flows.velocity.toFixed(1) + ' m/s']])],
   ['flt', 440, 720, () => infoCard('Filter', 'Filter on the suction line after valve 122. It cleans the pit air before the H₂ burners.', () => [['Valve 122', S.open.v122 ? 'OPEN' : 'CLOSED'], ['Air through it', Math.round(flows.qm) + ' m³/h']])]
 ].map(([id, x, y, open]) => { const b = document.createElement('button'); b.className = 'vinfo'; b.setAttribute('aria-label', id + ' details'); b.innerHTML = '<span>i</span>'; b.addEventListener('click', open); labelsRoot.append(b); return { id, x, y, button: b }; });
 SPOTS.push(...MORE_INFO);
@@ -1477,7 +1474,7 @@ function fitToLabels2() {
 function declutter() {
   const tags = [...circuit.querySelectorAll('#labels > .nametag')].filter(t => t.offsetParent);
   const box = r => ({ l: r.left, r: r.right, t: r.top, b: r.bottom });
-  const obst = [...circuit.querySelectorAll('#labels > .port-no, #labels > .vinfo, #labels > .vcard, #labels > .water-btns, .vent-controls')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => box(e.getBoundingClientRect()));
+  const obst = [...circuit.querySelectorAll('#labels > .port-no, #labels > .vinfo, #labels > .vcard, .vent-controls')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => box(e.getBoundingClientRect()));
   const hit = (a, b, pad = 3) => a.l < b.r + pad && b.l < a.r + pad && a.t < b.b + pad && b.t < a.b + pad;
   const c = circuit.getBoundingClientRect(), placed = [];
   for (const t of tags) {
@@ -1492,7 +1489,7 @@ function declutter() {
     placed.push({ l: base.l + dx, r: base.r + dx, t: base.t + dy, b: base.b + dy });
   }
   // i buttons that still sit under a port number are nudged clear of it (and of the name tags)
-  const fixed = [...circuit.querySelectorAll('#labels > .port-no, #labels > .vcard:not(.btemp), #labels > .water-btns, .vent-controls')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => box(e.getBoundingClientRect()));
+  const fixed = [...circuit.querySelectorAll('#labels > .port-no, #labels > .vcard:not(.btemp), .vent-controls')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => box(e.getBoundingClientRect()));
   const infos = [...circuit.querySelectorAll('#labels > .vinfo, #labels > .btemp')].filter(e => e.offsetParent);
   for (const t of infos) {
     const ox = +t.dataset.dx || 0, oy = +t.dataset.dy || 0, r0 = t.getBoundingClientRect(); if (!r0.width) continue;

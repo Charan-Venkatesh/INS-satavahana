@@ -686,7 +686,7 @@ pipe('IXo', 'v34', 'side', [[972, 1110], ...hopV(972, 1046, 1010), [972, 845]], 
 { const dot = new T.Mesh(new T.SphereGeometry(7, 16, 12), BLACK); dot.position.copy(P(972, 1110, PIPE_Y + 4)); scene.add(dot); }   // the drawing's junction dot
 pipe('v34', 'CMJ', 'side', [[972, 845], [1015, 845]], 'side', { r: RS });
 pipe('CMJ', 'cm', 'side', [[1015, 845], [1015, 760]], 'side', { r: RS });
-pipe('cm', 'v91', 'side', [[1015, 700], [1015, 690], [1045, 690], [1045, 900], [1110, 900], [1110, 1092]], 'side', { r: RS });
+pipe('cm', 'v91', 'side', [[1015, 700], [1015, 690], [1045, 690], [1045, 900], ...hopH(900, 1056, 1078), [1110, 900], [1110, 1092]], 'side', { r: RS });   // client, 26 Dec 2026: bridges over the 39-92 line, as drawn
 pipe('v91', 'SH2', 'side', [[1110, 1092], [1110, 1122], [1158, 1122]], 'side', { r: RS });
 pipe('C2', 'v92', 'side', [[1067, 1110], [1067, 1190]], 'side', { r: RS });
 pipe('v92', 'v89', 'side', [[1067, 1190], [1067, 1262], [1138, 1262]], 'side', { r: RS });

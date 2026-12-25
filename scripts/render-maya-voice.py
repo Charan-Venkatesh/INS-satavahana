@@ -51,7 +51,7 @@ def say(text):
 
 t0, done = time.time(), 0
 for n, (line, name) in items:
-    for v in ('1', '2'):
+    for v in ('1',):                                  # client, 25 Dec 2026: one voice only
         out = args.out / v / name
         if out.exists(): continue
         text = maya_text(line)

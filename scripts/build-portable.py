@@ -34,9 +34,7 @@ code=re.sub(r'</script',r'<\/script',code,flags=re.I)
 voice_dir=dist/'assets'/'voice'
 voice_index=json.loads((voice_dir/'index.json').read_text())
 voice_files={}
-for prefix in ('','vocal2/'):
- for filename in sorted(set(voice_index.values())):
-  name=prefix+filename
+for name in sorted(set(voice_index.values())):
   voice_files[name]='data:audio/mp4;base64,'+base64.b64encode((voice_dir/name).read_bytes()).decode()
 voice_json=json.dumps(dict(index=voice_index,files=voice_files,credits=(voice_dir/'credits.txt').read_text()),separators=(',',':')).replace('<',r'\u003c')
 html=re.sub(r'<script(?: type="module")? src="app(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>',lambda _: '<script>window.BATTERY_PORTABLE=true;window.TRAINER_AUDIO='+voice_json+';</script><script>'+code+'</script>',html)

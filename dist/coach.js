@@ -49,10 +49,6 @@ body.cherry-open .vm{right:var(--chw)!important}
 @keyframes chEq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
 #cherry .ch-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;border:1px solid #ffffff30;background:#ffffff12;color:#fff;cursor:pointer;transition:background .2s}
 #cherry .ch-icon:hover{background:#ffffff24}
-#cherry .ch-vocals{display:flex;gap:6px;margin:10px 16px 0}
-#cherry .ch-vocals button{flex:1;min-height:38px;border:1px solid #ccd7e6;border-radius:10px;background:#fff;color:#29476b;font:600 14px system-ui;cursor:pointer}
-#cherry .ch-vocals button[aria-pressed="true"]{background:#103565;color:#fff;border-color:#103565}
-#cherry .ch-vocals button[aria-pressed="true"]::before{content:"✓ ";color:#ffdb78}
 #cherry .ch-modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:14px 16px 0;padding:4px;border-radius:14px;background:#e6ecf4}
 #cherry .ch-modes button{border:0;border-radius:11px;background:transparent;padding:9px 6px;color:#4a5d78;font-size:15px;font-weight:700;cursor:pointer;transition:background .2s,color .2s,box-shadow .2s}
 #cherry .ch-modes button small{display:block;margin-top:1px;font-size:11.5px;font-weight:500;color:#7f91aa}
@@ -138,10 +134,6 @@ export function initCoach(A) {
   const box = document.createElement('section'); box.id = 'cherry'; box.setAttribute('aria-label', 'SHIVAI · your trainer');
   box.innerHTML = `<div class="ch-head"><span class="ch-mono" aria-hidden="true"><img class="ch-logo" src="assets/logo-satavahana.png" alt=""></span><div class="ch-who"><b>SHIVAI</b><span class="ch-st"><span class="ch-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="ch-stt"></span></span></div>
 <button type="button" class="ch-icon ch-voice" aria-pressed="true" aria-label="Voice on or off">${ICON.on}</button><button type="button" class="ch-icon ch-x" aria-label="Close">${ICON.close}</button></div>
-<div class="ch-vocals" role="group" aria-label="Teacher voice">
-<button type="button" data-vocal="1" title="Lecturer">Vocal 1</button>
-<button type="button" data-vocal="2" title="Conversational">Vocal 2</button>
-</div>
 <div class="ch-modes" role="group" aria-label="Mode"><button type="button" data-k="learn">Learning<small>You operate · I guide</small></button><button type="button" data-k="train">Training<small>I operate · you watch</small></button></div>
 <div class="ch-prog" aria-live="polite"><span><em class="ch-pl"></em><em class="ch-pr"></em></span><b><i></i></b></div>
 <div class="ch-log" role="log" aria-live="polite"></div><div class="ch-quick"></div>`;
@@ -229,31 +221,7 @@ export function initCoach(A) {
   function note(text) { const m = document.createElement('div'); m.className = 'm sys'; m.textContent = text; log.append(m); log.scrollTop = log.scrollHeight; }
   function say(kind, chip, main, why = '', onLine) { main = tidy(main); why = tidy(why); const m = add(kind, chip, main, why); return speak(main + (why ? '\n' + why : ''), m, onLine); }
 
-  // Use the same teacher across all circuits, even after a reload.
-  const vocalKey = 'shivai.vocal';
-  let vocal = '1';
-  try { if (localStorage.getItem(vocalKey) === '2') vocal = '2'; } catch {}
-  const vocals = [...box.querySelectorAll('[data-vocal]')];
-  function showVocal() {
-    for (const button of vocals) button.setAttribute('aria-pressed', String(button.dataset.vocal === vocal));
-  }
-  showVocal();
   const synth = window.speechSynthesis;
-  const FEMALE = [/Neerja|Veena|Heera|Kavya|Aarti|Google India English Female/i,
-    /Samantha.*(Premium|Enhanced)/i, /Aria|Jenny|Ava|Serena|Allison/i,
-    /Samantha|Google UK English Female|Google US English|Zira|Moira|Karen|Tessa|Susan|Flo |Kathy|Female/i];
-  let chosen = null;
-  function pickVoice() {
-    if (chosen) return chosen;
-    const voices = (synth?.getVoices() || []).filter(v => /^en/i.test(v.lang));
-    for (const re of FEMALE) {
-      const match = voices.find(v => re.test(v.name));
-      if (match) return (chosen = match);
-    }
-    return null;
-  }
-  synth?.addEventListener?.('voiceschanged', () => { chosen = null; });
-  const voicesReady = new Promise(res => { if (!synth || synth.getVoices().length) return res(); synth.addEventListener?.('voiceschanged', res, { once: true }); setTimeout(res, 2000); });
   const VDIR = ['assets', 'voice', ''].join('/');
   const norm = t => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const embeddedVoice = window.BATTERY_PORTABLE && window.TRAINER_AUDIO;
@@ -266,15 +234,12 @@ export function initCoach(A) {
   const cleanText = text => text.replace(SYM, '').replace(/kg\/cm²/g, 'kilograms per square centimetre').replace(/°C/g, ' degrees').replace(/→/g, ' then ').replace(/ · /g, '. ');
   const sentences = t => t.split(/(?<=[.!?:])\s+|\n+/).map(x => x.trim()).filter(x => /[a-z0-9]/i.test(x));
   function clipSource(file) {
-    const path = vocal === '2' ? 'vocal2/' + file : file;
-    return embeddedVoice ? embeddedVoice.files[path] : VDIR + path + '?v=teacher3';
+    return embeddedVoice ? embeddedVoice.files[file] : VDIR + file + '?v=teacher3';
   }
-  let switchClip = null;
   function playClip(file, my) {
     return new Promise(res => {
       const a = audio = new Audio(); a.defaultPlaybackRate = a.playbackRate = voiceRate();
-      // Restart only this sentence. Leave the demo and its step callbacks intact.
-      const play = switchClip = () => {
+      const play = () => {
         a.src = clipSource(file);
         a.play().catch(error => { if (error.name !== 'AbortError') done(false); });
       };
@@ -282,7 +247,7 @@ export function initCoach(A) {
         clearTimeout(timeout);
         clearInterval(check);
         a.onended = a.onerror = null;
-        if (audio === a) { audio = null; switchClip = null; }
+        if (audio === a) audio = null;
         res(ok);
       };
       // Long equipment lists can take more than 20 seconds when read clearly.
@@ -291,22 +256,6 @@ export function initCoach(A) {
       a.onended = () => done(true);
       a.onerror = () => done(false);
       play();
-    });
-  }
-  function synthSay(line, my) {
-    return new Promise(res => {
-      if (!synth || my !== talkId) return res();
-      const v = pickVoice();
-      if (!v) return res();
-      const spoken = line.replace(/\bSTBD\b/gi, 'starboard').replace(/\bPG\b/g, 'P G')
-        .replace(/\bH2\b/gi, 'H two').replace(/\b40\/15\b/g, 'forty fifteen')
-        .replace(/\b5\/17\b/g, 'five seventeen').replace(/\b1\d\d\b/g, n => n.split('').join(' '));
-      const u = new SpeechSynthesisUtterance(spoken);
-      u.voice = v; u.lang = v.lang; u.rate = vocal === '1' ? 0.9 : 0.97;
-      u.pitch = vocal === '1' ? 1.04 : 0.94;
-      const done = () => { clearTimeout(t); res(); };
-      const t = setTimeout(done, 2500 + spoken.length * 125);   // some browsers never fire 'end'
-      u.onend = u.onerror = done; synth.speak(u);
     });
   }
   let lastSpoken = '', lastEl = null;
@@ -318,7 +267,7 @@ export function initCoach(A) {
     const marks = spans.length === lines.length;              // the words appear as the voice reaches them
     if (marks) { el.classList.add('live'); spans.forEach(x => x.classList.remove('said', 'now')); liveEl = el; }
     if (!Object.keys(clips).length) clipsReady = loadClips();
-    await Promise.all([clipsReady, voicesReady]);
+    await clipsReady;
     await wait(60);   // Chrome can drop speech that is started right after cancel()
     if (my !== talkId) return;
     talking = true; status();
@@ -330,18 +279,10 @@ export function initCoach(A) {
       // Client, 22 Dec 2026: only SHIVAI's recorded (Maya 2 Ahana) voice is used. A sentence without a clip is
       // shown and given a quiet reading pause; the browser's own computer voice is never used.
       if (!(f && await playClip(f, my) !== false)) await pace(Math.min(6000, 900 + lines[i].length * 55));
-      if (i < lines.length - 1) await pace(vocal === '1' ? 330 : 225);              // a breath between sentences, like a person
+      if (i < lines.length - 1) await pace(330);              // a breath between sentences, like a person
     }
     if (my === talkId) { onLine?.(lines.length); talking = false; status(); if (marks) { el.classList.remove('live'); liveEl = null; } }
   }
-  for (const button of vocals) button.onclick = () => {
-    vocal = button.dataset.vocal;
-    try { localStorage.setItem(vocalKey, vocal); } catch {}
-    showVocal();
-    if (!voice) return;
-    if (audio && switchClip) switchClip();
-    else if (!mode && !talking && lastSpoken) speak(lastSpoken, lastEl);
-  };
   const setVoice = v => { voice = v; voiceBtn.innerHTML = voice ? ICON.on : ICON.off; voiceBtn.setAttribute('aria-pressed', String(voice)); if (!voice) hush(); };
   const voiceChoice = {};                                  // what the trainee chose in each mode (client: Learning is silent unless they turn the voice on)
   voiceBtn.onclick = () => { setVoice(!voice); if (mode) voiceChoice[mode] = voice; };

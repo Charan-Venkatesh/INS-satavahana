@@ -90,7 +90,7 @@ function roundedPath(pts, r = 26) {
 // sleeve over each joint; every 90° bend is a formed elbow with a weld band at each end. Blower ports keep their own
 // flange and inlet duct.
 const FACE = {}, FACE_OF = FACE;                          // filled from each part's own face size once the parts exist
-const JUNCTIONS = new Set(['LJ', 'L1', 'LE', 'LM', 'MT', 'MB', 'UM', 'UE', 'ET', 'EB', 'U3', 'T3', 'J3b', 'U4', 'U5', 'UF', 'J', 'S77', 'SUC', 'SH2', 'S1', 'DH0', 'DH', 'C36', 'C1', 'IXo', 'CMJ', 'BW', 'BG', 'BH', 'LF', 'TF', 'JF', 'MA3',  'TK']);
+const JUNCTIONS = new Set(['LJ', 'L1', 'LE', 'LM', 'MT', 'MB', 'UM', 'UE', 'ET', 'EB', 'U3', 'T3', 'J3b', 'U4', 'U5', 'UF', 'J', 'S77', 'SUC', 'SH2', 'S1', 'DH0', 'DH', 'C36', 'C2', 'IXo', 'CMJ', 'BW', 'BG', 'BH', 'LF', 'TF', 'JF', 'MA3',  'TK']);
 const BLOWERS = new Set(['p1', 'p2']);                     // pump flanges are the model's own
 // Joints as on screen 1: a thin steel flange ring with bolt heads at every face a pipe meets, the pipes themselves
 // clear glass right through tees and bends (no metal balls or sleeves).
@@ -540,7 +540,7 @@ cv('v84', D1, 750, 'Valve 84 · pump 40/15 discharge', { vertical: true, s: .48 
 // salinometer / ion-exchange loop, drains, blowing connection, expansion tank
 angleValve('v39', 1067, 662, 'Valve 39 · salinometer and ion-exchange supply', [1, 0], [0, 1]);
 angleValve('v36', 1015, 955, 'Valve 36 · salinometer', [1, 0], [0, -1]); angleValve('v34', 972, 845, 'Valve 34 · salinometer from ion-exchange filter', [0, 1], [1, 0]);
-angleValve('v98', 938, 1110, 'Valve 98 · ion-exchange filter bypass', [0, -1], [1, 0]); gv('v91', 1110, 1090, 'Valve 91 · salinometer return', { vertical: true, s: .45 });
+angleValve('v98', 938, 1110, 'Valve 98 · ion-exchange filter return', [0, -1], [1, 0]); gv('v91', 1110, 1092, 'Valve 91 · salinometer return', { vertical: true, s: .45 });
 cv('v92', 1067, 1190, 'Valve 92 · drain line', { vertical: true, down: true, s: .42, flip: true }); angleValve('v89', 1138, 1262, 'Valve 89 · drain', [-1, 0], [0, 1], .4);
 angleValve('v47', 1198, 575, 'Valve 47 · air blowing into the main', [0, -1], [1, 0], .4); angleValve('v53', 1298, 575, 'Valve 53 · air blowing inlet', [-1, 0], [0, 1], .4);
 gv('v51', 1272, 610, 'Valve 51 · blowing line vent', { s: .38 });   // as drawn: line drops in from the left, vent leaves downward
@@ -663,8 +663,8 @@ pipe('v50', 'J', 'cold', [[1225, UPL], [1170, UPL]], 'cold', { r: RM });
 pipe('J', 'S77', 'cold', [[1170, UPL], [1170, 661], [1215, 661], [1215, 698], [1365, 698], [1365, 1100]], 'cold', { r: RM });
 pipe('S77', 'SUC', 'cold', [[1365, 1100], [1365, 1165], [1158, 1165]], 'cold', { r: RM });
 pipe('S77', 'v77', 'cold', [[1365, 1100], [1395, 1100]], 'cold', { r: RS }); pipe('v77', 'out77', 'cold', [[1395, 1100], [1395, 1132]], 'cold', { r: RS });
-pipe('SUC', 'SH2', 'cold', [[1158, 1165], [1158, 1145]], 'cold', { r: RM });
-pipe('SH2', 'S1', 'cold', [[1158, 1145], [1158, 990]], 'cold', { r: RM });
+pipe('SUC', 'SH2', 'cold', [[1158, 1165], [1158, 1122]], 'cold', { r: RM });
+pipe('SH2', 'S1', 'cold', [[1158, 1122], [1158, 990]], 'cold', { r: RM });
 pipe('S1', 'v81', 'cold', [[1158, 990], [1298, 990], [1298, 936]], 'cold', { r: RM });   // branch off the suction vertical, then up through 81
 pipe('v84', 'DH0', 'cold', [[D1, 750], [D1, 728], [1148, 728]], 'cold', { r: RM });
 pipe('v83', 'DH0', 'cold', [[D2, 750], [D2, 728], [1148, 728]], 'cold', { r: RM });
@@ -673,19 +673,21 @@ pipe('DH', 'v39', 'side', [[1148, 662], [1067, 662]], 'side', { r: RS });
 pipe('v39', 'C36', 'side', [[1067, 662], [1067, 955]], 'side', { r: RS });
 pipe('C36', 'v36', 'side', [[1067, 955], [1015, 955]], 'side', { r: RS });
 pipe('v36', 'CMJ', 'side', [[1015, 955], [1015, 845]], 'side', { r: RS });
-pipe('C36', 'C1', 'side', [[1067, 955], [1067, 1028]], 'side', { r: RS });
-pipe('C1', 'ix', 'side', [[1067, 1028], [1067, 1110], [1002, 1110]], 'side', { r: RS });
+pipe('C36', 'C2', 'side', [[1067, 955], [1067, 1110]], 'side', { r: RS });
+pipe('C2', 'ix', 'side', [[1067, 1110], [1002, 1110]], 'side', { r: RS });
 pipe('ix', 'IXo', 'side', [[1002, 1110], [972, 1110]], 'side', { r: RS });
-pipe('C1', 'v98', 'side', [[1067, 1028], [938, 1028], [938, 1110]], 'side', { r: RS });
-pipe('v98', 'IXo', 'side', [[938, 1110], [972, 1110]], 'side', { r: RS });
+// Client, 25 Dec 2026, as drawn: the filter's outlet returns through 98, hops over the 39-92 line and runs down to the suction header
+pipe('IXo', 'v98', 'side', [[972, 1110], [938, 1110]], 'side', { r: RS });
+const hopH = (y, xa, xb) => Array.from({ length: 11 }, (_, i) => { const a = Math.PI * i / 10; return [(xa + xb) / 2 - (xb - xa) / 2 * Math.cos(a), y - 20 * Math.sin(a), PIPE_Y + 18 * Math.sin(a)]; });
+pipe('v98', 'SUC', 'side', [[938, 1110], [938, 1028], ...hopH(1028, 1056, 1078), [1090, 1028], [1090, 1165], [1158, 1165]], 'side', { r: RS });
 const hopV = (x, ya, yb) => Array.from({ length: 11 }, (_, i) => { const a = Math.PI * i / 10, R = Math.abs(ya - yb) / 2; return [x - R * 1.1 * Math.sin(a), (ya + yb) / 2 + (ya - yb) / 2 * Math.cos(a), PIPE_Y + 18 * Math.sin(a)]; });
 pipe('IXo', 'v34', 'side', [[972, 1110], ...hopV(972, 1046, 1010), [972, 845]], 'side', { r: RS });   // hops over the 98 line, as drawn
 { const dot = new T.Mesh(new T.SphereGeometry(7, 16, 12), BLACK); dot.position.copy(P(972, 1110, PIPE_Y + 4)); scene.add(dot); }   // the drawing's junction dot
 pipe('v34', 'CMJ', 'side', [[972, 845], [1015, 845]], 'side', { r: RS });
 pipe('CMJ', 'cm', 'side', [[1015, 845], [1015, 760]], 'side', { r: RS });
-pipe('cm', 'v91', 'side', [[1015, 700], [1015, 690], [1045, 690], [1045, 900], [1110, 900], [1110, 1090]], 'side', { r: RS });
-pipe('v91', 'SH2', 'side', [[1110, 1090], [1110, 1145], [1158, 1145]], 'side', { r: RS });
-pipe('C1', 'v92', 'side', [[1067, 1028], [1067, 1190]], 'side', { r: RS });
+pipe('cm', 'v91', 'side', [[1015, 700], [1015, 690], [1045, 690], [1045, 900], [1110, 900], [1110, 1092]], 'side', { r: RS });
+pipe('v91', 'SH2', 'side', [[1110, 1092], [1110, 1122], [1158, 1122]], 'side', { r: RS });
+pipe('C2', 'v92', 'side', [[1067, 1110], [1067, 1190]], 'side', { r: RS });
 pipe('v92', 'v89', 'side', [[1067, 1190], [1067, 1262], [1138, 1262]], 'side', { r: RS });
 pipe('v89', 'out89', 'side', [[1138, 1262], [1138, 1296]], 'side', { r: RS });
 // air blowing (optional): compressed air in at 53, through 47 into the supply main to clear a blocked line; 51 vents
@@ -852,7 +854,7 @@ function guide() {
   else if (S.on.p2 && (next = shut(['v81', 'v83'])).length) t = 'Step 2 · Open ' + next.map(k => k.slice(1)).join(' and ') + ' — pump 5/17 sends the water on to 41 and 49.';
   else if (cmode === 3 && (next = shut(['v39', 'v36', 'v91'])).length) t = 'Salinometer · Open ' + next.map(k => k.slice(1)).join(', ') + ' — water from the pump outlet runs through the salinometer (CM) and back to the pump suction.';
   else if (cmode === 4 && (next = shut(['v39', 'v34', 'v91'])).length) t = 'Ion exchanger · Open ' + next.map(k => k.slice(1)).join(', ') + ' — water runs through the ion-exchange filter and back to the pump suction.';
-  else if (cmode === 4 && o('v98') && (next = ['v98'])) t = 'Shut bypass 98 so the water goes through the ion-exchange filter, not round it.';
+  else if (cmode === 4 && o('v98') && (next = ['v98'])) t = 'Shut valve 98 so the filtered water passes the salinometer on its way back to the suction.';
   else if (cmode === 3 || cmode === 4) { const f = pipes.some(p => p.to === 'cm' && p.flow); t = !f ? 'Water is not reaching the salinometer yet — wait for the pump to come up to speed.' : cmode === 3 ? '✓ Water is passing the salinometer — CM shows the salinity.' : '✓ Water is passing the ion-exchange filter — it takes out the ions so the distilled water does not conduct.'; ok = f; }
   else if (!o('v41') && !o('v49') && (next = ['v41', 'v49'])) t = 'Step 3 · Open isolating valve 41 (to III, E/R, M/R) or 49 (to F/E) — the water goes into the cooling path.';
   else if (!SYS.some(([i, j]) => o(i) && o(j)) && (next = shut(['ma1', 'ma2']))) t = S.on.p2 ? 'Step 4 · Open the system valves of a panel (inlet and outlet: M/R main motor panel, grouper switch; E/R Port / Stbd) — 5/17 cools the panels only; the battery pit valves 17, 26, 56 and the F/E pit outlet stay shut.' : 'Step 4 · Open the system valves of a panel (inlet and outlet: M/R main motor panel, grouper switch; E/R Port / Stbd) so the water takes heat from the equipment.';
@@ -879,7 +881,7 @@ function guide() {
 }
 const NUM = id => /^v\d+$/.test(id) ? id.slice(1) : { p1: '40/15', p2: '5/17' }[id] || '';
 // which side of its valve each number tag sits on (u/d/l/r and corners); default upper right
-const TAG_SIDE = { v92: 'r', v91: 'l', v89: 'r', v98: 'd', v34: 'r', v36: 'r', v39: 'l', v76: 'l', v77: 'dl', v81: 'd', v83: 'l', v84: 'r', v17: 'd', v26: 'r', v56: 'r', v60: 'r', v47: 'dl', v51: 'dr', v53: 'l', v116: 'd', v41: 'u', v49: 'u', v35: 'u', v40: 'u', v50: 'u', v54: 'u', v46: 'u' };
+const TAG_SIDE = { v92: 'r', v91: 'r', v89: 'r', v98: 'd', v34: 'r', v36: 'r', v39: 'l', v76: 'l', v77: 'dl', v81: 'd', v83: 'l', v84: 'r', v17: 'd', v26: 'r', v56: 'r', v60: 'r', v47: 'dl', v51: 'dr', v53: 'l', v116: 'd', v41: 'u', v49: 'u', v35: 'u', v40: 'u', v50: 'u', v54: 'u', v46: 'u' };
 const numEls = [...parts.values()].filter(p => NUM(p.id)).map(p => { const e = document.createElement('div'); e.className = 'vnum' + (p.type === 'pump' ? ' pump' : ''); e.textContent = NUM(p.id); if (p.type !== 'pump') { e.style.pointerEvents = 'auto'; e.style.cursor = 'pointer'; e.addEventListener('click', () => p.button.click()); }   // tapping a valve's number works the same as tapping the valve
   labelsRoot.append(e); return { p, e }; });
 const runEls = ['p1', 'p2'].map(id => { const e = document.createElement('div'); e.className = 'vrun'; labelsRoot.append(e); return { p: parts.get(id), e }; });
@@ -1312,7 +1314,7 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
         { ids: ['v39'], text: 'Open valve 39. Water from the pump outlet goes towards the salinometer.', why: WHY.v39 },
         { ids: ['v36', 'v91'], text: 'Open valves 36 and 91. The water passes the salinometer and returns to the pump suction.', why: 'CM shows the salinity. A rise means sea water is getting into the loop.' }] },
       { title: 'Ion exchanger', say: 'The ion-exchange filter takes the ions out of the water, so the distilled water does not conduct electricity.', steps: [
-        { ids: ['v36', 'v34'], show: 'v34', text: 'Shut valve 36 and open valve 34. The water now runs through the ion-exchange filter, past the salinometer and back to the suction.', why: 'Bypass valve 98 stays shut, so the water goes through the filter and not round it.' },
+        { ids: ['v36', 'v34'], show: 'v34', text: 'Shut valve 36 and open valve 34. The water now runs through the ion-exchange filter, past the salinometer and back to the suction.', why: 'Valve 98 stays shut, so the filtered water passes the salinometer before it returns to the suction.' },
         { ids: ['v34', 'v39', 'v91'], text: 'Shut valves 34, 39 and 91 once the water is pure again.', why: 'The loop is back to normal cooling.' }] },
       { title: 'Pump 5/17', say: 'Pump 5/17 is the smaller pump. It cools the panels only, so the battery pits are shut first.', steps: [
         { ids: ['p1'], text: 'Stop pump 40/15.', why: 'Only one pump runs at a time.' },

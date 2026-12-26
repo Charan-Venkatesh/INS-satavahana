@@ -268,9 +268,12 @@ export function initCoach(A) {
   const preload = (...texts) => clipsReady.then(() => { for (const t of texts) if (t) for (const l of sentences(cleanText(tidy(t)))) { const f = clips[norm(l)]; if (f) loadClip(f); } });
   preload('Let me show you how this is done.');
   // Training: every sentence of the procedure is fetched from the start, in order, three at a time, so a slow moment is not heard as a silence
-  async function fetchAhead(stop) {
-    if (!A.ahead || embeddedVoice) return; await clipsReady;
-    const files = [...new Set([A.intro, 'Watch the circuit as I go.', 'Let us begin.', ...LINES.lead, ...A.ahead(), 'That is the complete procedure.', 'Now switch to Learning and try it yourself.'].filter(Boolean).flatMap(t => sentences(cleanText(tidy(t))).map(l => clips[norm(l)])).filter(Boolean))];
+  // It starts when a mode is chosen or SHIVAI is opened, before Training is pressed: the internet can stall for several seconds.
+  let aheadId = 0;
+  const tourLines = () => A.tour.flatMap(sec => [sec.say, ...sec.steps.flatMap(st => [st.text, st.why])]);
+  async function fetchAhead() {
+    if (!(A.ahead || A.tour) || embeddedVoice) return; const my = ++aheadId, stop = () => my !== aheadId; await clipsReady; if (stop()) return;
+    const files = [...new Set([A.intro, 'Watch the circuit as I go.', 'Let us begin.', ...LINES.lead, ...(A.ahead ? A.ahead() : tourLines()), 'That is the complete procedure.', 'Now switch to Learning and try it yourself.'].filter(Boolean).flatMap(t => sentences(cleanText(tidy(t))).map(l => clips[norm(l)])).filter(Boolean))];
     let i = 0; const lane = async () => { while (i < files.length && !stop()) await loadClip(files[i++], true); };
     lane(); lane(); lane();
   }
@@ -343,7 +346,7 @@ export function initCoach(A) {
   const setOpen = open => { if (!open) { point(null); clearTimeout(idleT); } box.classList.toggle('open', open); document.body.classList.toggle('cherry-open', open); showSpeed(); fitTop(); dispatchEvent(new Event('resize')); };
   // Client, 25 Dec 2026: SHIVAI first asks Learning or Training, every time it is opened; the chat opens for the one chosen.
   let lastMode = '';
-  bubble.onclick = () => { hush(); mode = ''; log.innerHTML = ''; box.classList.add('choosing'); setOpen(true); status(); wake(); };
+  bubble.onclick = () => { hush(); mode = ''; log.innerHTML = ''; box.classList.add('choosing'); setOpen(true); status(); wake(); fetchAhead(); };
   box.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { delete voiceChoice.train; box.classList.remove('choosing'); setMode(b.dataset.pick); });
   $('.ch-x').onclick = () => { stopTraining(true); hush(); mode = ''; setOpen(false); };
   box.querySelectorAll('.ch-modes button').forEach(b => b.onclick = () => setMode(b.dataset.k));
@@ -366,6 +369,7 @@ export function initCoach(A) {
 
   // Client, 26 Dec 2026: choosing another ventilation mode starts a new session; the chat, voice and steps of the old one go
   window.addEventListener('ins-new-session', () => {
+    fetchAhead();
     if (!mode) return; const k = mode; stopTraining(true); clearTimeout(idleT); clearTimeout(pending); point(null); mode = ''; hush(); lastMode = ''; progress(null); prog.classList.remove('on'); setMode(k);
   });
   // ---- learning: guide, then judge every tap
@@ -437,7 +441,7 @@ export function initCoach(A) {
     if (running) return; running = true; paused = false; const my = ++runId; setQuick();
     const cancelled = () => my !== runId;
     if (A.prepare) await A.prepare(); if (cancelled()) return;
-    fetchAhead(cancelled);
+    fetchAhead();
     await say('intro', 'Training mode', 'Let me show you how this is done.', (A.intro ? A.intro + '\n' : '') + 'Watch the circuit as I go.'); if (cancelled()) return;
     if (A.tour) { await runTour(my, cancelled); if (!cancelled()) { running = false; setQuick(); } return; }
     let first = true;

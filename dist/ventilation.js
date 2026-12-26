@@ -1181,7 +1181,11 @@ function updatePitMeter(dt) {
 const burnerEnabled = () => S.burn.a || S.burn.b;
 const burnerReading = key => (S.burn[key] || (key === 'a' ? flows.qa : flows.qb) > 0) ? burnerT : 0;
 
+// Client, 26 Dec 2026: the burners light by themselves when air starts to flow through them, so the temperature rises without
+// a tap. A tap still switches one off or on.
+const airLit = { a: false, b: false };
 function updateHeater(dt) {
+  for (const [k, q] of [['a', flows.qa], ['b', flows.qb]]) { const air = S.running && q > 0; if (air && !airLit[k]) S.burn[k] = true; airLit[k] = air; }
   const armed = (S.burn.a && flows.qa > 0) || (S.burn.b && flows.qb > 0);
   const wasCooling = heater.cooling, reading = stepHeater(heater, { running: S.running, air: flows.qa + flows.qb > 0 && pipes.some(p => (p.from === 'h1' || p.from === 'h2') && p.fill > 0), armed, water: coolerWater }, dt);
   heating = reading.heating;

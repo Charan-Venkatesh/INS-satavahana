@@ -242,9 +242,22 @@ export function initCoach(A) {
   // Client, 26 Dec 2026: "there is latency in voice". Each sentence is downloaded before it is needed and played from
   // memory, so one follows the other without waiting for the network.
   const ready = new Map();                                 // file -> promise of a playable address
+  // A download can get stuck for half a minute and leave SHIVAI silent. No answer after 1.2 s: ask again, on a new address so
+  // the browser does not queue it behind the stuck one. The first complete copy is played.
+  function fetchClip(file) {
+    return new Promise((res, rej) => {
+      const stops = [], timers = []; let open = 0, got = false;
+      const ask = n => {
+        if (got) return; const c = new AbortController(); stops.push(c); open++;
+        fetch(clipSource(file) + (n ? '&again=' + n : ''), { signal: c.signal }).then(r => { if (!r.ok) throw 0; return r.blob(); })
+          .then(b => { if (got) return; got = true; timers.forEach(clearTimeout); stops.forEach(x => x !== c && x.abort()); res(b); }, () => { if (!--open && !got && n === 3) rej(); });
+      };
+      ask(0); [1200, 2800, 6000].forEach((t, i) => timers.push(setTimeout(ask, t, i + 1)));
+    });
+  }
   function loadClip(file) {
     if (embeddedVoice) return Promise.resolve(clipSource(file));
-    if (!ready.has(file)) ready.set(file, fetch(clipSource(file)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => URL.createObjectURL(b.type.startsWith('audio') ? b : new Blob([b], { type: 'audio/mp4' }))).catch(() => { ready.delete(file); return clipSource(file); }));
+    if (!ready.has(file)) ready.set(file, fetchClip(file).then(b => URL.createObjectURL(b.type.startsWith('audio') ? b : new Blob([b], { type: 'audio/mp4' }))).catch(() => { ready.delete(file); return clipSource(file); }));
     return ready.get(file);
   }
   const preload = (...texts) => clipsReady.then(() => { for (const t of texts) if (t) for (const l of sentences(cleanText(tidy(t)))) { const f = clips[norm(l)]; if (f) loadClip(f); } });
@@ -254,7 +267,7 @@ export function initCoach(A) {
     return new Promise(res => {
       const a = audio = new Audio(); a.defaultPlaybackRate = a.playbackRate = voiceRate();
       const play = async () => {
-        const src = await Promise.race([loadClip(file), wait(3000).then(() => clipSource(file))]);   // very slow link: stream it instead of waiting
+        const src = await Promise.race([loadClip(file), wait(5000).then(() => clipSource(file) + (embeddedVoice ? '' : '&stream=1'))]);   // very slow link: stream it instead of waiting
         if (my !== talkId) return done(true);
         a.src = src;
         a.play().catch(error => { if (error.name !== 'AbortError') done(false); });
@@ -458,7 +471,7 @@ export function initCoach(A) {
       for (const [ti, st] of sec.steps.entries()) {
         await hold(); if (cancelled()) return; n++;
         progress({ step: n, total }); point(st.show || st.ids?.[0] || null);
-        const nx = sec.steps[ti + 1] || A.tour[si + 1]?.steps[0]; preload(nx?.text, nx?.why, sec.steps[ti + 1] ? '' : A.tour[si + 1]?.say);
+        const nx = sec.steps[ti + 1] || A.tour[si + 1]?.steps[0], nx2 = sec.steps[ti + 2]; setTimeout(() => preload(nx2?.text, nx2?.why), 1500); preload(nx?.text, nx?.why, sec.steps[ti + 1] ? '' : A.tour[si + 1]?.say);
         const lead = ti === 0 ? 'Let us begin.' : pick('lead'), nLead = sentences(cleanText(lead)).length;
         let acted = false;
         const act = async () => { if (acted || cancelled()) return; acted = true; for (const id of st.ids || []) { await hold(); if (cancelled()) return; point(id); A.perform(id); await tapPace(st.ids.length > 4 ? 380 : A.settle ? A.settle + 250 : 700); }   // a long row of valves opens briskly, so the voice is not left waiting

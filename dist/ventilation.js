@@ -1136,7 +1136,7 @@ function blowerOptions(id, label) {
   </div>`;
 }
 // Client, 25 Dec 2026: Mode 3's supply blower is the Air Induction Unit blower; Mode 4 has one switch, for the Standard blower (26 Dec 2026); every other mode keeps Blower 1 / Blower 2.
-const fanSet = () => mode === 3 ? [['aiu', 'Supply blower'], ['exb', 'Exhaust blower']] : [['b1', 'Blower 1'], ['b2', 'Blower 2']];
+const fanSet = () => mode === 3 ? [['std', 'Blower 127'], ['aiu', 'Supply blower'], ['exb', 'Exhaust blower']] : [['b1', 'Blower 1'], ['b2', 'Blower 2']];
 const fanIds = () => fanSet().map(f => f[0]);
 let fanShown = '';
 function showFanOptions() {
@@ -1185,10 +1185,10 @@ let pitReading = 0, shownPressure = '';
 // Client, 26 Dec 2026: the value moves with every valve and blower that is opened, and reaches the final value only when all is on.
 function circuitDone() {
   const o = S.open, on = S.on, part = a => a.filter(Boolean).length / a.length, opened = [...Object.values(o), ...Object.values(on)].filter(Boolean).length;
-  const any = Math.min(.8, opened / 10);
+  const any = Math.min(.8, Math.max(0, opened - (mode === 3 ? 2 : 0)) / 10);
   if (!MODES?.[mode]) return any;
   const steps = part(MODES[mode].steps.map(s => s[1]()).slice(mode === 4 ? 0 : 1));      // 103 opens by itself and does not count
-  if (mode === 3) return Math.max(any, steps, part([o.vin, o.v123, o.v58, o.vexA, o.vexB, o.kl, on.aiu, on.exb]));
+  if (mode === 3) return Math.max(any, steps, part([o.v58, o.vexA, o.vexB, o.kl, on.aiu, on.exb]));
   if (mode === 4) return Math.max(any, steps, part([o.vin, o.v123, o.v58, o.v128, o.v125, on.std]));
   return Math.max(any, steps);
 }
@@ -1259,7 +1259,7 @@ function syncControls() {
   updatePitMeter(0);
   updateHeater(0);
   blowerSwitch.disabled = !S.running;
-  const blowersOn = mode === 4 ? S.on.std : blowerEnabled;
+  const blowersOn = mode === 4 ? S.on.aiu : blowerEnabled;
   blowerSwitch.setAttribute('aria-checked', String(blowersOn));
   blowerSwitch.querySelector('span').textContent = blowersOn ? 'ON' : 'OFF';
   coolerSwitch.disabled = !S.running;
@@ -1276,10 +1276,10 @@ function syncControls() {
   for (const b of [...fanOptions.children, ...lockOptions.children]) b.classList.toggle('locked', interlocked(b.dataset.fan));
 }
 blowerSwitch.onclick = () => {
-  if (mode === 4) {                                            // the switch runs Standard Blower 127 and says what still stops its air
-    tapAt.std = -Infinity; parts.get('std').button.click(); syncControls();
-    const shut = [['v123', '123'], ['v58', 'the Exhaust Klinket 58'], ['v128', '128'], ['v125', '125']].filter(v => !S.open[v[0]]).map(v => v[1]);
-    if (S.on.std && shut.length) lockShow('Standard blower is running', 'Open ' + shut.join(', ') + ' to let the air through.'); else lockHide();
+  if (mode === 4) {                                            // the document: Mode 4 starts the blower of the Air Induction Unit
+    tapAt.aiu = -Infinity; parts.get('aiu').button.click(); syncControls();
+    const shut = [['vin', '118'], ['v123', '123'], ['kl', 'the Klinket']].filter(v => !S.open[v[0]]).map(v => v[1]);
+    if (S.on.aiu && shut.length) lockShow('The blower is running', 'Open ' + shut.join(', ') + ' to let the air through.'); else lockHide();
     return;
   }
   blowerEnabled = !blowerEnabled;
@@ -1384,22 +1384,17 @@ const MODE1 = [
   ['Open 122', () => S.open.v122, ['v122']],
   ['Crack 114 open — tap 114 again', () => crack114, ['v114']]
 ];
-// Client, 26 Dec 2026: each mode runs the blowers it is named after. Mode 3: Supply (Air Induction Unit) and Exhaust blower. Mode 4: Standard Blower 127.
+// Client's requirements document (text confirmed by the client 26 Dec 2026). Mode 3: 118, 123 and 103 open with the mode, then the
+// Klinket, 128, 125 and blower 127; 126 is not used. Mode 4: 118, 123, the Klinket, then the blower of the Air Induction Unit.
 const MODE3 = [
-  ['Open 103 (done when the mode is chosen)', () => S.flap.a || S.flap.b, ['fa', 'fb']],
-  ['Open 118', () => S.open.vin, ['vin']], ['Open 123', () => S.open.v123, ['v123']], ['Open the Klinket 58', () => S.open.v58, ['v58']],
-  ['Open the exhaust blower inlet valve', () => S.open.vexA, ['vexA']], ['Open the exhaust blower outlet valve', () => S.open.vexB, ['vexB']],
-  ['Open the Klinket', () => S.open.kl, ['kl']],
-  ['Start the Supply Blower', () => S.on.aiu, ['aiu']], ['Start the Exhaust Blower', () => S.on.exb, ['exb']]
+  ['Open 118, 123 and 103 (done when the mode is chosen)', () => S.open.vin && S.open.v123 && (S.flap.a || S.flap.b), () => !S.open.vin ? ['vin'] : !S.open.v123 ? ['v123'] : ['fa', 'fb']],
+  ['Open the Klinket 58', () => S.open.v58, ['v58']], ['Open 128', () => S.open.v128, ['v128']], ['Open 125', () => S.open.v125, ['v125']],
+  ['Start the Standard Blower 127', () => S.on.std, ['std']]
 ];
-const MODE4 = [
-  ['Open 118', () => S.open.vin, ['vin']], ['Open 123', () => S.open.v123, ['v123']], ['Open the Klinket 58', () => S.open.v58, ['v58']],
-  ['Open 128', () => S.open.v128, ['v128']], ['Open 125', () => S.open.v125, ['v125']],
-  ['Start the Standard Blower 127', () => S.on.std, ['std']], ['Crack 126 open — tap 126', () => crack126, ['v126']]
-];
+const MODE4 = [['Open 118', () => S.open.vin, ['vin']], ['Open 123', () => S.open.v123, ['v123']], ['Open the Klinket', () => S.open.kl, ['kl']], ['Start the Air Induction Unit blower', () => S.on.aiu, ['aiu']]];
 const MODES = {
-  3: { name: 'Supply & exhaust', title: 'Mode 3 · Ventilation of battery by supply and exhaust blower', steps: MODE3 },
-  4: { name: 'Standard blower', title: 'Mode 4 · Ventilation of battery by standard blower', steps: MODE4, note: 'In the tubes 250 L/min · out 50 L/min' },
+  3: { name: 'Supply & exhaust', title: 'Mode 3 · Ventilation of battery by supply and exhaust blower', steps: MODE3, note: 'In the tubes 250 L/min · out 50 L/min' },
+  4: { name: 'Standard blower', title: 'Mode 4 · Ventilation of battery by standard blower', steps: MODE4 },
   1: { name: 'Closed cycle', title: 'Mode 1 · Ventilation of battery (closed cycle)', steps: MODE1 },
   2: { name: 'Into compt', title: 'Mode 2 · Ventilation of battery into compartment', steps: [...MODE1, ['Open 118 — air from outside', () => S.open.vin, ['vin']]] },
   5: { name: 'Mixed Regime', title: 'Mode 5 · Ventilation of battery during urgent dive (Mixed Regime)', steps: [...MODE1, ['Open 134', () => S.open.v134, ['v134']], ['Start the galley blower', () => S.on.bg, ['bg']]] }
@@ -1413,8 +1408,9 @@ function freshStart() {
   for (const k in S.set) S.set[k] = 1;
 }
 function chooseMode(m) {
-  mode = m; crack114 = crack126 = false; modeWarned = ''; freshStart(); S.running = true; showRunState(); syncControls();
+  mode = m; crack114 = crack126 = false; modeWarned = processWrong = ''; freshStart(); S.running = true; showRunState(); syncControls();
   if (m !== 4) { S.flap.a = S.flap.b = true; for (const id of ['fa', 'fb']) parts.get(id).bladeTarget = 0; }      // 103 opens (Modes 1, 2, 3, 5), all other ports shut
+  if (m === 3) for (const k of ['vin', 'v123']) { S.open[k] = true; const p = [...parts.values()].find(q => q.type === 'valve' && q.key === k); if (p?.wheel) p.wheelTarget = p.openAngle; }   // client: 118, 123 and 103 open with Mode 3
   notify(MODES[m].title + (m === 4 ? ' — all ports closed' : ' — 103 opened, all other ports closed'), true); drawModes(); drawModeBar();
   if (!preparing) window.dispatchEvent(new Event('ins-new-session'));
   document.querySelectorAll('.port-no').forEach((el, i) => { if (PORTS[i][0] === 'fa' || PORTS[i][0] === 'fb') { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } });
@@ -1452,15 +1448,22 @@ function wrongProcess() {
   return '';
 }
 // a tap out of order is still carried out, but flagged as the wrong step
+const M3_FREE = new Set(['aiu', 'exb', 'kl', 'vexA', 'vexB']);   // Mode 3: the supply / exhaust blowers and their valves may be used at any time
+let processWrong = '';
+function showWrongProcess() {                                  // client document: both blowers may be run, but a warning says it is the wrong process
+  const bad = wrongProcess(); if (bad === processWrong) return; processWrong = bad;
+  if (bad) lockShow('Wrong process', bad.replace(/^Wrong process: /, '').replace(/^./, c => c.toUpperCase())); else lockHide();
+}
 function checkStep(id, wasOn) {
-  if (!mode) return;
+  if ([1, 2, 5].includes(mode)) showWrongProcess();
+  if (!mode || mode === 3 && M3_FREE.has(id)) return;
   const { st, i } = progress(); if (i >= st.length) { const bad = wrongProcess(); if (bad) warn('⚠ ' + bad); return; }
   const want = typeof st[i][2] === 'function' ? st[i][2]() : st[i][2];
   const bad = wrongProcess();
   if (bad) warn('⚠ ' + bad);
   else if (!wasOn && !want.includes(id) && !st.slice(0, i).some(s => (typeof s[2] === 'function' ? s[2]() : s[2]).includes(id))) warn('⚠ Wrong step — next: ' + st[i][0]);
 }
-const USES = { 3: ['fa', 'fb', 'vin', 'v123', 'v58', 'vexA', 'vexB', 'kl'], 4: ['vin', 'v123', 'v58', 'v128', 'v125', 'v126'], 1: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122'], 2: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'vin'], 5: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'v134'] };
+const USES = { 3: ['fa', 'fb', 'vin', 'v123', 'v58', 'v128', 'v125'], 4: ['vin', 'v123'], 1: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122'], 2: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'vin'], 5: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'v134'] };
 const modeBar = document.createElement('div'); modeBar.className = 'mode-bar'; modeBar.setAttribute('role', 'toolbar'); modeBar.setAttribute('aria-label', 'Ventilation mode');
 modeBar.innerHTML = '<div class="ml">VENTILATION<br>MODE</div><div class="seg">' + [[1, 'Closed cycle'], [2, 'Into compartment'], [3, 'Supply & exhaust'], [4, 'Standard blower'], [5, 'Mixed Regime']].map(([k, n]) => '<button type="button" data-m="' + k + '"' + (MODES[k] ? '' : ' class="soon"') + '><b>' + k + '</b><span>Mode ' + k + '<small>' + n + '</small></span></button>').join('') + '</div>';
 const MB_AT = { normal: [-40, 775], ext: [2085, 820] }, modeAnchor = pin(modeBar, ...MB_AT.normal);
@@ -1748,7 +1751,7 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
     b1: 'The blower draws the hydrogen-laden air out of the battery pit. Run only one blower.', b2: 'The blower draws the hydrogen-laden air out of the battery pit. Run only one blower.',
     v122: 'Valve 122 leads the pit air to the filter, which cleans it before the H2 burners burn off the hydrogen.',
     vin: 'Valve 118 lets fresh air in from outside.', v134: 'In an urgent dive, valve 134 and the galley blower take the battery air away quickly.', bg: 'The galley blower helps move the air during an urgent dive.',
-    std: 'The Standard Blower draws the air out of the battery pit and sends it overboard.', aiu: 'The Supply Blower draws in fresh air and sends it through the cooler and the Klinket into the battery pit.', exb: 'The Exhaust Blower draws the air out of the battery pit and sends it overboard.', vexA: 'This valve lets the pit air into the Exhaust Blower.', vexB: 'This valve lets the air from the Exhaust Blower go overboard.'
+    std: 'The Standard Blower draws the air out of the battery pit and sends it overboard.', aiu: 'The Air Induction Unit blower brings the air in for Mode 4.'
   };
   const BTN = new Map([...parts.values()].map(p => [p.button, p.id]));
   const want = s => typeof s[2] === 'function' ? s[2]() : s[2];
@@ -1767,7 +1770,7 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
     // client: say WHY a tap is not the next step (e.g. 122 comes after 114 and 117), without telling the next step
     whyNot(id) {
       if (!mode) return '';
-      const { st, i } = progress(), lab = k => NAMES[k] ? 'valve ' + NAMES[k] : { b1: 'Blower 1', b2: 'Blower 2', fa: 'flap 103', fb: 'flap 103', bg: 'the galley blower', std: 'Standard Blower 127', aiu: 'the Supply Blower', exb: 'the Exhaust Blower', vexA: 'the exhaust blower inlet valve', vexB: 'the exhaust blower outlet valve', kl: 'the Klinket', v58: 'the Klinket 58' }[k] || ('valve ' + k.replace(/^v/, ''));
+      const { st, i } = progress(), lab = k => NAMES[k] ? 'valve ' + NAMES[k] : { b1: 'Blower 1', b2: 'Blower 2', fa: 'flap 103', fb: 'flap 103', bg: 'the galley blower', std: 'Standard Blower 127', aiu: mode === 3 ? 'the Supply Blower' : 'the Air Induction Unit blower', exb: 'the Exhaust Blower', vexA: 'the exhaust blower inlet valve', vexB: 'the exhaust blower outlet valve', kl: 'the Klinket', v58: 'the Klinket 58' }[k] || ('valve ' + k.replace(/^v/, ''));
       const j = st.findIndex((s, k) => k > i && want(s).includes(id));
       if (j < 0) return st.some(s => want(s).includes(id)) ? '' : 'Not that one. ' + lab(id)[0].toUpperCase() + lab(id).slice(1) + ' is not used in Mode ' + mode + '.';
       const before = st.slice(i, j).map(s => [...new Set(want(s).map(lab))].join(' or '));
@@ -1775,6 +1778,7 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
     },
     // tapping a part that was opened too early closes it again: that is putting it right, not another mistake
     undid(id) { const p = parts.get(id); if (!mode || !p || isOn(p)) return false; const { st, i } = progress(); return !st.slice(0, i + 1).some(s => want(s).includes(id)); },
+    free: id => mode === 3 && M3_FREE.has(id),
     perform(id) { if (id === 'start') { if (!S.running) startBtn.click(); } else parts.get(id)?.button.click(); },
     async prepare() {
       const had = mode, m = mode || 1, pick = document.querySelector('.vm-btn[data-m="' + m + '"]');

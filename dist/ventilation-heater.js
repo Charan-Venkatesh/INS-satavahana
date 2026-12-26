@@ -20,7 +20,7 @@ export function stepHeater(h, { running, air, armed, water }, dt) {
     if (h.T <= ROOM || !armed) h.cooling = false;          // back at 40 °C: the cut-off resets and the burner lights again
     h.firing = armed && !h.cooling;
   } else if (h.T < ROOM) {                                 // coming up to room temperature
-    h.firing = false; h.T = Math.min(ROOM, h.T + ROOM_RATE * dt);
+    h.firing = true; h.T = Math.min(ROOM, h.T + ROOM_RATE * dt);   // client document: lit and blue below 40 °C
   } else if (h.cooling && h.T >= PEAK) {                   // cut off at 70 with no water: it stays hot until water is let in
     h.firing = false;
   } else {                                                 // firing without cooling water: the temperature rises

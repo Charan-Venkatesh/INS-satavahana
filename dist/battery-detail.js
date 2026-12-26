@@ -120,29 +120,26 @@ const DRAWING_DIR = (() => { const th = 3.927, ph = 1.02; return new THREE.Vecto
 // at the drawing's angle to a camera looking along -back with screen-up `up` (the main circuit's top view).
 function inletDownpipe(lid, width, height, through = false) {
   // Client, 6 Dec 2026: the blue inlet pipe inside the cell goes straight down from the lid and bends back up at the bottom.
-  // Client, 26 Dec 2026 (drawn on the picture): the pipe parts into two J tubes that sweep out to the left and to the right
-  // (across the cell) and turn up at the ends. Transparent blue, like clear glass.
+  // Client, 26 Dec 2026: an anchor. The pipe goes straight down and two round arms sweep up from its foot, one to the
+  // left and one to the right (across the cell). Transparent blue, like clear glass.
   // through: the lower part is also drawn over the plates, so the bends can be seen from every side of the cut-away cell.
-  const { x, z } = lid.nipple, R = width * 0.034, V = (a, y) => new THREE.Vector3(a * width, -height * y, 0);
+  const { x, z } = lid.nipple, R = width * 0.04, V = (a, y) => new THREE.Vector3(a * width, -height * y, 0);
   const glass = over => new THREE.MeshPhysicalMaterial({ color: 0x3aa0ff, emissive: 0x0b4fa8, emissiveIntensity: 0.35, transparent: true, opacity: 0.5,
     roughness: 0.08, metalness: 0, clearcoat: 1, depthWrite: false, depthTest: !over });
   const add = (curves, over, name) => {
     const path = new THREE.CurvePath(); curves.forEach(c => path.add(c));
     const m = new THREE.Mesh(new THREE.TubeGeometry(path, 160, R, 24, false), glass(over)); m.name = name; m.renderOrder = over ? 20 : 5; m.position.set(x, 0, z); lid.group.add(m);
   };
-  const cut = 0.2, part = 0.36;                                  // below cut it is drawn over the plates, above it stays behind the lid
+  const cut = 0.2, foot = 0.8;                                  // below cut it is drawn over the plates, above it stays behind the lid
   add([new THREE.LineCurve3(new THREE.Vector3(0, 0.015, 0), V(0, cut))], false, 'Internal air inlet downpipe');
-  add([new THREE.LineCurve3(V(0, cut), V(0, part))], through, 'Internal air inlet downpipe, lower part');
-  // each J: eases out from the pipe, a straight leg, a true half-round bend, and a straight tip pointing up
-  const leg = 0.115, tip = 0.355, rad = (tip - leg) / 2 * width, k = rad * 4 / 3 / height, low = 0.72;   // k: handle length that makes the bend round
+  add([new THREE.LineCurve3(V(0, cut), V(0, foot))], through, 'Internal air inlet downpipe, lower part');
+  const tip = 0.35, rise = tip * width / height, k = 0.5523, mouth = foot - rise - 0.13;   // quarter circles, then a straight tip: a J on both sides
   for (const d of [1, -1]) {
     add([
-      new THREE.CubicBezierCurve3(V(0, part), V(0, 0.45), V(d * leg, 0.43), V(d * leg, 0.53)),
-      new THREE.LineCurve3(V(d * leg, 0.53), V(d * leg, low)),
-      new THREE.CubicBezierCurve3(V(d * leg, low), V(d * leg, low + k), V(d * tip, low + k), V(d * tip, low)),
-      new THREE.LineCurve3(V(d * tip, low), V(d * tip, 0.6))], through, 'Internal air inlet, J tube to the ' + (d > 0 ? 'right' : 'left'));
+      new THREE.CubicBezierCurve3(V(0, foot), V(d * tip * k, foot), V(d * tip, foot - rise * (1 - k)), V(d * tip, foot - rise)),
+      new THREE.LineCurve3(V(d * tip, foot - rise), V(d * tip, mouth))], through, 'Internal air inlet, anchor arm to the ' + (d > 0 ? 'right' : 'left'));
     const rim = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.28, 10, 32), glass(through)); rim.material.opacity = 0.9;   // open mouth of the tube
-    rim.rotation.x = Math.PI / 2; rim.position.copy(V(d * tip, 0.6)).add(new THREE.Vector3(x, 0, z)); rim.renderOrder = through ? 21 : 6; lid.group.add(rim);
+    rim.rotation.x = Math.PI / 2; rim.position.copy(V(d * tip, mouth)).add(new THREE.Vector3(x, 0, z)); rim.renderOrder = through ? 21 : 6; lid.group.add(rim);
   }
 }
 // Teal-green ribbed separators seen through the cut-away sides of the EKM cell (photo): wavy vertical threads,

@@ -860,6 +860,8 @@ const lockEl = document.createElement('div'); lockEl.id = 'lock-warning'; lockEl
 let lockTimer = 0;
 const lockHide = () => { clearTimeout(lockTimer); lockEl.hidden = true; };
 function lockShow(title, text) { lockEl.innerHTML = '<i>⚠</i><span><b>' + title + '</b>' + text + '</span>'; lockEl.hidden = true; void lockEl.offsetWidth; lockEl.hidden = false; clearTimeout(lockTimer); lockTimer = setTimeout(lockHide, 6000); }
+// Client, 26 Dec 2026: the logic of the Interlocking switch. Until a blower is on, the burners cannot come on; if the blower stops, they go off.
+const burnersHeld = () => interlocking && !S.on.b1 && !S.on.b2;
 const otherBlower = id => id === 'b1' ? 'b2' : id === 'b2' ? 'b1' : '';
 const interlocked = id => interlocking && !!otherBlower(id) && !S.on[id] && S.on[otherBlower(id)];
 function lockWarn(id) {
@@ -915,6 +917,9 @@ function tap(id) {
     if (store[p.key]) { const b = closeBlocker(p); if (b) { warn('⚠ ' + b); return; } }
     store[p.key] = !store[p.key];
     if (id === 'v114') crack114 = false;
+    if (id === 'v122' && mode === 4) {                       // client, 26 Dec 2026: in Mode 4 the 103 flaps follow 122, so the flow carries on
+      S.flap.a = S.flap.b = S.open.v122; for (const f of ['fa', 'fb']) parts.get(f).bladeTarget = S.open.v122 ? 0 : Math.PI / 2;
+    }
     if (id === 'v114' || id === 'v117') drawModeBar();
     if (p.wheel) p.wheelTarget = store[p.key] ? p.openAngle : p.closedAngle; if (p.blade) p.bladeTarget = store[p.key] ? 0 : Math.PI / 2;
   } else if (p.type === 'blower') {
@@ -930,6 +935,7 @@ function tap(id) {
     }
     if (S.on[p.key] && p.key !== 'bg' && mode !== 4 && !S.open.vin && !S.open.v117) setTimeout(() => S.on[p.key] && !S.open.vin && !S.open.v117 && warn('⚠ 118 is closed — the pit cannot draw fresh air.'), 1500);
   } else if (p.type === 'burner') {
+    if (burnersHeld() && !S.burn[p.key]) { lockShow(p.title + ' cannot switch ON', 'Interlocking is ON and no blower is running. Start a blower first.'); return; }
     S.burn[p.key] = !S.burn[p.key];
     syncControls();
     const q = p.key === 'a' ? flows.qa : flows.qb;
@@ -1174,20 +1180,21 @@ pitMeter.innerHTML = `<h3>PIT VACUUM</h3>
 pin(pitMeter, 1000, 1110);
 const pressureOutput = pitMeter.querySelector('output'), pressureNeedle = pitMeter.querySelector('.needle');
 let pitReading = 0, shownPressure = '';
-// how much of the mode's circuit is on, 0..1. Modes 3 and 4 can also be run with their other blowers
+// how much of the mode's circuit is on, 0..1. Modes 3 and 4 can also be run with their other blowers.
+// Client, 26 Dec 2026: the value moves with every valve and blower that is opened, and reaches the final value only when all is on.
 function circuitDone() {
-  const part = a => a.filter(Boolean).length / a.length, o = S.open, on = S.on;
-  if (!MODES?.[mode]) return 1;
-  const steps = part(MODES[mode].steps.map(s => s[1]()));
-  if (mode === 3) return Math.max(steps, part([o.vin, o.v123, o.v58, o.vexA, o.vexB, o.kl, on.aiu, on.exb]));
-  if (mode === 4) return Math.max(steps, part([o.vin, o.v123, o.v58, o.v128, o.v125, on.std]));
-  return steps;
+  const o = S.open, on = S.on, part = a => a.filter(Boolean).length / a.length, opened = [...Object.values(o), ...Object.values(on)].filter(Boolean).length;
+  const any = Math.min(.8, opened / 10);
+  if (!MODES?.[mode]) return any;
+  const steps = part(MODES[mode].steps.map(s => s[1]()).slice(mode === 4 ? 0 : 1));      // 103 opens by itself and does not count
+  if (mode === 3) return Math.max(any, steps, part([o.vin, o.v123, o.v58, o.vexA, o.vexB, o.kl, on.aiu, on.exb]));
+  if (mode === 4) return Math.max(any, steps, part([o.vin, o.v123, o.v58, o.v128, o.v125, on.std]));
+  return Math.max(any, steps);
 }
 function updatePitMeter(dt) {
   // Client, 26 Dec 2026: the final value shows only when the entire circuit is on, and it is the average of the mode's range:
-  // Modes 1, 2, 5: 0-100 mm -> 50, Mode 3: 35-50 -> 42, Mode 4: 5-10 -> 7.5. With a blower running and steps still to do it stands part way.
-  const turning = Object.keys(S.on).some(k => k !== 'bg' && S.on[k] && parts.get(k).speed > .02);
-  const target = turning ? (mode === 3 ? 42 : mode === 4 ? 7.5 : 50) * .003 * circuitDone() : 0;
+  // Modes 1, 2, 5: 0-100 mm -> 50, Mode 3: 35-50 -> 42, Mode 4: 5-10 -> 7.5. With steps still to do it stands part way.
+  const target = S.running ? (mode === 3 ? 42 : mode === 4 ? 7.5 : 50) * .003 * circuitDone() : 0;
   const tau = target > pitReading ? SPIN_UP_S : COAST_S;
   pitReading += (target - pitReading) * (1 - Math.exp(-dt / tau));
   const mm = Math.min(100, pitReading / .3 * 100), value = mode === 4 ? (Math.round(mm * 10) / 10).toFixed(1) : mm.toFixed(0);   // client: vacuum, 0-100 mm
@@ -1197,13 +1204,14 @@ function updatePitMeter(dt) {
 }
 
 const burnerEnabled = () => S.burn.a || S.burn.b;
-const burnerReading = key => (S.burn[key] || (key === 'a' ? flows.qa : flows.qb) > 0) ? burnerT : 0;
+const burnerReading = key => (S.burn[key] || (key === 'a' ? flows.qa : flows.qb) > 0 || S.running && !S.on.b1 && !S.on.b2) ? burnerT : 0;   // with the blower stopped it cools down, it does not jump to 0
 
 // Client, 26 Dec 2026: the burners light by themselves when air starts to flow through them, so the temperature rises without
 // a tap. A tap still switches one off or on.
 const airLit = { a: false, b: false };
 function updateHeater(dt) {
   for (const [k, q] of [['a', flows.qa], ['b', flows.qb]]) { const air = S.running && q > 0; if (air && !airLit[k]) S.burn[k] = true; airLit[k] = air; }
+  if (burnersHeld() && (S.burn.a || S.burn.b)) { S.burn.a = S.burn.b = false; if (S.running) lockShow('Burners switched OFF', 'Interlocking is ON and no blower is running.'); }
   const armed = (S.burn.a && flows.qa > 0) || (S.burn.b && flows.qb > 0);
   const wasCooling = heater.cooling, reading = stepHeater(heater, { running: S.running, air: flows.qa + flows.qb > 0 && pipes.some(p => (p.from === 'h1' || p.from === 'h2') && p.fill > 0), armed, water: coolerWater }, dt);
   heating = reading.heating;

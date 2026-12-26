@@ -42,8 +42,17 @@ function build() {
   // ---- four cells, their hoses joined one to the next
   const cells = [-1.5, -.5, .5, 1.5].map(i => { const b = battery3D({ caseColor: 0xe8d9a0, caseOpacity: .3, edgeColor: 0xb8a05a }); b.group.position.set(i * GAP, 0, 0); scene.add(b.group); b.group.updateMatrixWorld(true); return b; });
   // client, 26 Dec 2026: the nipple of each cell goes to the open port at the front of the next; the last hose leaves the pit
-  const hoseM = new THREE.MeshStandardMaterial({ color: 0xe0b84a, roughness: .45 }), at = (b, k) => b[k].clone().applyMatrix4(b.group.matrixWorld), off = (p, x, y, z = 0) => p.clone().add(new THREE.Vector3(x, y, z));
-  const hose = pts => scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, .05, 12, false), hoseM));
+  // the hoses are clear, with the flow moving slowly inside them from cell to cell and out
+  const hoseM = new THREE.MeshPhysicalMaterial({ color: 0xbfe3fb, transparent: true, opacity: .34, roughness: .05, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 4; const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 128, 0);
+  for (const [k, c] of [[0, '#1b4fb0'], [.3, '#1b4fb0'], [.55, '#5cc4ff'], [.7, '#e8f7ff'], [.8, '#1b4fb0'], [1, '#1b4fb0']]) gr.addColorStop(k, c); g.fillStyle = gr; g.fillRect(0, 0, 128, 4);
+  const flows = [], at = (b, k) => b[k].clone().applyMatrix4(b.group.matrixWorld), off = (p, x, y, z = 0) => p.clone().add(new THREE.Vector3(x, y, z));
+  const hose = pts => {
+    const path = new THREE.CatmullRomCurve3(pts), glass = new THREE.Mesh(new THREE.TubeGeometry(path, 80, .062, 18, false), hoseM), tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(Math.max(2, Math.round(path.getLength() / .42)), 1); flows.push(tex);
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(path, 80, .034, 14, false), new THREE.MeshBasicMaterial({ map: tex })));
+    glass.renderOrder = 8; scene.add(glass);
+  };
   for (let i = 0; i < 3; i++) { const a = at(cells[i], 'nipple'), b = at(cells[i + 1], 'hole'); hose([a, off(a, .04, .32), off(a.clone().lerp(b, .5), 0, .55), off(b, -.04, .34), b]); }
   { const a = at(cells[3], 'nipple'), x = PW / 2 - a.x; hose([a, off(a, .06, .4), off(a, x * .55, PH - a.y + .42), off(a, x + .25, PH - a.y + .38), off(a, x + .85, PH - a.y + .1)]); }
 
@@ -68,6 +77,7 @@ function build() {
     raf = requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now;
     for (const k in q) q[k] += (w[k] - q[k]) * .15;
     const r = base * q.k; cam.position.set(tgt.x + r * Math.sin(q.ph) * Math.cos(q.th), tgt.y + r * Math.cos(q.ph), tgt.z + r * Math.sin(q.ph) * Math.sin(q.th)); cam.lookAt(tgt);
+    for (const t of flows) t.offset.x -= dt * .45;
     for (const b of cells) b.update(dt, .05, ren.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)));
     ren.render(scene, cam);
   }

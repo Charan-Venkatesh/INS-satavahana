@@ -878,8 +878,9 @@ const WARNINGS = false;                                        // client, 27 Dec
 function lockShow(title, text) { if (!WARNINGS) return; lockEl.innerHTML = '<i>⚠</i><span><b>' + title + '</b>' + text + '</span>'; lockEl.hidden = true; void lockEl.offsetWidth; lockEl.hidden = false; clearTimeout(lockTimer); lockTimer = setTimeout(lockHide, 6000); }
 // Client, 26 Dec 2026: the Interlocking switch works the burners, not the blowers. ON: the burners come on, but only while a blower
 // is running; until then they wait. Without a blower the burners never come on, and they go off when the blower stops.
-// Client, 27 Dec 2026: "without circuit is completely on it should not on". The blower alone is not enough: every step of the mode must be done.
-const circuitComplete = () => { if (!S.running) return false; if (!mode) return flows.qa + flows.qb > 0; const { st, i } = progress(); return [1, 2, 5].includes(mode) && i >= st.length; };
+// Client, 27 Dec 2026: "without circuit is completely on it should not on". The blower alone is not enough: every valve and
+// blower of the mode must be on. Cracking 114 (the second tap) is not waited for: the air already flows through the whole circuit.
+const circuitComplete = () => { if (!S.running) return false; if (!mode) return flows.qa + flows.qb > 0; return [1, 2, 5].includes(mode) && MODES[mode].steps.every(([name, done]) => /^Crack 114/.test(name) || done()); };
 const burnersHeld = () => (!S.on.b1 && !S.on.b2) || !circuitComplete();
 
 // ---------------------------------------------------------------- operating rules
@@ -1192,6 +1193,7 @@ function circuitDone() {
   const o = S.open, on = S.on, part = a => a.filter(Boolean).length / a.length, opened = [...Object.values(o), ...Object.values(on)].filter(Boolean).length;
   const any = Math.min(.8, Math.max(0, opened - (mode === 3 ? 2 : 0)) / 10);
   if (!MODES?.[mode]) return any;
+  if (circuitComplete()) return 1;                             // cracking 114 is not waited for (client, 27 Dec 2026)
   const steps = part(MODES[mode].steps.map(s => s[1]()).slice(mode === 4 ? 0 : 1));      // 103 opens by itself and does not count
   if (mode === 3) return Math.max(any, steps, part([o.v58, o.vexA, o.vexB, o.kl, on.aiu, on.exb]));
   if (mode === 4) return Math.max(any, steps, part([o.vin, o.v123, o.v58, o.v128, o.v125, on.std]));

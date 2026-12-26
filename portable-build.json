@@ -7,15 +7,15 @@
     "assets/assembled-air-particles.json",
     "assets/safety-release-detail.jpg",
     "assets/assembled-top-view.jpg",
-    "assets/circuit-reference.jpg",
     "assets/battery-photo-top.jpg",
-    "assets/blower_assembly.glb",
+    "assets/circuit-reference.jpg",
     "assets/logo-satavahana.png",
-    "assets/pump_set.glb",
+    "assets/blower_assembly.glb",
     "assets/icon-192.png",
-    "assets/logo-enc.png"
+    "assets/logo-enc.png",
+    "assets/pump_set.glb"
   ],
-  "service_worker_cache": "battery-3d-b211245495396ecf",
+  "service_worker_cache": "battery-3d-efedb3f98ac624e3",
   "cached_assets": 880,
   "no_external_runtime_dependencies": true
 }

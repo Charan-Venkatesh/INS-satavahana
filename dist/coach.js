@@ -365,7 +365,7 @@ export function initCoach(A) {
   function why() { const c = A.current(), s = stepOf(c.text); if (!c.done) point(c.ids[0]); say('intro', 'Why this step', c.done ? 'All steps are done.' : c.why || 'This step: ' + s.text); }
   function nextHint() {
     const c = A.current(), w = A.wrong(), s = stepOf(c.text); progress(s, c.done);
-    if (w) say('bad', 'Not right', 'Not right. ' + w, s.text);
+    if (w) { if (A.softWrong?.(w)) point(c.ids[0]); say('bad', 'Not right', 'Not right. ' + w, s.text); }      // a low reading: the ring shows where to tap again
     else if (c.done) say('ok', 'Complete', 'All steps are done.', s.text);
     else { point(c.ids[0]); say('step', badge(s), 'Next: ' + s.text); }
     idle();

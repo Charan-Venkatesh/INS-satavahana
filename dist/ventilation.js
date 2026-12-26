@@ -208,9 +208,9 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null } = {}) {
   // air as on screen 1: a bundle of light filaments across the bore with a gentle twist; a bright head with a fading
   // tail runs along each at the pipe's flow speed, and only as far as the air has reached
   const m = new T.ShaderMaterial({ transparent: true, depthWrite: false,
-    uniforms: { uPhase: { value: Math.random() * 10 }, uAlpha: { value: 0 }, uReach: { value: 0 }, uLen: { value: len }, uColor: { value: AIR[air].clone() } },
+    uniforms: { uPhase: { value: Math.random() * 10 }, uAlpha: { value: 0 }, uReach: { value: 0 }, uCut: { value: new T.Vector2() }, uLen: { value: len }, uColor: { value: AIR[air].clone() } },
     vertexShader: 'attribute float aU;attribute float aSeed;varying float vU;varying float vS;void main(){vU=aU;vS=aSeed;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform float uPhase;uniform float uAlpha;uniform float uReach;uniform float uLen;uniform vec3 uColor;varying float vU;varying float vS;void main(){if(vU/uLen>uReach)discard;float x=fract(uPhase*(.8+.4*vS)-vU/90.+vS*7.);float head=pow(1.-x,4.);float a=uAlpha*(.3+.7*head);if(a<.01)discard;gl_FragColor=vec4(mix(uColor,uColor*.5,head*.6),a);}' });
+    fragmentShader: 'uniform float uPhase;uniform float uAlpha;uniform float uReach;uniform float uLen;uniform vec3 uColor;varying float vU;varying float vS;uniform vec2 uCut;void main(){if(vU/uLen>uReach||vU<uCut.x||vU>uLen-uCut.y)discard;float x=fract(uPhase*(.8+.4*vS)-vU/90.+vS*7.);float head=pow(1.-x,4.);float a=uAlpha*(.3+.7*head);if(a<.01)discard;gl_FragColor=vec4(mix(uColor,uColor*.5,head*.6),a);}' });
   const streams = new T.Group(); scene.add(streams); const sPos = [], sU = [], sSeed = [];
   const pts3 = path.getSpacedPoints(Math.max(4, Math.ceil(len / 5))), K = r > 9 ? 22 : 8;   // as circuit 1 (22 trails per pipe)
   for (let k = 0; k < K; k++) {
@@ -234,15 +234,15 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null } = {}) {
     chevron.rotation.order = 'YXZ'; chevron.rotation.set(-Math.PI / 2, Math.atan2(-t.z, t.x), 0); chevron.position.copy(mid).add(new T.Vector3(0, r + 4, 0)); chevron.renderOrder = 7; scene.add(chevron);
   }
   const coreMat = new T.ShaderMaterial({ transparent: true, depthWrite: false,
-    uniforms: { uColor: { value: AIR[air].clone() }, uAlpha: { value: 0 }, uReach: { value: 0 }, uPhase: { value: Math.random() }, uLen: { value: len } },
+    uniforms: { uColor: { value: AIR[air].clone() }, uAlpha: { value: 0 }, uReach: { value: 0 }, uPhase: { value: Math.random() }, uLen: { value: len }, uCut: { value: new T.Vector2() } },
     vertexShader: 'varying float vU;void main(){vU=uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform float uAlpha;uniform float uReach;uniform float uPhase;uniform float uLen;varying float vU;void main(){if(vU>uReach)discard;float x=fract(vU*uLen/60.-uPhase);float band=smoothstep(.05,.2,x)*(1.-smoothstep(.32,.55,x));vec3 blue=vec3(.03,.15,.46);vec3 pulse=vec3(.3,.74,1.);gl_FragColor=vec4(mix(blue,pulse,band),uAlpha*.94);}' });
+    fragmentShader: 'uniform float uAlpha;uniform float uReach;uniform float uPhase;uniform float uLen;varying float vU;uniform vec2 uCut;void main(){if(vU>uReach||vU*uLen<uCut.x||vU*uLen>uLen-uCut.y)discard;float x=fract(vU*uLen/60.-uPhase);float band=smoothstep(.05,.2,x)*(1.-smoothstep(.32,.55,x));vec3 blue=vec3(.03,.15,.46);vec3 pulse=vec3(.3,.74,1.);gl_FragColor=vec4(mix(blue,pulse,band),uAlpha*.94);}' });
   const core = new T.Mesh(new T.TubeGeometry(path, Math.max(16, Math.round(len / 6)), r * .72, 12, false), coreMat); core.renderOrder = 3; scene.add(core); core.visible = false;   // dark-blue flow band
   // round flow body at each tee / corner, so the flow of one pipe runs into the next with no square gap
   const knees = [[from, 0], [to, 1]].filter(([n]) => !curve && r > 9 && JUNCTIONS.has(n)).map(([, end]) => {
     const k = new T.Mesh(new T.SphereGeometry(r * .72, 24, 16), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uAlpha: { value: 0 } },
       vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float uAlpha;void main(){gl_FragColor=vec4(.03,.15,.46,uAlpha*.94);}' }));
-    k.position.copy(path.getPointAt(end)); k.renderOrder = 2; k.visible = false; k.userData.end = end; scene.add(k); return k;
+    k.position.copy(path.getPointAt(end)); k.renderOrder = 2; k.visible = false; k.userData.end = end; k.userData.dir = path.getTangentAt(end).multiplyScalar(end ? -1 : 1); k.userData.node = end ? to : from; k.userData.r = r * .72; scene.add(k); return k;
   });
   const N = Math.max(8, Math.round(len / 4)), lut = path.getSpacedPoints(N - 1), nb = Math.max(3, Math.round(len / (r > 9 ? 16 : 22)));
   const bpos = new Float32Array(nb * 3), bal = new Float32Array(nb), bsz = new Float32Array(nb), bgeo = new T.BufferGeometry();
@@ -261,6 +261,20 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null } = {}) {
   const spts = new T.Points(sgeo, smat); spts.frustumCulled = false; spts.renderOrder = 5; scene.add(spts);
   const p = { from, to, key, air, path, len, mat: m, streams, chevron, fill: 0, show: 0, reached: false, lut, N, bubbles, bpos, bal, bgeo, bmat, bpts, snow, spos, sal, sgeo, smat, spts, core, coreMat, knees };
   pipes.push(p); return p;
+}
+// Where a branch meets a straight run, its flow starts at the side of the run (no dark half-disc or square notch at the tee);
+// at a corner one round body joins the two flows.
+let teeArms = null;
+function joinFlows() {
+  if (!teeArms || teeArms.n !== pipes.length) { teeArms = new Map(); teeArms.n = pipes.length; for (const p of pipes) for (const k of p.knees) { const n = k.userData.node; (teeArms.get(n) || teeArms.set(n, []).get(n)).push({ p, k }); } }
+  for (const arms of teeArms.values()) {
+    const on = arms.filter(a => a.k.visible), straight = on.filter(a => on.some(b => b !== a && a.k.userData.dir.dot(b.k.userData.dir) < -.95));
+    for (const a of arms) {
+      const cut = straight.length && on.includes(a) && !straight.includes(a) ? a.k.userData.r : 0, c = a.k.userData.end ? 'y' : 'x';
+      a.p.mat.uniforms.uCut.value[c] = cut; a.p.coreMat.uniforms.uCut.value[c] = cut;
+      if (straight.length || a !== on[0]) a.k.visible = false;
+    }
+  }
 }
 function pipeUpdate(p, dt, q, color, px, now) {
   const flowing = q > 1, filling = !flowing && p.fill > 0 && p.fill < 1, target = p.fill > 0 ? (flowing || filling ? 1 : .8) : 0;     // full strength while it travels; a little softer once it waits at a closed valve
@@ -569,10 +583,11 @@ pipe('v122', 'flt', 'qm', [[385, 1000], [385, 760]], 'dirty');
 pipe('flt', 'S1', 'qm', [[385, 760], [385, 585]], 'dirty');
 pipe('S1', 'fa', 'qa', [[385, 585], [385, 440], [490, 440]], 'dirty');
 pipe('S1', 'fb', 'qb', [[385, 585], [490, 585]], 'dirty');
-pipe('fa', 'h1', 'qa', [[490, 440], [585, 440]], 'dirty');
-pipe('fb', 'h2', 'qb', [[490, 585], [595, 585]], 'dirty');
-pipe('h1', 'J2', 'qa', [[695, 440], [790, 440], [790, 512]], 'clean');
-pipe('h2', 'J2', 'qb', [[705, 585], [790, 585], [790, 512]], 'clean');
+const HB = 56 / XS;   // client, 26 Dec 2026: "see the space and connection" - the burner's pipes end on its box, at every screen width
+pipe('fa', 'h1', 'qa', [[490, 440], [640 - HB, 440]], 'dirty');
+pipe('fb', 'h2', 'qb', [[490, 585], [650 - HB, 585]], 'dirty');
+pipe('h1', 'J2', 'qa', [[640 + HB, 440], [790, 440], [790, 512]], 'clean');
+pipe('h2', 'J2', 'qb', [[650 + HB, 585], [790, 585], [790, 512]], 'clean');
 pipe('J2', 'clr', 'qm', [[790, 512], [910, 512]], 'clean');
 pipe('clr', 'S2', 'qm', [[910, 512], [1035, 512]], 'clean');
 pipe('S2', 'v109', 'q1', [[1035, 512], [1035, 420], [1140, 420]], 'clean');
@@ -860,15 +875,9 @@ const lockEl = document.createElement('div'); lockEl.id = 'lock-warning'; lockEl
 let lockTimer = 0;
 const lockHide = () => { clearTimeout(lockTimer); lockEl.hidden = true; };
 function lockShow(title, text) { lockEl.innerHTML = '<i>⚠</i><span><b>' + title + '</b>' + text + '</span>'; lockEl.hidden = true; void lockEl.offsetWidth; lockEl.hidden = false; clearTimeout(lockTimer); lockTimer = setTimeout(lockHide, 6000); }
-// Client, 26 Dec 2026: the logic of the Interlocking switch. Until a blower is on, the burners cannot come on; if the blower stops, they go off.
-const burnersHeld = () => interlocking && !S.on.b1 && !S.on.b2;
-const otherBlower = id => id === 'b1' ? 'b2' : id === 'b2' ? 'b1' : '';
-const interlocked = id => interlocking && !!otherBlower(id) && !S.on[id] && S.on[otherBlower(id)];
-function lockWarn(id) {
-  const a = parts.get(id).title, b = parts.get(otherBlower(id)).title;
-  lockShow(a + ' cannot start', 'Interlocking is ON and ' + b + ' is running. Stop ' + b + ' first.');
-  warn('⚠ Interlocking is ON. ' + b + ' is running, so ' + a + ' cannot start. Stop ' + b + ' first.');
-}
+// Client, 26 Dec 2026: the Interlocking switch works the burners, not the blowers. ON: the burners come on, but only while a blower
+// is running; until then they wait. Without a blower the burners never come on, and they go off when the blower stops.
+const burnersHeld = () => !S.on.b1 && !S.on.b2;
 
 // ---------------------------------------------------------------- operating rules
 const NAMES = { v58: '58', v123: '123', v122: '122', v134: '134', v109: '109', v110: '110', v114: '114', v117: '117', vin: '118' };
@@ -924,8 +933,6 @@ function tap(id) {
     if (p.wheel) p.wheelTarget = store[p.key] ? p.openAngle : p.closedAngle; if (p.blade) p.bladeTarget = store[p.key] ? 0 : Math.PI / 2;
   } else if (p.type === 'blower') {
     if (!S.on[p.key] && !mode) { const m = missingFor(p.key); if (m.length) { warn('⚠ ' + p.title + ' cannot start — open ' + m.join(', ') + ' first.'); return; } }
-    // Client, 26 Dec 2026: with the Interlocking switch ON only one of blowers 1 and 2 can run; the other is held off with a warning.
-    if (interlocked(id)) { lockWarn(id); return; }
     S.on[p.key] = !S.on[p.key]; if (id === 'b1' || id === 'b2') lockHide();
     if (mode === 4) syncControls();
     if (id === 'b1' || id === 'b2' || (mode === 3 && fanIds().includes(id))) { if (S.on[id]) blowerEnabled = true; syncControls(); }
@@ -935,11 +942,9 @@ function tap(id) {
     }
     if (S.on[p.key] && p.key !== 'bg' && mode !== 4 && !S.open.vin && !S.open.v117) setTimeout(() => S.on[p.key] && !S.open.vin && !S.open.v117 && warn('⚠ 118 is closed — the pit cannot draw fresh air.'), 1500);
   } else if (p.type === 'burner') {
-    if (burnersHeld() && !S.burn[p.key]) { lockShow(p.title + ' cannot switch ON', 'Interlocking is ON and no blower is running. Start a blower first.'); return; }
+    if (burnersHeld() && !S.burn[p.key]) { lockShow(p.title + ' cannot switch ON', 'No blower is running. Start a blower first.'); return; }
     S.burn[p.key] = !S.burn[p.key];
     syncControls();
-    const q = p.key === 'a' ? flows.qa : flows.qb;
-    if (S.burn[p.key] && q <= 0 && !S.on.b1 && !S.on.b2) { lockShow(p.title + ' is ON but not heating', 'No blower is running. Start a blower.'); warn('⚠ ' + p.title + ' is ON but has no air — open 122 and its FLAP 103, and run a blower.'); return; }
   }
   notify(p.title + ' · ' + stateWord(p), true);
   setTimeout(() => checkStep(id, wasOn), 0);
@@ -1156,11 +1161,9 @@ controls.innerHTML = `
   </section>
   <section class="burners" hidden><button type="button" role="switch" data-switch="burners">Burners<span></span></button></section>
   <section><button type="button" role="switch" data-switch="cooler">Cooler<span></span></button></section>
-  <section class="interlock"><button type="button" role="switch" data-switch="interlock" aria-controls="interlock-options">Interlocking switch<span></span></button>
-    ${blowerOptions('interlock-options', 'Interlocking selections')}
-  </section>`;
+  <section class="interlock"><button type="button" role="switch" data-switch="interlock">Interlocking switch<span></span></button></section>`;
 circuit.append(controls);
-const blowerSwitch = controls.querySelector('[role=switch]'), burnerSwitch = controls.querySelector('[data-switch=burners]'), coolerSwitch = controls.querySelector('[data-switch=cooler]'), lockSwitch = controls.querySelector('[data-switch=interlock]'), [fanOptions, lockOptions] = controls.querySelectorAll('.fan-options');
+const blowerSwitch = controls.querySelector('[role=switch]'), burnerSwitch = controls.querySelector('[data-switch=burners]'), coolerSwitch = controls.querySelector('[data-switch=cooler]'), lockSwitch = controls.querySelector('[data-switch=interlock]'), fanOptions = controls.querySelector('.fan-options');
 
 // Display-only simulation. Use the cell preview's nominal pressure per full-speed blower.
 const pitMeter = document.createElement('div');
@@ -1209,10 +1212,11 @@ const burnerReading = key => (S.burn[key] || (key === 'a' ? flows.qa : flows.qb)
 
 // Client, 26 Dec 2026: the burners light by themselves when air starts to flow through them, so the temperature rises without
 // a tap. A tap still switches one off or on.
-const airLit = { a: false, b: false };
+const airLit = { a: false, b: false }; let lockLit = false;
 function updateHeater(dt) {
   for (const [k, q] of [['a', flows.qa], ['b', flows.qb]]) { const air = S.running && q > 0; if (air && !airLit[k]) S.burn[k] = true; airLit[k] = air; }
-  if (burnersHeld() && (S.burn.a || S.burn.b)) { S.burn.a = S.burn.b = false; if (S.running) lockShow('Burners switched OFF', 'Interlocking is ON and no blower is running.'); }
+  const lit = interlocking && S.running && !burnersHeld(); if (lit && !lockLit) S.burn.a = S.burn.b = true; lockLit = lit;      // interlock + blower = burners ON
+  if (burnersHeld() && (S.burn.a || S.burn.b)) { S.burn.a = S.burn.b = false; if (S.running && interlocking) lockShow('Burners switched OFF', 'No blower is running. They switch ON again when a blower runs.'); }
   // Client, 26 Dec 2026: the blower alone decides. With blower 1 or 2 running a burner that is switched ON heats, even with a valve still shut.
   const fan = S.on.b1 || S.on.b2, moving = flows.qa + flows.qb > 0;
   const armed = (S.burn.a && (flows.qa > 0 || fan)) || (S.burn.b && (flows.qb > 0 || fan));
@@ -1236,19 +1240,17 @@ function showBurnerSwitch() {
 }
 burnerSwitch.onclick = () => {
   if (heater.cooling) { lockShow('Burners are cut off at 70 °C', coolerWater ? 'They switch ON again at 40 °C.' : 'Switch the Cooler ON. They switch ON again at 40 °C.'); return; }
-  if (burnersHeld()) { lockShow('Burners cannot switch ON', 'Interlocking is ON and no blower is running. Start a blower first.'); return; }
+  if (burnersHeld()) { lockShow('Burners cannot switch ON', 'No blower is running. Start a blower first.'); return; }
   S.burn.a = S.burn.b = !burnerEnabled(); syncControls();
-  if (S.burn.a && !S.on.b1 && !S.on.b2) lockShow('Burners are ON but not heating', 'No blower is running. Start a blower.'); else lockHide();
+  lockHide();
   notify('Burners · ' + (S.burn.a ? 'ON' : 'OFF'), true);
 };
 // Client, 26 Dec 2026: the cooler is switched in the side panel, under Blowers. ON: water runs through it and the burner
 // temperature falls; OFF: no water, the temperature rises.
 lockSwitch.onclick = () => {
-  if (!interlocking && S.on.b1 && S.on.b2) { lockShow('Interlocking cannot switch ON', 'Both blowers are running. Stop one of them first.'); return; }
-  interlocking = !interlocking; lockHide();
-  syncControls();
+  interlocking = !interlocking; lockHide(); updateHeater(0); syncControls();
+  if (interlocking && burnersHeld()) lockShow('Interlocking is ON', 'The burners stay OFF until a blower is running. Start a blower.');
 };
-for (const b of lockOptions.children) b.onclick = () => { const id = b.dataset.fan; tapAt[id] = -Infinity; parts.get(id).button.click(); };   // the same blowers, held to one at a time
 coolerSwitch.onclick = () => { coolerWater = !coolerWater; syncControls();
   notify(coolerWater ? 'Cooler ON — water flows through it, the burner temperature comes down' : 'Cooler OFF — no water in it, the burner temperature goes up', true); };
 { const st = document.createElement('style'); st.textContent = `body .vent-controls section[hidden],body.vent-m3 .vent-controls .interlock,body.vent-m4 .vent-controls section:not(:first-child){display:none}body:is(.vent-m3,.vent-m4):not(.vent-compact) .vent-controls{top:auto;bottom:clamp(14px,2.4vh,calc(30px*var(--ui,1)));transform:none;gap:6px}body.vent-m3:not(.vent-compact) .vent-controls section{padding:3px 5px}.nametag.ext{display:none}body.vent-ext .nametag.ext{display:block}body.vent-ext:not(.vent-m3) .nametag.m3-only{display:none}
@@ -1268,12 +1270,9 @@ function syncControls() {
   lockSwitch.disabled = !S.running;
   lockSwitch.setAttribute('aria-checked', String(interlocking));
   lockSwitch.querySelector('span').textContent = interlocking ? 'ON' : 'OFF';
-  lockOptions.hidden = !interlocking || mode === 4;
-  for (const b of lockOptions.children) b.setAttribute('aria-pressed', String(S.on[b.dataset.fan]));
   showFanOptions();
   fanOptions.hidden = !blowerEnabled || mode === 4;
   for (const b of fanOptions.children) b.setAttribute('aria-pressed', String(S.on[b.dataset.fan]));
-  for (const b of [...fanOptions.children, ...lockOptions.children]) b.classList.toggle('locked', interlocked(b.dataset.fan));
 }
 blowerSwitch.onclick = () => {
   if (mode === 4) {                                            // the document: Mode 4 starts the blower of the Air Induction Unit
@@ -1384,16 +1383,19 @@ const MODE1 = [
   ['Open 122', () => S.open.v122, ['v122']],
   ['Crack 114 open — tap 114 again', () => crack114, ['v114']]
 ];
-// Client's requirements document (text confirmed by the client 26 Dec 2026). Mode 3: 118, 123 and 103 open with the mode, then the
-// Klinket, 128, 125 and blower 127; 126 is not used. Mode 4: 118, 123, the Klinket, then the blower of the Air Induction Unit.
+// Mode 3: the client's photo of 26 Dec 2026 ("mode3 should be like this") overrides the document's 128, 125 and 127 for this mode:
+// 118, 123 and 103 open with the mode, then Klinket 58, the exhaust blower's two valves, the Klinket, the Supply and the Exhaust blower.
+// Mode 4 (requirements document): 118, 123, the Klinket, then the blower of the Air Induction Unit. 126 is not used in either.
 const MODE3 = [
   ['Open 118, 123 and 103 (done when the mode is chosen)', () => S.open.vin && S.open.v123 && (S.flap.a || S.flap.b), () => !S.open.vin ? ['vin'] : !S.open.v123 ? ['v123'] : ['fa', 'fb']],
-  ['Open the Klinket 58', () => S.open.v58, ['v58']], ['Open 128', () => S.open.v128, ['v128']], ['Open 125', () => S.open.v125, ['v125']],
-  ['Start the Standard Blower 127', () => S.on.std, ['std']]
+  ['Open the Klinket 58', () => S.open.v58, ['v58']],
+  ['Open the exhaust blower inlet valve', () => S.open.vexA, ['vexA']], ['Open the exhaust blower outlet valve', () => S.open.vexB, ['vexB']],
+  ['Open the Klinket', () => S.open.kl, ['kl']],
+  ['Start the Supply Blower', () => S.on.aiu, ['aiu']], ['Start the Exhaust Blower', () => S.on.exb, ['exb']]
 ];
 const MODE4 = [['Open 118', () => S.open.vin, ['vin']], ['Open 123', () => S.open.v123, ['v123']], ['Open the Klinket', () => S.open.kl, ['kl']], ['Start the Air Induction Unit blower', () => S.on.aiu, ['aiu']]];
 const MODES = {
-  3: { name: 'Supply & exhaust', title: 'Mode 3 · Ventilation of battery by supply and exhaust blower', steps: MODE3, note: 'In the tubes 250 L/min · out 50 L/min' },
+  3: { name: 'Supply & exhaust', title: 'Mode 3 · Ventilation of battery by supply and exhaust blower', steps: MODE3, note: 'In the tubes, 250 litres per minute. At the outlet, 50 litres per minute' },
   4: { name: 'Standard blower', title: 'Mode 4 · Ventilation of battery by standard blower', steps: MODE4 },
   1: { name: 'Closed cycle', title: 'Mode 1 · Ventilation of battery (closed cycle)', steps: MODE1 },
   2: { name: 'Into compt', title: 'Mode 2 · Ventilation of battery into compartment', steps: [...MODE1, ['Open 118 — air from outside', () => S.open.vin, ['vin']]] },
@@ -1448,7 +1450,6 @@ function wrongProcess() {
   return '';
 }
 // a tap out of order is still carried out, but flagged as the wrong step
-const M3_FREE = new Set(['aiu', 'exb', 'kl', 'vexA', 'vexB']);   // Mode 3: the supply / exhaust blowers and their valves may be used at any time
 let processWrong = '';
 function showWrongProcess() {                                  // client document: both blowers may be run, but a warning says it is the wrong process
   const bad = wrongProcess(); if (bad === processWrong) return; processWrong = bad;
@@ -1456,14 +1457,14 @@ function showWrongProcess() {                                  // client documen
 }
 function checkStep(id, wasOn) {
   if ([1, 2, 5].includes(mode)) showWrongProcess();
-  if (!mode || mode === 3 && M3_FREE.has(id)) return;
+  if (!mode) return;
   const { st, i } = progress(); if (i >= st.length) { const bad = wrongProcess(); if (bad) warn('⚠ ' + bad); return; }
   const want = typeof st[i][2] === 'function' ? st[i][2]() : st[i][2];
   const bad = wrongProcess();
   if (bad) warn('⚠ ' + bad);
   else if (!wasOn && !want.includes(id) && !st.slice(0, i).some(s => (typeof s[2] === 'function' ? s[2]() : s[2]).includes(id))) warn('⚠ Wrong step — next: ' + st[i][0]);
 }
-const USES = { 3: ['fa', 'fb', 'vin', 'v123', 'v58', 'v128', 'v125'], 4: ['vin', 'v123'], 1: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122'], 2: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'vin'], 5: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'v134'] };
+const USES = { 3: ['fa', 'fb', 'vin', 'v123', 'v58', 'vexA', 'vexB', 'kl'], 4: ['vin', 'v123'], 1: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122'], 2: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'vin'], 5: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'v134'] };
 const modeBar = document.createElement('div'); modeBar.className = 'mode-bar'; modeBar.setAttribute('role', 'toolbar'); modeBar.setAttribute('aria-label', 'Ventilation mode');
 modeBar.innerHTML = '<div class="ml">VENTILATION<br>MODE</div><div class="seg">' + [[1, 'Closed cycle'], [2, 'Into compartment'], [3, 'Supply & exhaust'], [4, 'Standard blower'], [5, 'Mixed Regime']].map(([k, n]) => '<button type="button" data-m="' + k + '"' + (MODES[k] ? '' : ' class="soon"') + '><b>' + k + '</b><span>Mode ' + k + '<small>' + n + '</small></span></button>').join('') + '</div>';
 const MB_AT = { normal: [-40, 775], ext: [2085, 820] }, modeAnchor = pin(modeBar, ...MB_AT.normal);
@@ -1675,6 +1676,7 @@ function frame(now) {
   const airflowTime = simClock * 1000 * AIRFLOW_PLAYBACK_RATE;
   advanceFront(pipes, airSources(), airflowDt, FILL_SPEED);   // client, 25 Dec 2026: air travels pipe by pipe from where it enters, never starting in the middle
   for (const p of pipes) pipeUpdate(p, airflowDt, p.reached ? flowOf(p.key) : 0, p.air === 'dirty' ? dirty : AIR[p.air], px, airflowTime);
+  joinFlows();
   const pulse = .55 + .35 * Math.sin(airflowTime / 260);
   for (const a of arrows) {
     if (a.glide) { const run = flowOf(a.key) > 1, ph = (airflowTime / 2600) % 1;      // slow glide toward the motor, fading in and out — only while it draws air
@@ -1751,13 +1753,18 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
     b1: 'The blower draws the hydrogen-laden air out of the battery pit. Run only one blower.', b2: 'The blower draws the hydrogen-laden air out of the battery pit. Run only one blower.',
     v122: 'Valve 122 leads the pit air to the filter, which cleans it before the H2 burners burn off the hydrogen.',
     vin: 'Valve 118 lets fresh air in from outside.', v134: 'In an urgent dive, valve 134 and the galley blower take the battery air away quickly.', bg: 'The galley blower helps move the air during an urgent dive.',
-    std: 'The Standard Blower draws the air out of the battery pit and sends it overboard.', aiu: 'The Air Induction Unit blower brings the air in for Mode 4.'
+    std: 'The Standard Blower draws the air out of the battery pit and sends it overboard.', get aiu() { return mode === 3 ? 'The Supply Blower draws in fresh air and sends it through the cooler and the Klinket into the third compartment.' : 'The Air Induction Unit blower brings the air in for Mode 4.'; },
+    v123: 'Valve 123 lets the pit air out into the exhaust line.', v58: 'The Klinket 58 lets the pit air pass into the engine room line.', kl: 'The Klinket lets the fresh air from the blower pass into the compartment line.', exb: 'The Exhaust Blower draws the air out of the battery pit and sends it overboard.', vexA: 'This valve lets the pit air into the Exhaust Blower.', vexB: 'This valve lets the air from the Exhaust Blower go overboard.'
   };
   const BTN = new Map([...parts.values()].map(p => [p.button, p.id]));
   const want = s => typeof s[2] === 'function' ? s[2]() : s[2];
   initCoach({
     circuit: 'Circuit 2 · Battery ventilation systems',
-    intro: 'This circuit draws the air out of the battery pit to remove the hydrogen the cells give off, and burns the hydrogen in the H2 burners.',
+    get intro() {                                              // Modes 3 and 4 do not use the burners
+      return mode === 3 ? 'This mode draws the air and its hydrogen out of the battery pit with the Exhaust Blower, while the Supply Blower sends in fresh air. Valves 118, 123 and 103 are already open.'
+        : mode === 4 ? 'This mode ventilates the battery pit with the blower of the Air Induction Unit. The H2 burners are not used in this mode.'
+        : 'This circuit draws the air out of the battery pit to remove the hydrogen the cells give off, and burns the hydrogen in the H2 burners.';
+    },
     current() {
       if (!mode) return { text: 'Choose a ventilation mode, 1 to 5, from the list on the screen.', ids: [], done: false, why: 'Each mode is a different way of ventilating the battery pit, depending on the boat\'s situation.' };
       const { st, i } = progress(), m = MODES[mode];
@@ -1778,7 +1785,6 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
     },
     // tapping a part that was opened too early closes it again: that is putting it right, not another mistake
     undid(id) { const p = parts.get(id); if (!mode || !p || isOn(p)) return false; const { st, i } = progress(); return !st.slice(0, i + 1).some(s => want(s).includes(id)); },
-    free: id => mode === 3 && M3_FREE.has(id),
     perform(id) { if (id === 'start') { if (!S.running) startBtn.click(); } else parts.get(id)?.button.click(); },
     async prepare() {
       const had = mode, m = mode || 1, pick = document.querySelector('.vm-btn[data-m="' + m + '"]');

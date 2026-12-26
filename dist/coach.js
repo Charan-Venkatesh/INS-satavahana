@@ -278,19 +278,20 @@ export function initCoach(A) {
     lane(); lane(); lane();
   }
   const wake = () => preload('Let me show you how this is done.', A.intro, 'Watch the circuit as I go.', 'Let us begin.', ...LINES.lead, A.tour?.[0]?.say, A.tour?.[0]?.steps[0]?.text, A.tour?.[0]?.steps[0]?.why);
-  function playClip(file, my) {
+  function playClip(file, my, onStart) {
     return new Promise(res => {
       const a = audio = new Audio(); a.defaultPlaybackRate = a.playbackRate = voiceRate();
       const play = async () => {
         const src = await Promise.race([loadClip(file), wait(5000).then(() => clipSource(file) + (embeddedVoice ? '' : '&stream=1'))]);   // very slow link: stream it instead of waiting
         if (my !== talkId) return done(true);
+        a.onplaying = () => { if (my === talkId) onStart?.(); };   // the action starts when the sentence is really heard
         a.src = src;
         a.play().catch(error => { if (error.name !== 'AbortError') done(false); });
       };
       const done = ok => {
         clearTimeout(timeout);
         clearInterval(check);
-        a.onended = a.onerror = null;
+        a.onended = a.onerror = a.onplaying = null;
         if (audio === a) audio = null;
         res(ok);
       };
@@ -318,12 +319,12 @@ export function initCoach(A) {
     talking = true; status();
     for (let i = 0; i < lines.length; i++) {
       if (my !== talkId || !voice) break;
-      onLine?.(i);
       if (marks) { spans.forEach((x, j) => { x.classList.toggle('said', j < i); x.classList.toggle('now', j === i); }); log.scrollTop = log.scrollHeight; }
       const f = clips[norm(lines[i])];
       // Client, 22 Dec 2026: only SHIVAI's recorded (Maya 2 Ahana) voice is used. A sentence without a clip is
       // shown and given a quiet reading pause; the browser's own computer voice is never used.
-      if (!(f && await playClip(f, my) !== false)) await pace(Math.min(6000, 900 + lines[i].length * 55));
+      if (!f) onLine?.(i);
+      if (!(f && await playClip(f, my, () => onLine?.(i)) !== false)) await pace(Math.min(6000, 900 + lines[i].length * 55));
       if (i < lines.length - 1) await pace(140);              // a breath between sentences, like a person
     }
     if (my === talkId) { onLine?.(lines.length); talking = false; status(); if (marks) { el.classList.remove('live'); liveEl = null; } }
@@ -456,19 +457,28 @@ export function initCoach(A) {
         await say('ok', 'Running', s.text); if (cancelled()) return;
         for (const e of A.explain || []) {                    // after the procedure: what the trainee is looking at (e.g. the battery pit)
           while (paused && !cancelled()) await wait(200); if (cancelled()) return;
-          point(e.show || null); let did = false; await say('step', e.chip || 'Explained', e.text, e.why || '', i => { if (i >= 1 && !did && e.do) { did = true; e.do(); } }); if (cancelled()) return; if (!did && e.do) e.do(); await pace(200);
+          point(e.show || null); let did = false; const at = Math.max(0, sentences(cleanText(e.text)).findIndex(x => /^Watch/.test(x))); await say('step', e.chip || 'Explained', e.text, e.why || '', i => { if (i >= at && !did && e.do) { did = true; e.do(); } }); if (cancelled()) return; if (!did && e.do) e.do(); await pace(200);
         }
         point(null); await say('ok', 'Complete', 'That is the complete procedure.', 'Now switch to Learning and try it yourself.'); break;
       }
       if (c.text === last) { if (++same > 10) { await say('bad', 'Stopped', 'I could not complete this step: ' + s.text); break; } }
       else {
         same = 0; last = c.text; progress(s);
-        let acted = false, actedAt = 0; const act = () => { if (acted || cancelled() || paused) return; acted = true; actedAt = Date.now(); if (c.ids.length) A.perform(c.ids[0]); setTimeout(() => { if (cancelled()) return; const nx = A.current(); preload(stepOf(nx.text).text, nx.why); }, (A.settle || 0) + 100); };
+        let doing = null;
+        const act = async () => {                              // client: the action runs while the voice explains it, repeated taps too (e.g. the hand reducer)
+          for (let k = 0; k < 11 && c.ids.length; k++) {
+            while (paused && !cancelled()) await wait(200); if (cancelled()) return;
+            if (k && A.current().text !== c.text) break;
+            A.perform(c.ids[0]);
+            await tapPace(A.settle ? A.settle + 600 : 1000);
+          }
+          if (cancelled()) return; const nx = A.current(); preload(stepOf(nx.text).text, nx.why);
+        };
         const lead = first ? 'Let us begin.' : pick('lead'); first = false; point(c.ids[0]);
         const nLead = sentences(cleanText(lead)).length;
-        await say('step', badge(s), lead + ' ' + s.text, c.why || '', i => { if (i >= nLead + 1) act(); });   // done right after the instruction is said
+        await say('step', badge(s), lead + ' ' + s.text, c.why || '', i => { if (i >= nLead && !doing) doing = act(); });   // starts together with the instruction
         if (cancelled()) return; while (paused && !cancelled()) await wait(200); if (cancelled()) return;
-        act(); await tapPace(Math.max(150, (A.settle ? A.settle + 600 : 1000) - (Date.now() - actedAt))); if (cancelled()) return;   // the part has mostly moved while the voice was explaining it
+        await (doing || act()); if (cancelled()) return;
         continue;
       }
       if (!c.ids.length) { await tapPace(800); continue; }
@@ -494,7 +504,7 @@ export function initCoach(A) {
         const act = async () => { if (acted || cancelled()) return; acted = true; for (const id of st.ids || []) { await hold(); if (cancelled()) return; point(id); A.perform(id); await tapPace(st.ids.length > 4 ? 380 : A.settle ? A.settle + 250 : 700); }   // a long row of valves opens briskly, so the voice is not left waiting
         };
         let doing = null;
-        await say('step', 'Step ' + n + ' of ' + total, lead + ' ' + st.text, st.why || '', i => { if (i >= nLead + 1 && !doing) doing = act(); });
+        await say('step', 'Step ' + n + ' of ' + total, lead + ' ' + st.text, st.why || '', i => { if (i >= nLead && !doing) doing = act(); });   // starts together with the instruction
         if (cancelled()) return; await hold(); await (doing || act()); if (cancelled()) return;
         await pace(200);
       }

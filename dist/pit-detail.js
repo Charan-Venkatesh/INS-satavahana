@@ -40,19 +40,28 @@ function build() {
   for (const a of [-1, 1]) for (const c of [-1, 1]) bar(.07, PH, .07, a * PW / 2, PH / 2, c * PD / 2);
 
   // ---- four cells, their hoses joined one to the next
-  const cells = [-1.5, -.5, .5, 1.5].map(i => { const b = battery3D({ caseColor: 0xe8d9a0, caseOpacity: .3, edgeColor: 0xb8a05a }); b.group.position.set(i * GAP, 0, 0); scene.add(b.group); b.group.updateMatrixWorld(true); return b; });
+  const cells = [-1.5, -.5, .5, 1.5].map(i => { const b = battery3D({ caseColor: 0xe8d9a0, caseOpacity: .3, edgeColor: 0xb8a05a, lowAnchor: true }); b.group.position.set(i * GAP, 0, 0); scene.add(b.group); b.group.updateMatrixWorld(true); return b; });
+  const overM = []; for (const b of cells) b.group.traverse(o => { if (o.material?.depthTest === false) overM.push(o.material); });
   // client, 26 Dec 2026: the nipple of each cell goes to the open port at the front of the next; the last hose leaves the pit
   // the hoses are clear, with the flow moving slowly inside them from cell to cell and out
-  const hoseM = new THREE.MeshPhysicalMaterial({ color: 0xbfe3fb, transparent: true, opacity: .34, roughness: .05, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
-  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 4; const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 128, 0);
-  for (const [k, c] of [[0, '#1b4fb0'], [.3, '#1b4fb0'], [.55, '#5cc4ff'], [.7, '#e8f7ff'], [.8, '#1b4fb0'], [1, '#1b4fb0']]) gr.addColorStop(k, c); g.fillStyle = gr; g.fillRect(0, 0, 128, 4);
+  const hoseM = new THREE.MeshPhysicalMaterial({ color: 0xbfe3fb, transparent: true, opacity: .22, roughness: .05, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
+  // client, 27 Dec 2026: one unbroken stream of water with soft light moving along it, not dashes
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64; const g = cv.getContext('2d'), px = g.createImageData(512, 64), A = [24, 104, 206], B = [150, 218, 255];
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 512; x++) {
+    const u = x / 512 * Math.PI * 2, v = y / 64 * Math.PI * 2;                               // whole turns only, so it repeats without a seam
+    const k = Math.pow(.5 + .5 * Math.sin(u + .55 * Math.sin(v) + .3 * Math.sin(2 * u)), 2) * .75 + .18 * (.5 + .5 * Math.sin(3 * u + 2 * v)), i = (y * 512 + x) * 4;
+    for (let c = 0; c < 3; c++) px.data[i + c] = A[c] + (B[c] - A[c]) * Math.min(1, k); px.data[i + 3] = 255;
+  }
+  g.putImageData(px, 0, 0);
   const flows = [], at = (b, k) => b[k].clone().applyMatrix4(b.group.matrixWorld), off = (p, x, y, z = 0) => p.clone().add(new THREE.Vector3(x, y, z));
   const hose = pts => {
     const path = new THREE.CatmullRomCurve3(pts), glass = new THREE.Mesh(new THREE.TubeGeometry(path, 80, .062, 18, false), hoseM), tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(Math.max(2, Math.round(path.getLength() / .42)), 1); flows.push(tex);
-    scene.add(new THREE.Mesh(new THREE.TubeGeometry(path, 80, .034, 14, false), new THREE.MeshBasicMaterial({ map: tex })));
+    tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8; tex.repeat.set(Math.max(2, Math.round(path.getLength() / .62)), 1); flows.push(tex);
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(path, 120, .05, 18, false), new THREE.MeshBasicMaterial({ map: tex })));
     glass.renderOrder = 8; scene.add(glass);
   };
+  // the first cell's own inlet hose: over the left wall and into its open port
+  { const b = at(cells[0], 'hole'), x = PW / 2 + b.x; hose([off(b, -x - .85, PH - b.y + .1), off(b, -x - .25, PH - b.y + .38), off(b, -x * .55, PH - b.y + .42), off(b, -.06, .4), b]); }
   for (let i = 0; i < 3; i++) { const a = at(cells[i], 'nipple'), b = at(cells[i + 1], 'hole'); hose([a, off(a, .04, .32), off(a.clone().lerp(b, .5), 0, .55), off(b, -.04, .34), b]); }
   { const a = at(cells[3], 'nipple'), x = PW / 2 - a.x; hose([a, off(a, .06, .4), off(a, x * .55, PH - a.y + .42), off(a, x + .25, PH - a.y + .38), off(a, x + .85, PH - a.y + .1)]); }
 
@@ -77,7 +86,8 @@ function build() {
     raf = requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now;
     for (const k in q) q[k] += (w[k] - q[k]) * .15;
     const r = base * q.k; cam.position.set(tgt.x + r * Math.sin(q.ph) * Math.cos(q.th), tgt.y + r * Math.cos(q.ph), tgt.z + r * Math.sin(q.ph) * Math.sin(q.th)); cam.lookAt(tgt);
-    for (const t of flows) t.offset.x -= dt * .45;
+    for (const m of overM) m.depthTest = q.ph < .8;             // seen from above, the lids cover the pipes inside the cells
+    for (const t of flows) t.offset.x -= dt * .34;
     for (const b of cells) b.update(dt, .05, ren.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)));
     ren.render(scene, cam);
   }

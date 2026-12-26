@@ -118,12 +118,12 @@ const DRAWING_DIR = (() => { const th = 3.927, ph = 1.02; return new THREE.Vecto
 // Transparent case, electrolyte, 12 plates, photo lid with nipple, rising bubbles and white vent vapour, in
 // battery units (W 1 × L 1.9 × H 2.8, base at y 0). `facing(up, back)` returns the rotation that shows it
 // at the drawing's angle to a camera looking along -back with screen-up `up` (the main circuit's top view).
-function inletDownpipe(lid, width, height, through = false) {
+function inletDownpipe(lid, width, height, through = false, low = false) {
   // Client, 6 Dec 2026: the blue inlet pipe inside the cell goes straight down from the lid and bends back up at the bottom.
   // Client, 26 Dec 2026: an anchor. The pipe goes straight down and two round arms sweep up from its foot, one to the
   // left and one to the right (across the cell). Transparent blue, like clear glass.
   // through: the lower part is also drawn over the plates, so the bends can be seen from every side of the cut-away cell.
-  const { x, z } = lid.nipple, R = width * 0.04, V = (a, y) => new THREE.Vector3(a * width, -height * y, 0);
+  const { x, z } = low ? lid.hole : lid.nipple, R = width * 0.04, V = (a, y) => new THREE.Vector3(a * width, -height * y, 0);
   const glass = over => new THREE.MeshPhysicalMaterial({ color: 0x3aa0ff, emissive: 0x0b4fa8, emissiveIntensity: 0.35, transparent: true, opacity: 0.5,
     roughness: 0.08, metalness: 0, clearcoat: 1, depthWrite: false, depthTest: !over });
   const add = (curves, over, name) => {
@@ -133,6 +133,15 @@ function inletDownpipe(lid, width, height, through = false) {
   const cut = 0.2, foot = 0.8;                                  // below cut it is drawn over the plates, above it stays behind the lid
   add([new THREE.LineCurve3(new THREE.Vector3(0, 0.015, 0), V(0, cut))], false, 'Internal air inlet downpipe');
   add([new THREE.LineCurve3(V(0, cut), V(0, foot))], through, 'Internal air inlet downpipe, lower part');
+  if (low) {                                                    // client, 27 Dec 2026 (battery pit): one straight pipe with a small, shallow anchor at its foot, right under the hole the hose enters
+    const t = 0.31, up = 0.2 * width / height;
+    for (const d of [1, -1]) {
+      add([new THREE.CubicBezierCurve3(V(0, foot), V(d * t * 0.5, foot), V(d * t * 0.9, foot - up * 0.35), V(d * t, foot - up))], true, 'Anchor arm to the ' + (d > 0 ? 'right' : 'left'));
+      const end = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.28, 10, 32), glass(true)); end.material.opacity = 0.9;
+      end.rotation.x = Math.PI / 2; end.position.copy(V(d * t, foot - up)).add(new THREE.Vector3(x, 0, z)); end.renderOrder = 21; lid.group.add(end);
+    }
+    return;
+  }
   const tip = 0.35, rise = tip * width / height, k = 0.5523, mouth = foot - rise - 0.13;   // quarter circles, then a straight tip: a J on both sides
   for (const d of [1, -1]) {
     add([
@@ -161,7 +170,7 @@ function separatorTexture() {
   sepTex = new THREE.CanvasTexture(c); sepTex.colorSpace = THREE.SRGBColorSpace; sepTex.wrapS = THREE.RepeatWrapping; sepTex.anisotropy = 4;
   return sepTex;
 }
-export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOpacity = 0.22, edgeColor = 0x3d4a45, coverColor = 0x46545c, cutaway = false } = {}) {   // opaque: a closed case, no see-through walls (screen 2); caseColor: tint of the clear case
+export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOpacity = 0.22, edgeColor = 0x3d4a45, coverColor = 0x46545c, cutaway = false, lowAnchor = false } = {}) {   // opaque: a closed case, no see-through walls (screen 2); caseColor: tint of the clear case
   const W = 1, L = 1.9, H = 2.8, k = lidKit(), group = new THREE.Group();
   const add = (geo, mat, y, order) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; if (order) m.renderOrder = order; group.add(m); return m; };
   if (!opaque) add(new THREE.BoxGeometry(W * 0.96, H * 0.8, L * 0.96), new THREE.MeshStandardMaterial({ color: 0x7fd1c0, transparent: true, opacity: 0.35, depthWrite: false }), H * 0.42, 2);
@@ -183,7 +192,7 @@ export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOp
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: edgeColor })); edges.position.y = H / 2; group.add(edges);
   add(new THREE.BoxGeometry(W * 1.02, 0.06, L * 1.02), k.lidM, H - 0.03);
   const lid = photoLid({ W, L, hose: false, centre }); lid.group.position.y = H; group.add(lid.group);
-  inletDownpipe(lid, W, H);
+  inletDownpipe(lid, W, H, lowAnchor, lowAnchor);
   // bubbles rising off each plate's diffuser to the electrolyte surface
   const per = 14, n = plates.length * per, liqTop = H * 0.82;
   const bub = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }), n);

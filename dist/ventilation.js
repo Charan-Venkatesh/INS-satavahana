@@ -874,7 +874,8 @@ const lockEl = document.createElement('div'); lockEl.id = 'lock-warning'; lockEl
 @keyframes lockIn{from{opacity:0;transform:translate(-50%,-14px)}}`; document.head.append(st); }
 let lockTimer = 0;
 const lockHide = () => { clearTimeout(lockTimer); lockEl.hidden = true; };
-function lockShow(title, text) { lockEl.innerHTML = '<i>⚠</i><span><b>' + title + '</b>' + text + '</span>'; lockEl.hidden = true; void lockEl.offsetWidth; lockEl.hidden = false; clearTimeout(lockTimer); lockTimer = setTimeout(lockHide, 6000); }
+const WARNINGS = false;                                        // client, 27 Dec 2026: no warnings on screen in Circuit 2 (true brings them back)
+function lockShow(title, text) { if (!WARNINGS) return; lockEl.innerHTML = '<i>⚠</i><span><b>' + title + '</b>' + text + '</span>'; lockEl.hidden = true; void lockEl.offsetWidth; lockEl.hidden = false; clearTimeout(lockTimer); lockTimer = setTimeout(lockHide, 6000); }
 // Client, 26 Dec 2026: the Interlocking switch works the burners, not the blowers. ON: the burners come on, but only while a blower
 // is running; until then they wait. Without a blower the burners never come on, and they go off when the blower stops.
 const burnersHeld = () => !S.on.b1 && !S.on.b2;
@@ -1432,7 +1433,7 @@ function drawModes() {
   else {
     html += '<div class="hint">' + m.title + '</div><div class="cur">' + (i < st.length ? '<b>Step ' + (i + 1) + ' / ' + st.length + '</b> ' + st[i][0] : '') + '</div><div class="dots">' + st.map((_, k) => '<i class="' + (k < i ? 'd' : k === i ? 'n' : '') + '"></i>').join('') + '</div>';
     const bad = wrongProcess();
-    html += bad ? '<div class="msg bad">⚠ ' + bad + '</div>' : i >= st.length ? '<div class="msg ok">✓ ' + m.title.split(' · ')[1] + ' — complete' + (m.note ? '<br>' + m.note : '') + '</div>' : '';
+    html += bad ? (WARNINGS ? '<div class="msg bad">⚠ ' + bad + '</div>' : '') : i >= st.length ? '<div class="msg ok">✓ ' + m.title.split(' · ')[1] + ' — complete' + (m.note ? '<br>' + m.note : '') + '</div>' : '';
   }
   if (html !== modesEl._html) { modesEl._html = html; modesEl.innerHTML = html; modesEl.querySelectorAll('[data-m]').forEach(b => b.onclick = () => chooseMode(+b.dataset.m)); }
   // pulse the part(s) to touch next
@@ -1718,7 +1719,7 @@ function frame(now) {
   if (S.running && h2 >= ALARM) { alarmEl.style.display = 'block'; alarmEl.className = h2 >= DANGER ? 'red' : ''; alarmEl.textContent = h2 >= DANGER ? '⚠ H₂ DANGER ' + h2.toFixed(1) + ' % — explosive limit reached, ventilate now' : '⚠ H₂ HIGH ' + h2.toFixed(1) + ' % — start the battery pit ventilation'; }
   else alarmEl.style.display = 'none';
 
-  { const pr = progress(); backdrop.update(dt, S.running, !!mode && pr.i >= pr.st.length && !wrongProcess(), (S.running && S.pit.h2 >= ALARM) || !!wrongProcess()); }
+  { const pr = progress(); backdrop.update(dt, S.running, !!mode && pr.i >= pr.st.length && !wrongProcess(), (S.running && S.pit.h2 >= ALARM) || (WARNINGS && !!wrongProcess())); }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

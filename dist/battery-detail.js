@@ -151,6 +151,27 @@ function inletDownpipe(lid, width, height, through = false, low = false) {
     rim.rotation.x = Math.PI / 2; rim.position.copy(V(d * tip, mouth)).add(new THREE.Vector3(x, 0, z)); rim.renderOrder = through ? 21 : 6; lid.group.add(rim);
   }
 }
+// Client, 27 Dec 2026 (battery pit): air leaves the two open ends of the J and rises slowly to the surface. Small round
+// bubbles, clear in the middle with a blue rim, growing and drifting apart a little on the way up, gone at the surface.
+function anchorBubbles(lid, group, H, surface) {
+  const per = 20, n = per * 2, X = 0.31, y0 = H * 0.2 + 0.2, z0 = lid.hole.z, seed = Math.random() * 50, rnd = i => { const v = Math.sin(i * 127.1 + seed) * 43758.5453; return v - Math.floor(v); };
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false,
+    vertexShader: 'varying vec3 vN; void main(){ mat4 m = modelViewMatrix * instanceMatrix; vN = normalize(mat3(m) * normal); gl_Position = projectionMatrix * m * vec4(position, 1.); }',
+    fragmentShader: `varying vec3 vN; void main(){ vec3 q = normalize(vN); float rim = smoothstep(.35, 1., 1. - abs(q.z)), hl = pow(max(0., dot(q, normalize(vec3(-.45, .6, .66)))), 14.);
+      gl_FragColor = vec4(mix(mix(vec3(.86, .95, 1.), vec3(.10, .40, .80), rim), vec3(1.), hl), .5 + .45 * max(rim, hl)); #include <colorspace_fragment>
+      }`.replace('; #include', ';\n#include') });
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), mat, n); mesh.name = 'Air bubbles from the anchor'; mesh.renderOrder = 22; mesh.frustumCulled = false; group.add(mesh);
+  const ph = Array.from({ length: n }, (_, i) => ((i % per) + 0.7 * rnd(i)) / per), d = new THREE.Object3D();
+  return dt => {
+    for (let i = 0; i < n; i++) {
+      const side = i < per ? -1 : 1, a = rnd(i + 50), b = rnd(i + 90); ph[i] += dt * 0.16 * (0.85 + 0.3 * a); if (ph[i] >= 1) ph[i] -= 1;
+      const t = ph[i], open = Math.min(1, t * 5), end = Math.min(1, (1 - t) * 14);   // leaves the mouth small, then opens out; shrinks away at the surface
+      d.position.set(side * X + open * (0.05 * (a - 0.5) + 0.018 * Math.sin(t * 15 + i * 2.1)), y0 + t * (surface - y0), z0 + open * (0.1 * (b - 0.5) + 0.018 * Math.cos(t * 13 + i * 1.3)));
+      d.scale.setScalar((0.017 + 0.02 * b) * (0.55 + 0.45 * open + 0.25 * t) * end); d.updateMatrix(); mesh.setMatrixAt(i, d.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+}
 // Teal-green ribbed separators seen through the cut-away sides of the EKM cell (photo): wavy vertical threads,
 // dark between, light crests, with a thin cream frame at the corners.
 let sepTex = null;
@@ -196,11 +217,13 @@ export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOp
   // bubbles rising off each plate's diffuser to the electrolyte surface
   const per = 14, n = plates.length * per, liqTop = H * 0.82;
   const bub = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }), n);
-  bub.renderOrder = 4; bub.frustumCulled = false; if (!opaque) group.add(bub);
+  bub.renderOrder = 4; bub.frustumCulled = false; if (!opaque && !lowAnchor) group.add(bub);
+  const airOut = lowAnchor ? anchorBubbles(lid, group, H, liqTop) : null;   // battery pit: the air comes out of the two ends of the J
   const ph = Array.from({ length: n }, () => Math.random()), dummy = new THREE.Object3D();
   const vap = createVapour(420); lid.group.add(vap.points);
   function update(dt, level, uScale) {
-    for (let i = 0; i < n; i++) {
+    airOut?.(dt);
+    for (let i = 0; i < n && !airOut; i++) {
       const p = plates[Math.floor(i / per)]; ph[i] = (ph[i] + dt * 0.55 * (0.8 + 0.4 * ((i * 37) % 10) / 10)) % 1;
       const on = level > 0 && ((i % per) / per) < 0.35 + 0.65 * level, y = 0.12 + ph[i] * (liqTop - 0.12);
       dummy.position.set(p.x + 0.06 * Math.sin(i * 1.7 + ph[i] * 9), y, p.z + 0.03 * Math.cos(i * 2.3 + ph[i] * 7)); dummy.scale.setScalar(on ? 0.7 + ph[i] * 0.6 : 0); dummy.updateMatrix(); bub.setMatrixAt(i, dummy.matrix);

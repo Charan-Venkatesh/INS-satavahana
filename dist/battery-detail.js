@@ -120,23 +120,30 @@ const DRAWING_DIR = (() => { const th = 3.927, ph = 1.02; return new THREE.Vecto
 // at the drawing's angle to a camera looking along -back with screen-up `up` (the main circuit's top view).
 function inletDownpipe(lid, width, height, through = false) {
   // Client, 6 Dec 2026: the blue inlet pipe inside the cell goes straight down from the lid and bends back up at the bottom.
-  // Client, 25 Dec 2026: one pipe with two J bends at the bottom, one to each side (along the open centre row).
+  // Client, 26 Dec 2026 (drawn on the picture): the pipe parts into two J tubes that sweep out to the left and to the right
+  // (across the cell) and turn up at the ends. Transparent blue, like clear glass.
   // through: the lower part is also drawn over the plates, so the bends can be seen from every side of the cut-away cell.
-  const { x, z } = lid.nipple, r = width * 0.13, bottom = -height * 0.86 + r, tip = bottom + height * 0.12;
-  // Client, 26 Dec 2026: transparent blue, like clear glass.
-  const V = (q, y) => new THREE.Vector3(0, y, q), R = width * 0.034, line = (a, b) => new THREE.LineCurve3(a, b);
+  const { x, z } = lid.nipple, R = width * 0.034, V = (a, y) => new THREE.Vector3(a * width, -height * y, 0);
   const glass = over => new THREE.MeshPhysicalMaterial({ color: 0x3aa0ff, emissive: 0x0b4fa8, emissiveIntensity: 0.35, transparent: true, opacity: 0.5,
     roughness: 0.08, metalness: 0, clearcoat: 1, depthWrite: false, depthTest: !over });
   const add = (curves, over, name) => {
     const path = new THREE.CurvePath(); curves.forEach(c => path.add(c));
-    const m = new THREE.Mesh(new THREE.TubeGeometry(path, 80, R, 20, false), glass(over)); m.name = name; m.renderOrder = over ? 20 : 5; m.position.set(x, 0, z); lid.group.add(m);
+    const m = new THREE.Mesh(new THREE.TubeGeometry(path, 160, R, 24, false), glass(over)); m.name = name; m.renderOrder = over ? 20 : 5; m.position.set(x, 0, z); lid.group.add(m);
   };
-  const cut = through ? -height * 0.2 : bottom;                 // below here it is drawn over the plates, above it stays behind the lid
-  add([line(V(0, 0.015), V(0, cut))], false, 'Internal air inlet downpipe');
-  if (through) add([line(V(0, cut), V(0, bottom))], true, 'Internal air inlet downpipe (seen through the plates)');
-  for (const d of [1, -1]) add([
-    new THREE.CubicBezierCurve3(V(0, bottom), V(0, bottom - r * 1.33), V(d * 2 * r, bottom - r * 1.33), V(d * 2 * r, bottom)),
-    line(V(d * 2 * r, bottom), V(d * 2 * r, tip))], through, 'Internal air inlet downpipe, bend ' + (d > 0 ? 1 : 2));
+  const cut = 0.2, part = 0.36;                                  // below cut it is drawn over the plates, above it stays behind the lid
+  add([new THREE.LineCurve3(new THREE.Vector3(0, 0.015, 0), V(0, cut))], false, 'Internal air inlet downpipe');
+  add([new THREE.LineCurve3(V(0, cut), V(0, part))], through, 'Internal air inlet downpipe, lower part');
+  // each J: eases out from the pipe, a straight leg, a true half-round bend, and a straight tip pointing up
+  const leg = 0.115, tip = 0.355, rad = (tip - leg) / 2 * width, k = rad * 4 / 3 / height, low = 0.72;   // k: handle length that makes the bend round
+  for (const d of [1, -1]) {
+    add([
+      new THREE.CubicBezierCurve3(V(0, part), V(0, 0.45), V(d * leg, 0.43), V(d * leg, 0.53)),
+      new THREE.LineCurve3(V(d * leg, 0.53), V(d * leg, low)),
+      new THREE.CubicBezierCurve3(V(d * leg, low), V(d * leg, low + k), V(d * tip, low + k), V(d * tip, low)),
+      new THREE.LineCurve3(V(d * tip, low), V(d * tip, 0.6))], through, 'Internal air inlet, J tube to the ' + (d > 0 ? 'right' : 'left'));
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.28, 10, 32), glass(through)); rim.material.opacity = 0.9;   // open mouth of the tube
+    rim.rotation.x = Math.PI / 2; rim.position.copy(V(d * tip, 0.6)).add(new THREE.Vector3(x, 0, z)); rim.renderOrder = through ? 21 : 6; lid.group.add(rim);
+  }
 }
 // Teal-green ribbed separators seen through the cut-away sides of the EKM cell (photo): wavy vertical threads,
 // dark between, light crests, with a thin cream frame at the corners.
@@ -196,7 +203,8 @@ export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOp
     vap.update(dt, level, lid.vent, uScale, false);
   }
   const nipple = lid.nipple.clone().add(new THREE.Vector3(0, H, 0));
-  return { group, update, nipple, size: { W, L, H } };
+  const hole = lid.hole.clone().add(new THREE.Vector3(0, H, 0));
+  return { group, update, nipple, hole, size: { W, L, H } };
 }
 export function facing(up, back) {
   // camera basis of the drawing view and of the target view; R maps one onto the other

@@ -963,9 +963,7 @@ const pumpView = (id, title) => openBlowerDetail({
   toggle: () => { const before = S.on[id]; tapAt[id] = -1e9; tap(id); return S.on[id] === before ? warnEl.textContent : ''; }
 });
 // client, 25 Dec 2026: the battery pits open in 3D like the battery cell, with the cells and the water pipes connected
-const pitView = name => openPitDetail(name === 'III'
-  ? { title: 'III battery pit', inlet: 'Water in · valve 17', outlet: 'Water out · valve 26', inletSide: 'right', flowing: () => coil3.vflow > 0 }
-  : { title: 'F/E battery pit', inlet: 'Water in · valve 56', outlet: 'Water out · pit outlet valve', inletSide: 'left', flowing: () => coilF.vflow > 0 });
+const pitView = name => openPitDetail({ title: name === 'III' ? 'III battery pit' : 'F/E battery pit' });
 const SPOTS = [
   ['pit3', 748, 1205, () => pitView('III')], ['pitF', 1610, 1301, () => pitView('FE')],
   ['p1', 1192, 805, () => pumpView('p1', 'Pump 40/15')], ['p2', 1335, 805, () => pumpView('p2', 'Pump 5/17')]

@@ -1,6 +1,5 @@
 // Circuit 3 battery pit in 3D (client, 25 Dec 2026): opened from the pit, turned and zoomed like the battery cell view.
-// An open pit with the four cells, their vent hoses joined cell to cell, and the cooling water pipe connected
-// to the pit wall at the inlet, passing between the cells, and leaving through the opposite wall.
+// An open pit with the four cells and their vent hoses (client, 26 Dec 2026: no water pipe or valve tags here).
 import * as THREE from 'three';
 import { battery3D } from './battery-detail.js';
 
@@ -11,20 +10,18 @@ const css = `
 #pit-detail h2{font-size:20px;margin:0}
 #pit-detail button{min-height:44px;padding:0 18px;border:1px solid #9fc0d6;border-radius:10px;background:#fff;color:#123a52;font:700 15px Arial,sans-serif;cursor:pointer}
 #pit-detail .pd-host{position:relative;height:min(720px,76dvh);border-radius:10px;overflow:hidden;background:#e6ecf1;touch-action:none;cursor:grab}
-#pit-detail .pd-host canvas{display:block}
-#pit-detail .pd-tag{position:absolute;transform:translate(-50%,-50%);padding:6px 11px;border-radius:8px;background:#fff;border-left:4px solid #1f6fe0;box-shadow:0 2px 8px #12405e33;font:700 15px Arial,sans-serif;white-space:nowrap;pointer-events:none}
-#pit-detail .pd-tag.out{border-color:#d93025}`;
+#pit-detail .pd-host canvas{display:block}`;
 
 let view = null;
-// opts: title, inlet / outlet (tag text), inletSide 'left' | 'right' (as drawn), flowing(): cooling water runs through the pit
+// opts: title
 export function openPitDetail(opts) { view ||= build(); view.open(opts); }
 
 function build() {
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
   const dlg = document.createElement('dialog'); dlg.id = 'pit-detail';
-  dlg.innerHTML = '<header><h2></h2><button type="button">Close ×</button></header><div class="pd-host"><div class="pd-tag in"></div><div class="pd-tag out"></div></div>';
+  dlg.innerHTML = '<header><h2></h2><button type="button">Close ×</button></header><div class="pd-host"></div>';
   document.body.append(dlg);
-  const host = dlg.querySelector('.pd-host'), tags = { in: dlg.querySelector('.in'), out: dlg.querySelector('.out') };
+  const host = dlg.querySelector('.pd-host');
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(18, 1.6, 1, 200), ren = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   ren.setPixelRatio(Math.min(2, devicePixelRatio || 1)); host.prepend(ren.domElement);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a949c, 2.9));
@@ -44,34 +41,11 @@ function build() {
 
   // ---- four cells, their hoses joined one to the next
   const cells = [-1.5, -.5, .5, 1.5].map(i => { const b = battery3D({ caseColor: 0xe8d9a0, caseOpacity: .3, edgeColor: 0xb8a05a }); b.group.position.set(i * GAP, 0, 0); scene.add(b.group); b.group.updateMatrixWorld(true); return b; });
-  const hoseM = new THREE.MeshStandardMaterial({ color: 0xe0b84a, roughness: .45 }), tips = cells.map(b => b.nipple.clone().applyMatrix4(b.group.matrixWorld));
-  for (let i = 0; i < 3; i++) {
-    const a = tips[i], b = tips[i + 1], up = y => new THREE.Vector3(0, y, 0);
-    scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, a.clone().add(up(.35)), a.clone().lerp(b, .5).add(up(.62)), b.clone().add(up(.35)), b]), 60, .05, 12, false), hoseM));
-  }
-
-  // ---- cooling water: through the wall, between the cells, out through the opposite wall
-  const Y = .62, Z = 1.32, R = .11, END = PW / 2 + 1.15, pts = [[END, 0], [2.5 * GAP - .72, 0]];
-  pts[1][0] = 1.5 * GAP + .81;
-  pts.push([pts[1][0], Z]); let z = Z;
-  for (const x of [GAP, 0, -GAP]) { pts.push([x, z]); z = -z; pts.push([x, z]); }
-  pts.push([-pts[1][0], z], [-pts[1][0], 0], [-END, 0]);
-  const path = new THREE.CurvePath(), V = ([x, q]) => new THREE.Vector3(x, Y, q), v = pts.map(V); let from = v[0];
-  for (let i = 1; i < v.length - 1; i++) {                 // straight runs with rounded corners
-    const d0 = v[i - 1].clone().sub(v[i]).normalize().multiplyScalar(.2), d1 = v[i + 1].clone().sub(v[i]).normalize().multiplyScalar(.2), a = v[i].clone().add(d0), b = v[i].clone().add(d1);
-    path.add(new THREE.LineCurve3(from, a)); path.add(new THREE.QuadraticBezierCurve3(a, v[i], b)); from = b;
-  }
-  path.add(new THREE.LineCurve3(from, v[v.length - 1]));
-  const tube = new THREE.TubeGeometry(path, 500, R, 16, false), n = tube.attributes.position.count, col = new Float32Array(n * 3), c0 = new THREE.Color(0x1f6fe0), c1 = new THREE.Color(0xd93025), c = new THREE.Color();
-  for (let i = 0; i < n; i++) { c.copy(c0).lerp(c1, tube.attributes.uv.getX(i)); c.toArray(col, i * 3); }   // cold where it enters, warm where it leaves
-  tube.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 4; const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 128, 0);
-  gr.addColorStop(0, '#fff'); gr.addColorStop(.35, '#fff'); gr.addColorStop(.5, '#8a8a8a'); gr.addColorStop(.65, '#fff'); gr.addColorStop(1, '#fff'); g.fillStyle = gr; g.fillRect(0, 0, 128, 4);
-  const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(26, 1);
-  const wet = new THREE.MeshStandardMaterial({ vertexColors: true, map: tex, roughness: .3 }), dry = new THREE.MeshStandardMaterial({ color: 0xaebfca, roughness: .35, metalness: .2 });
-  const coil = new THREE.Group(), pipe = new THREE.Mesh(tube, dry); coil.add(pipe); scene.add(coil);
-  const steel = new THREE.MeshStandardMaterial({ color: 0x59656d, metalness: .6, roughness: .4 });
-  for (const x of [PW / 2, -PW / 2, END, -END]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(R * 2.1, R * 2.1, .13, 32), steel); f.rotation.z = Math.PI / 2; f.position.set(x, Y, 0); coil.add(f); }   // flanges at the walls and pipe ends
+  // client, 26 Dec 2026: the nipple of each cell goes to the open port at the front of the next; the last hose leaves the pit
+  const hoseM = new THREE.MeshStandardMaterial({ color: 0xe0b84a, roughness: .45 }), at = (b, k) => b[k].clone().applyMatrix4(b.group.matrixWorld), off = (p, x, y, z = 0) => p.clone().add(new THREE.Vector3(x, y, z));
+  const hose = pts => scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, .05, 12, false), hoseM));
+  for (let i = 0; i < 3; i++) { const a = at(cells[i], 'nipple'), b = at(cells[i + 1], 'hole'); hose([a, off(a, .04, .32), off(a.clone().lerp(b, .5), 0, .55), off(b, -.04, .34), b]); }
+  { const a = at(cells[3], 'nipple'), x = PW / 2 - a.x; hose([a, off(a, .06, .4), off(a, x * .55, PH - a.y + .42), off(a, x + .25, PH - a.y + .38), off(a, x + .85, PH - a.y + .1)]); }
 
   // ---- turning and zooming, as in the battery cell view
   const tgt = new THREE.Vector3(0, 1.45, 0), HOME = { th: 1.12, ph: 1.08, k: 1 }, q = { ...HOME }, w = { ...HOME }, on = new Map(); let base = 30, pinch = 0;
@@ -89,24 +63,18 @@ function build() {
     base = 6.0 / Math.tan(cam.fov * Math.PI / 360) / Math.min(cam.aspect, 1.75) ;
   }
   addEventListener('resize', resize);
-  let raf = 0, last = 0, o = {}; const s = new THREE.Vector3();
+  let raf = 0, last = 0;
   function frame(now) {
     raf = requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now;
     for (const k in q) q[k] += (w[k] - q[k]) * .15;
     const r = base * q.k; cam.position.set(tgt.x + r * Math.sin(q.ph) * Math.cos(q.th), tgt.y + r * Math.cos(q.ph), tgt.z + r * Math.sin(q.ph) * Math.sin(q.th)); cam.lookAt(tgt);
-    const run = !!o.flowing?.(); pipe.material = run ? wet : dry; if (run) tex.offset.x -= dt * .55;
     for (const b of cells) b.update(dt, .05, ren.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)));
     ren.render(scene, cam);
-    for (const [k, x] of [['in', END], ['out', -END]]) {
-      s.set(x * coil.scale.x, Y + .55, 0).project(cam); const e = tags[k], half = e.offsetWidth / 2 + 6;
-      e.style.left = Math.max(half, Math.min(host.clientWidth - half, (s.x + 1) / 2 * host.clientWidth)) + 'px'; e.style.top = (1 - s.y) / 2 * host.clientHeight + 'px';
-    }
   }
   dlg.querySelector('button').onclick = () => dlg.close();
   dlg.addEventListener('close', () => { cancelAnimationFrame(raf); raf = 0; });
   return { open(opts) {
-    o = opts; dlg.querySelector('h2').textContent = o.title; tags.in.textContent = o.inlet; tags.out.textContent = o.outlet;
-    coil.rotation.y = 0; coil.scale.x = o.inletSide === 'left' ? -1 : 1;
+    dlg.querySelector('h2').textContent = opts.title;
     Object.assign(q, HOME); Object.assign(w, HOME); dlg.showModal(); resize(); if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
   } };
 }

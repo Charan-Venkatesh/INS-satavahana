@@ -122,6 +122,7 @@ function inletDownpipe(lid, width, height, through = false, low = false) {
   // Client, 6 Dec 2026: the blue inlet pipe inside the cell goes straight down from the lid and bends back up at the bottom.
   // Client, 26 Dec 2026: an anchor. The pipe goes straight down and two round arms sweep up from its foot, one to the
   // left and one to the right (across the cell). Transparent blue, like clear glass.
+  // low (the Circuit 3 battery pit): it stands right under the front hole, where the hose enters.
   // through: the lower part is also drawn over the plates, so the bends can be seen from every side of the cut-away cell.
   const { x, z } = low ? lid.hole : lid.nipple, R = width * 0.04, V = (a, y) => new THREE.Vector3(a * width, -height * y, 0);
   const glass = over => new THREE.MeshPhysicalMaterial({ color: 0x3aa0ff, emissive: 0x0b4fa8, emissiveIntensity: 0.35, transparent: true, opacity: 0.5,
@@ -133,15 +134,6 @@ function inletDownpipe(lid, width, height, through = false, low = false) {
   const cut = 0.2, foot = 0.8;                                  // below cut it is drawn over the plates, above it stays behind the lid
   add([new THREE.LineCurve3(new THREE.Vector3(0, 0.015, 0), V(0, cut))], false, 'Internal air inlet downpipe');
   add([new THREE.LineCurve3(V(0, cut), V(0, foot))], through, 'Internal air inlet downpipe, lower part');
-  if (low) {                                                    // client, 27 Dec 2026 (battery pit): one straight pipe with a small, shallow anchor at its foot, right under the hole the hose enters
-    const t = 0.31, up = 0.2 * width / height;
-    for (const d of [1, -1]) {
-      add([new THREE.CubicBezierCurve3(V(0, foot), V(d * t * 0.5, foot), V(d * t * 0.9, foot - up * 0.35), V(d * t, foot - up))], true, 'Anchor arm to the ' + (d > 0 ? 'right' : 'left'));
-      const end = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.28, 10, 32), glass(true)); end.material.opacity = 0.9;
-      end.rotation.x = Math.PI / 2; end.position.copy(V(d * t, foot - up)).add(new THREE.Vector3(x, 0, z)); end.renderOrder = 21; lid.group.add(end);
-    }
-    return;
-  }
   const tip = 0.35, rise = tip * width / height, k = 0.5523, mouth = foot - rise - 0.13;   // quarter circles, then a straight tip: a J on both sides
   for (const d of [1, -1]) {
     add([
@@ -151,10 +143,28 @@ function inletDownpipe(lid, width, height, through = false, low = false) {
     rim.rotation.x = Math.PI / 2; rim.position.copy(V(d * tip, mouth)).add(new THREE.Vector3(x, 0, z)); rim.renderOrder = through ? 21 : 6; lid.group.add(rim);
   }
 }
+// The air under each plate, with the numbers of Circuit 1's cell view at 0.14 kg/cm²: 2.84 mm bubbles (0.0159 battery units),
+// 46 in each column, 0.92 s from the outlet to the surface.
+function plateBubbles(plates, group, surface) {
+  const per = 46, n = per * plates.length, y0 = 0.12, d = new THREE.Object3D(), R = () => Math.random();
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 7), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, roughness: 0.05, metalness: 0.1, depthWrite: false }), n);
+  mesh.renderOrder = 4; mesh.frustumCulled = false; mesh.name = 'Air bubbles from the plates'; group.add(mesh);
+  const fresh = b => Object.assign(b, { x: (R() - 0.5) * 0.034, z: (R() - 0.5) * 0.034, vx: (R() - 0.5) * 0.134, vz: (R() - 0.5) * 0.134, r: 0.0159 * (0.88 + 0.24 * R()), ph: R() * 6.28 });
+  const all = Array.from({ length: n }, (_, i) => fresh({ t: (i % per + R()) / per }));
+  return dt => {
+    all.forEach((b, i) => {
+      b.t += dt / 0.92; if (b.t >= 1) { b.t %= 1; fresh(b); }
+      const p = plates[Math.floor(i / per)], s = b.t * 0.92, A = b.r * 0.8;
+      d.position.set(p.x + b.x + b.vx * s + A * Math.sin(44 * s + b.ph), y0 + b.t * (surface - y0), p.z + b.z + b.vz * s + A * Math.cos(37.7 * s + b.ph));
+      d.scale.set(b.r, b.r * 0.86, b.r); d.updateMatrix(); mesh.setMatrixAt(i, d.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+}
 // Client, 27 Dec 2026 (battery pit): air leaves the two open ends of the J and rises slowly to the surface. Small round
 // bubbles, clear in the middle with a blue rim, growing and drifting apart a little on the way up, gone at the surface.
 function anchorBubbles(lid, group, H, surface) {
-  const per = 20, n = per * 2, X = 0.31, y0 = H * 0.2 + 0.2, z0 = lid.hole.z, seed = Math.random() * 50, rnd = i => { const v = Math.sin(i * 127.1 + seed) * 43758.5453; return v - Math.floor(v); };
+  const per = 20, n = per * 2, X = 0.35, y0 = H * (0.2 + 0.13) + 0.35, z0 = lid.hole.z, seed = Math.random() * 50, rnd = i => { const v = Math.sin(i * 127.1 + seed) * 43758.5453; return v - Math.floor(v); };
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false,
     vertexShader: 'varying vec3 vN; void main(){ mat4 m = modelViewMatrix * instanceMatrix; vN = normalize(mat3(m) * normal); gl_Position = projectionMatrix * m * vec4(position, 1.); }',
     fragmentShader: `varying vec3 vN; void main(){ vec3 q = normalize(vN); float rim = smoothstep(.35, 1., 1. - abs(q.z)), hl = pow(max(0., dot(q, normalize(vec3(-.45, .6, .66)))), 14.);
@@ -164,7 +174,7 @@ function anchorBubbles(lid, group, H, surface) {
   const ph = Array.from({ length: n }, (_, i) => ((i % per) + 0.7 * rnd(i)) / per), d = new THREE.Object3D();
   return dt => {
     for (let i = 0; i < n; i++) {
-      const side = i < per ? -1 : 1, a = rnd(i + 50), b = rnd(i + 90); ph[i] += dt * 0.16 * (0.85 + 0.3 * a); if (ph[i] >= 1) ph[i] -= 1;
+      const side = i < per ? -1 : 1, a = rnd(i + 50), b = rnd(i + 90); ph[i] += dt * 0.4 * (0.85 + 0.3 * a); if (ph[i] >= 1) ph[i] -= 1;
       const t = ph[i], open = Math.min(1, t * 5), end = Math.min(1, (1 - t) * 14);   // leaves the mouth small, then opens out; shrinks away at the surface
       d.position.set(side * X + open * (0.05 * (a - 0.5) + 0.018 * Math.sin(t * 15 + i * 2.1)), y0 + t * (surface - y0), z0 + open * (0.1 * (b - 0.5) + 0.018 * Math.cos(t * 13 + i * 1.3)));
       d.scale.setScalar((0.017 + 0.02 * b) * (0.55 + 0.45 * open + 0.25 * t) * end); d.updateMatrix(); mesh.setMatrixAt(i, d.matrix);
@@ -194,11 +204,17 @@ function separatorTexture() {
 export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOpacity = 0.22, edgeColor = 0x3d4a45, coverColor = 0x46545c, cutaway = false, lowAnchor = false } = {}) {   // opaque: a closed case, no see-through walls (screen 2); caseColor: tint of the clear case
   const W = 1, L = 1.9, H = 2.8, k = lidKit(), group = new THREE.Group();
   const add = (geo, mat, y, order) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; if (order) m.renderOrder = order; group.add(m); return m; };
-  if (!opaque) add(new THREE.BoxGeometry(W * 0.96, H * 0.8, L * 0.96), new THREE.MeshStandardMaterial({ color: 0x7fd1c0, transparent: true, opacity: 0.35, depthWrite: false }), H * 0.42, 2);
+  // lowAnchor (the Circuit 3 battery pit; client, 27 Dec 2026): exactly the battery of Circuit 1's cell view, inside and out
+  const full = lowAnchor, top86 = H * 0.86;
+  if (full) add(new THREE.BoxGeometry(W * 0.96, top86 - 0.06, L * 0.96), new THREE.MeshStandardMaterial({ color: 0x1f7fe0, transparent: true, opacity: 0.55, roughness: 0.1, depthWrite: false }), 0.06 + (top86 - 0.06) / 2, 2);
+  else if (!opaque) add(new THREE.BoxGeometry(W * 0.96, H * 0.8, L * 0.96), new THREE.MeshStandardMaterial({ color: 0x7fd1c0, transparent: true, opacity: 0.35, depthWrite: false }), H * 0.42, 2);
   const plates = [];
   for (let row = 0; row < 2; row++) for (let n = 0; n < 6; n++) {
     const x = row ? 0.26 : -0.26, z = (0.1 + 0.16 * n - 0.5) * L;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.2, H * 0.6, 0.035), new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.6, metalness: 0.6 }));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.2, H * 0.6, 0.035), full ? k.M(0x2f6a6c, 0.7, 0.3) : new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.6, metalness: 0.6 }));
+    if (full) for (const [rad, h, y, c, ro, me] of [[0.03, H * 0.4 - 0.26, H * 0.8 + 0.07, 0xc8a24a, 0.35, 0.85], [0.04, 0.05, 0.085, 0x2e2e2e, 0.6, 0.3]]) {   // brass stem up to the terminal, air outlet under the plate
+      const q = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, h, 20), k.M(c, ro, me)); q.position.set(x, y, z); group.add(q);
+    }
     m.position.set(x, 0.2 + H * 0.3, z); if (!opaque) group.add(m); plates.push({ x, z });
   }
   if (opaque && cutaway) {   // the EKM cell as photographed: cream lid band, cut-away sides showing the teal ribbed separators
@@ -211,6 +227,7 @@ export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOp
   add(new THREE.BoxGeometry(W, H, L), opaque ? new THREE.MeshLambertMaterial({ color: coverColor, emissive: new THREE.Color(coverColor).multiplyScalar(0.35) })   // even colour on all four sides
     : new THREE.MeshPhysicalMaterial({ color: caseColor, transparent: true, opacity: caseOpacity, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }), H / 2, 3);
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, L)), new THREE.LineBasicMaterial({ color: edgeColor })); edges.position.y = H / 2; group.add(edges);
+  if (full) add(new THREE.BoxGeometry(W * 1.02, 0.06, L * 1.02), k.M(0xa2a7ac, 0.45, 0.5), 0.03);
   add(new THREE.BoxGeometry(W * 1.02, 0.06, L * 1.02), k.lidM, H - 0.03);
   const lid = photoLid({ W, L, hose: false, centre }); lid.group.position.y = H; group.add(lid.group);
   inletDownpipe(lid, W, H, lowAnchor, lowAnchor);
@@ -218,18 +235,18 @@ export function battery3D({ centre, opaque = false, caseColor = 0xdcecf4, caseOp
   const per = 14, n = plates.length * per, liqTop = H * 0.82;
   const bub = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }), n);
   bub.renderOrder = 4; bub.frustumCulled = false; if (!opaque && !lowAnchor) group.add(bub);
-  const airOut = lowAnchor ? anchorBubbles(lid, group, H, liqTop) : null;   // battery pit: the air comes out of the two ends of the J
+  const airOut = lowAnchor ? anchorBubbles(lid, group, H, top86) : null, plateAir = lowAnchor ? plateBubbles(plates, group, top86) : null;   // battery pit: the air comes out of the two ends of the J
   const ph = Array.from({ length: n }, () => Math.random()), dummy = new THREE.Object3D();
-  const vap = createVapour(420); lid.group.add(vap.points);
+  const vap = createVapour(full ? 700 : 420); lid.group.add(vap.points);
   function update(dt, level, uScale) {
-    airOut?.(dt);
+    airOut?.(dt); plateAir?.(dt);
     for (let i = 0; i < n && !airOut; i++) {
       const p = plates[Math.floor(i / per)]; ph[i] = (ph[i] + dt * 0.55 * (0.8 + 0.4 * ((i * 37) % 10) / 10)) % 1;
       const on = level > 0 && ((i % per) / per) < 0.35 + 0.65 * level, y = 0.12 + ph[i] * (liqTop - 0.12);
       dummy.position.set(p.x + 0.06 * Math.sin(i * 1.7 + ph[i] * 9), y, p.z + 0.03 * Math.cos(i * 2.3 + ph[i] * 7)); dummy.scale.setScalar(on ? 0.7 + ph[i] * 0.6 : 0); dummy.updateMatrix(); bub.setMatrixAt(i, dummy.matrix);
     }
     bub.instanceMatrix.needsUpdate = true;
-    vap.update(dt, level, lid.vent, uScale, false);
+    vap.update(dt, full ? 0.71 : level, lid.vent, uScale, full);
   }
   const nipple = lid.nipple.clone().add(new THREE.Vector3(0, H, 0));
   const hole = lid.hole.clone().add(new THREE.Vector3(0, H, 0));

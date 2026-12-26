@@ -878,7 +878,9 @@ const WARNINGS = false;                                        // client, 27 Dec
 function lockShow(title, text) { if (!WARNINGS) return; lockEl.innerHTML = '<i>⚠</i><span><b>' + title + '</b>' + text + '</span>'; lockEl.hidden = true; void lockEl.offsetWidth; lockEl.hidden = false; clearTimeout(lockTimer); lockTimer = setTimeout(lockHide, 6000); }
 // Client, 26 Dec 2026: the Interlocking switch works the burners, not the blowers. ON: the burners come on, but only while a blower
 // is running; until then they wait. Without a blower the burners never come on, and they go off when the blower stops.
-const burnersHeld = () => !S.on.b1 && !S.on.b2;
+// Client, 27 Dec 2026: "without circuit is completely on it should not on". The blower alone is not enough: every step of the mode must be done.
+const circuitComplete = () => { if (!S.running) return false; if (!mode) return flows.qa + flows.qb > 0; const { st, i } = progress(); return [1, 2, 5].includes(mode) && i >= st.length; };
+const burnersHeld = () => (!S.on.b1 && !S.on.b2) || !circuitComplete();
 
 // ---------------------------------------------------------------- operating rules
 const NAMES = { v58: '58', v123: '123', v122: '122', v134: '134', v109: '109', v110: '110', v114: '114', v117: '117', vin: '118' };
@@ -943,7 +945,6 @@ function tap(id) {
     }
     if (S.on[p.key] && p.key !== 'bg' && mode !== 4 && !S.open.vin && !S.open.v117) setTimeout(() => S.on[p.key] && !S.open.vin && !S.open.v117 && warn('⚠ 118 is closed — the pit cannot draw fresh air.'), 1500);
   } else if (p.type === 'burner') {
-    if (burnersHeld() && !S.burn[p.key]) { lockShow(p.title + ' cannot switch ON', 'No blower is running. Start a blower first.'); return; }
     S.burn[p.key] = !S.burn[p.key];
     syncControls();
   }
@@ -1209,18 +1210,13 @@ function updatePitMeter(dt) {
 }
 
 const burnerEnabled = () => S.burn.a || S.burn.b;
-const burnerReading = key => (S.burn[key] || (key === 'a' ? flows.qa : flows.qb) > 0 || S.running && !S.on.b1 && !S.on.b2) ? burnerT : 0;   // with the blower stopped it cools down, it does not jump to 0
+const burnerReading = () => S.running ? burnerT : 0;   // with the blower stopped it cools down, it does not jump to 0
 
-// Client, 26 Dec 2026: the burners light by themselves when air starts to flow through them, so the temperature rises without
-// a tap. A tap still switches one off or on.
-const airLit = { a: false, b: false }; let lockLit = false;
+// Client, 27 Dec 2026: the Burners button always switches ON and OFF; whether the burners really fire depends on the circuit. S.burn is the
+// button. Switched ON early they wait, and fire when the circuit is complete with a blower running. Interlocking ON switches the button ON.
 function updateHeater(dt) {
-  for (const [k, q] of [['a', flows.qa], ['b', flows.qb]]) { const air = S.running && q > 0; if (air && !airLit[k]) S.burn[k] = true; airLit[k] = air; }
-  const lit = interlocking && S.running && !burnersHeld(); if (lit && !lockLit) S.burn.a = S.burn.b = true; lockLit = lit;      // interlock + blower = burners ON
-  if (burnersHeld() && (S.burn.a || S.burn.b)) { S.burn.a = S.burn.b = false; if (S.running && interlocking) lockShow('Burners switched OFF', 'No blower is running. They switch ON again when a blower runs.'); }
-  // Client, 26 Dec 2026: the blower alone decides. With blower 1 or 2 running a burner that is switched ON heats, even with a valve still shut.
   const fan = S.on.b1 || S.on.b2, moving = flows.qa + flows.qb > 0;
-  const armed = (S.burn.a && (flows.qa > 0 || fan)) || (S.burn.b && (flows.qb > 0 || fan));
+  const armed = !burnersHeld() && ((S.burn.a && (flows.qa > 0 || fan)) || (S.burn.b && (flows.qb > 0 || fan)));
   const wasCooling = heater.cooling, reading = stepHeater(heater, { running: S.running, air: moving ? pipes.some(p => (p.from === 'h1' || p.from === 'h2') && p.fill > 0) : fan && armed, armed, water: coolerWater }, dt);
   heating = reading.heating;
   if (reading.cutoff) notify('🔥 Burner reached 70 °C — switched OFF. Switch the Cooler ON to bring it down.', true);
@@ -1232,7 +1228,7 @@ function updateHeater(dt) {
 // Client, 26 Dec 2026: a Burners switch in Modes 1, 2 and 5. It works both burners and follows the Interlocking switch.
 let burnerShown = '';
 function showBurnerSwitch() {
-  const on = burnerEnabled() && !heater.cooling, key = [mode, S.running, on].join();
+  const on = burnerEnabled(), key = [mode, S.running, on].join();
   if (key === burnerShown) return; burnerShown = key;
   burnerSwitch.closest('section').hidden = ![1, 2, 5].includes(mode);
   burnerSwitch.disabled = !S.running;
@@ -1240,8 +1236,6 @@ function showBurnerSwitch() {
   burnerSwitch.querySelector('span').textContent = on ? 'ON' : 'OFF';
 }
 burnerSwitch.onclick = () => {
-  if (heater.cooling) { lockShow('Burners are cut off at 70 °C', coolerWater ? 'They switch ON again at 40 °C.' : 'Switch the Cooler ON. They switch ON again at 40 °C.'); return; }
-  if (burnersHeld()) { lockShow('Burners cannot switch ON', 'No blower is running. Start a blower first.'); return; }
   S.burn.a = S.burn.b = !burnerEnabled(); syncControls();
   lockHide();
   notify('Burners · ' + (S.burn.a ? 'ON' : 'OFF'), true);
@@ -1249,7 +1243,7 @@ burnerSwitch.onclick = () => {
 // Client, 26 Dec 2026: the cooler is switched in the side panel, under Blowers. ON: water runs through it and the burner
 // temperature falls; OFF: no water, the temperature rises.
 lockSwitch.onclick = () => {
-  interlocking = !interlocking; lockHide(); updateHeater(0); syncControls();
+  interlocking = !interlocking; if (interlocking) S.burn.a = S.burn.b = true; lockHide(); updateHeater(0); syncControls();
   if (interlocking && burnersHeld()) lockShow('Interlocking is ON', 'The burners stay OFF until a blower is running. Start a blower.');
 };
 coolerSwitch.onclick = () => { coolerWater = !coolerWater; syncControls();
@@ -1409,7 +1403,7 @@ function progress() { const st = MODES[mode]?.steps || []; let i = 0; while (i <
 // Client, 26 Dec 2026: every mode starts fresh. Nothing of the mode before it stays: valves, blowers, air, heat, vacuum, SHIVAI's chat and voice.
 let preparing = false;
 function freshStart() {
-  allOff(); Object.assign(heater, newHeater()); burnerT = 0; heating = false; airLit.a = airLit.b = false; Object.assign(S.pit, initial().pit);
+  allOff(); Object.assign(heater, newHeater()); burnerT = 0; heating = false;  Object.assign(S.pit, initial().pit);
   for (const p of parts.values()) if (p.type === 'blower') p.speed = 0;
   for (const k in S.set) S.set[k] = 1;
 }
@@ -1793,7 +1787,7 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
     },
     // tapping a part that was opened too early closes it again: that is putting it right, not another mistake
     undid(id) { const p = parts.get(id); if (!mode || !p || isOn(p)) return false; const { st, i } = progress(); return !st.slice(0, i + 1).some(s => want(s).includes(id)); },
-    perform(id) { if (id === 'start') { if (!S.running) startBtn.click(); } else parts.get(id)?.button.click(); },
+    perform(id) { if (id === 'start') { if (!S.running) startBtn.click(); } else parts.get(id)?.button.click(); if (!burnersHeld()) { S.burn.a = S.burn.b = true; syncControls(); } },   // Training: the burners go ON with the finished circuit
     async prepare() {
       const had = mode, m = mode || 1, pick = document.querySelector('.vm-btn[data-m="' + m + '"]');
       preparing = true; try { if (pick) pick.click(); else chooseMode(m); } finally { preparing = false; }

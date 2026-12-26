@@ -6,18 +6,27 @@ bundle=root/'.openai'/'portable-bundle.js'
 subprocess.run([args.esbuild,str(dist/'app.js'),'--bundle','--minify','--format=iife','--platform=browser','--target=es2020','--alias:three='+str(dist/'assets/three.module.js'),'--outfile='+str(bundle)],check=True)
 code=bundle.read_text();(dist/'app.bundle.js').write_text(code);bundle_name='app.'+hashlib.sha256(code.encode()).hexdigest()[:12]+'.bundle.js'
 for old in dist.glob('app.*.bundle.js'):old.unlink()
-(dist/bundle_name).write_text(code)
+
+# Online pages: a download can get stuck for many seconds while a page opens. After 6 s the page asks again for its code and
+# styling (whichever copy arrives first runs, once), and 3D models and lists are asked again after 5 s.
+once=lambda c:'if(!window.__insRan){window.__insRan=1;'+c+'\n}'
+RETRY='''<script id="ins-retry">(function(){var B="__B__",n=0;function again(){var l=document.querySelector('link[rel=stylesheet][href="style.css"]');if(l&&!l.sheet&&n<5){var c=document.createElement("link");c.rel="stylesheet";c.href="style.css?again="+(n+1);c.onload=function(){if(l.isConnected&&!l.sheet)l.remove()};l.after(c)}if(window.__insRan)return;if(document.querySelector('script[src="'+B+'"]')){var s=document.createElement("script");s.src=B+"?again="+(n+1);document.body.appendChild(s)}if(++n<8)setTimeout(again,6000)}setTimeout(again,6000);
+var F=window.fetch;window.fetch=function(u,o){var s=typeof u=="string"?u:u.url||String(u);if(!/assets\\//.test(s)||/\\.m4a/.test(s)||o&&o.signal)return F.apply(window,arguments);return new Promise(function(ok,no){var got=0,open=0,k=0,t=[];function go(){if(got||k>3)return;var m=k++;open++;F.call(window,m?s+(s.indexOf("?")<0?"?":"&")+"again="+m:u,o).then(function(r){if(!got){got=1;t.forEach(clearTimeout);ok(r)}},function(e){open--;if(!got&&!open){if(k>3){got=1;no(e)}else setTimeout(go,500)}})}go();[5000,11000,20000].forEach(function(x){t.push(setTimeout(go,x))})})}})()</script>'''.replace('\\\\','\\')
+def with_retry(page,name):
+ page=re.sub(r'<script id="ins-retry">.*?</script>','',page,flags=re.S);assert page.count('<link rel="stylesheet" href="style.css">')==1
+ return page.replace('<link rel="stylesheet" href="style.css">',RETRY.replace('__B__',name)+'<link rel="stylesheet" href="style.css">')
 # Screens 2 (ventilation) and 3 (cooling) are online only: each has its own bundle, linked from the header of every screen.
 extra={}
 for page in ('ventilation','cooling'):
  vb=root/'.openai'/(page+'-bundle.js')
  subprocess.run([args.esbuild,str(dist/(page+'.js')),'--bundle','--minify','--format=iife','--platform=browser','--target=es2020','--alias:three='+str(dist/'assets/three.module.js'),'--outfile='+str(vb)],check=True)
- vc=vb.read_text();vn=page+'.'+hashlib.sha256(vc.encode()).hexdigest()[:12]+'.bundle.js'
+ vc=once(vb.read_text());vn=page+'.'+hashlib.sha256(vc.encode()).hexdigest()[:12]+'.bundle.js'
  for old in dist.glob(page+'.*.bundle.js'):old.unlink()
  (dist/vn).write_text(vc);extra[page]=vn
- ph=re.sub(r'<script(?: type="module")? src="'+page+r'(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>','<script src="'+vn+'"></script>',(dist/(page+'.html')).read_text());(dist/(page+'.html')).write_text(ph)
+ ph=re.sub(r'<script(?: type="module")? src="'+page+r'(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>','<script src="'+vn+'"></script>',(dist/(page+'.html')).read_text());(dist/(page+'.html')).write_text(with_retry(ph,vn))
 vname=extra['ventilation']
-html=(dist/'agitation.html').read_text();css=(dist/'style.css').read_text()
+(dist/bundle_name).write_text(once(code))
+html=re.sub(r'<script id="ins-retry">.*?</script>','',(dist/'agitation.html').read_text(),flags=re.S);css=(dist/'style.css').read_text()
 paths=sorted(set(re.findall(r'assets/[A-Za-z0-9_.\-/]+',code+html)),key=len,reverse=True)
 embedded=[]
 for rel in paths:
@@ -38,7 +47,7 @@ for name in sorted(set(voice_index.values())):
   voice_files[name]='data:audio/mp4;base64,'+base64.b64encode((voice_dir/name).read_bytes()).decode()
 voice_json=json.dumps(dict(index=voice_index,files=voice_files,credits=(voice_dir/'credits.txt').read_text()),separators=(',',':')).replace('<',r'\u003c')
 html=re.sub(r'<script(?: type="module")? src="app(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>',lambda _: '<script>window.BATTERY_PORTABLE=true;window.TRAINER_AUDIO='+voice_json+';</script><script>'+code+'</script>',html)
-online=(dist/'agitation.html').read_text();online=re.sub(r'<script type="importmap">.*?</script>','',online,flags=re.S);online=re.sub(r'<script(?: type="module")? src="app(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>','<script src="'+bundle_name+'"></script>',online);(dist/'agitation.html').write_text(online)
+online=(dist/'agitation.html').read_text();online=re.sub(r'<script type="importmap">.*?</script>','',online,flags=re.S);online=re.sub(r'<script(?: type="module")? src="app(?:\.[a-f0-9]+)?(?:\.bundle)?\.js"></script>','<script src="'+bundle_name+'"></script>',online);(dist/'agitation.html').write_text(with_retry(online,bundle_name))
 output=offline/'Battery-Agitation-Offline.html';output.write_text(html)
 readme='''BATTERY AGITATION — ONLINE AND OFFLINE
 

@@ -270,7 +270,7 @@ export function initCoach(A) {
   // Training: every sentence of the procedure is fetched from the start, in order, three at a time, so a slow moment is not heard as a silence
   // It starts when a mode is chosen or SHIVAI is opened, before Training is pressed: the internet can stall for several seconds.
   let aheadId = 0;
-  const tourLines = () => A.tour.flatMap(sec => [sec.say, ...sec.steps.flatMap(st => [st.text, st.why])]);
+  const tourLines = () => [...A.tour.flatMap(sec => [sec.say, ...sec.steps.flatMap(st => [st.text, st.why])]), A.tourEnd?.text || ''];
   async function fetchAhead() {
     if (!(A.ahead || A.tour) || embeddedVoice) return; const my = ++aheadId, stop = () => my !== aheadId; await clipsReady; if (stop()) return;
     const files = [...new Set([A.intro, 'Watch the circuit as I go.', 'Let us begin.', ...LINES.lead, ...(A.ahead ? A.ahead() : tourLines()), 'That is the complete procedure.', 'Now switch to Learning and try it yourself.'].filter(Boolean).flatMap(t => sentences(cleanText(tidy(t))).map(l => clips[norm(l)])).filter(Boolean))];

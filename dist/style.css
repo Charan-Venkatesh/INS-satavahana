@@ -47,7 +47,7 @@ html.ui-ready #boot{opacity:0;visibility:hidden;pointer-events:none}
 @media(max-width:1400px){header .screens .long{display:none}}
 header .brand{display:flex;align-items:center;gap:clamp(8px,.9vw,calc(20px*var(--ui,1)))}
 header .top-actions{align-items:center}
-header img.crest{height:clamp(40px,3.3vw,calc(84px*var(--ui,1)));width:auto;flex:0 0 auto;filter:drop-shadow(0 2px 5px #0d2a5230);transition:transform .4s}
+header img.crest{height:clamp(40px,3.3vw,84px);width:auto;flex:0 0 auto;filter:drop-shadow(0 2px 5px #0d2a5230);transition:transform .4s}
 header img.crest:hover{transform:scale(1.06)}
 @media(max-width:1099px){header img.crest{display:none}}
 header a.back{background:#fff!important;border:1.5px solid #0a2550!important;color:#0a2550!important}

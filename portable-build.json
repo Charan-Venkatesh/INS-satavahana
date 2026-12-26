@@ -1,21 +1,21 @@
 {
   "offline_file": "/private/tmp/claude-501/s/317518996974/scratchpad/wt/dist/offline/Battery-Agitation-Offline.html",
-  "bytes": 70942091,
+  "bytes": 70942071,
   "embedded_assets": [
     "assets/assembled-battery-agitation.glb",
     "assets/transparent-straight-pipe.png",
     "assets/assembled-air-particles.json",
     "assets/safety-release-detail.jpg",
     "assets/assembled-top-view.jpg",
-    "assets/battery-photo-top.jpg",
     "assets/circuit-reference.jpg",
-    "assets/logo-satavahana.png",
+    "assets/battery-photo-top.jpg",
     "assets/blower_assembly.glb",
-    "assets/icon-192.png",
+    "assets/logo-satavahana.png",
+    "assets/pump_set.glb",
     "assets/logo-enc.png",
-    "assets/pump_set.glb"
+    "assets/icon-192.png"
   ],
-  "service_worker_cache": "battery-3d-efedb3f98ac624e3",
+  "service_worker_cache": "battery-3d-953b7e17b094587c",
   "cached_assets": 880,
   "no_external_runtime_dependencies": true
 }

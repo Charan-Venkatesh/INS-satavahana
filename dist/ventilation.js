@@ -844,6 +844,21 @@ const alarmEl = document.createElement('div'); alarmEl.id = 'h2-alarm'; alarmEl.
 let warnTimer = 0;
 function notify(msg, info = false) { warnEl.textContent = msg; warnEl.className = info ? 'info' : ''; warnEl.style.opacity = '1'; clearTimeout(warnTimer); warnTimer = setTimeout(() => { warnEl.style.opacity = '0'; }, info ? 2200 : 4000); }
 const warn = msg => notify(msg);
+const lockEl = document.createElement('div'); lockEl.id = 'lock-warning'; lockEl.setAttribute('role', 'alert'); lockEl.hidden = true; circuit.append(lockEl);
+{ const st = document.createElement('style'); st.textContent = `#lock-warning{position:absolute;left:50%;top:clamp(14px,2.2%,40px);transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:.8em;width:max-content;max-width:min(92%,46em);padding:.8em 1.2em;border-radius:14px;background:#fff;border:2px solid #d3281f;border-left-width:10px;color:#7d130d;font:700 clamp(15px,calc(1.25cqw),calc(24px*var(--ui,1)))/1.35 Arial,sans-serif;box-shadow:0 12px 34px #7d130d40;animation:lockIn .25s ease-out;pointer-events:none}
+#lock-warning[hidden]{display:none}#lock-warning b{display:block;font-size:1.1em;color:#d3281f}#lock-warning i{font-style:normal;font-size:1.9em;line-height:1}
+.fan-options button.locked{color:#8a95a3;background:#eceff3;border-style:dashed}.fan-options button.locked::after{content:' 🔒';font-size:.85em}
+@keyframes lockIn{from{opacity:0;transform:translate(-50%,-14px)}}`; document.head.append(st); }
+let lockTimer = 0;
+const lockHide = () => { clearTimeout(lockTimer); lockEl.hidden = true; };
+function lockShow(title, text) { lockEl.innerHTML = '<i>⚠</i><span><b>' + title + '</b>' + text + '</span>'; lockEl.hidden = true; void lockEl.offsetWidth; lockEl.hidden = false; clearTimeout(lockTimer); lockTimer = setTimeout(lockHide, 6000); }
+const otherBlower = id => id === 'b1' ? 'b2' : id === 'b2' ? 'b1' : '';
+const interlocked = id => interlocking && !!otherBlower(id) && !S.on[id] && S.on[otherBlower(id)];
+function lockWarn(id) {
+  const a = parts.get(id).title, b = parts.get(otherBlower(id)).title;
+  lockShow(a + ' cannot start', 'Interlocking is ON and ' + b + ' is running. Stop ' + b + ' first.');
+  warn('⚠ Interlocking is ON. ' + b + ' is running, so ' + a + ' cannot start. Stop ' + b + ' first.');
+}
 
 // ---------------------------------------------------------------- operating rules
 const NAMES = { v58: '58', v123: '123', v122: '122', v134: '134', v109: '109', v110: '110', v114: '114', v117: '117', vin: '118' };
@@ -896,7 +911,9 @@ function tap(id) {
     if (p.wheel) p.wheelTarget = store[p.key] ? p.openAngle : p.closedAngle; if (p.blade) p.bladeTarget = store[p.key] ? 0 : Math.PI / 2;
   } else if (p.type === 'blower') {
     if (!S.on[p.key] && !mode) { const m = missingFor(p.key); if (m.length) { warn('⚠ ' + p.title + ' cannot start — open ' + m.join(', ') + ' first.'); return; } }
-    S.on[p.key] = !S.on[p.key];
+    // Client, 26 Dec 2026: with the Interlocking switch ON only one of blowers 1 and 2 can run; the other is held off with a warning.
+    if (interlocked(id)) { lockWarn(id); return; }
+    S.on[p.key] = !S.on[p.key]; if (id === 'b1' || id === 'b2') lockHide();
     if (id === 'b1' || id === 'b2' || (mode === 3 && fanIds().includes(id))) { if (S.on[id]) blowerEnabled = true; syncControls(); }
     if (S.on[id] && mode === 3 && (id === 'aiu' || id === 'exb')) {                    // say what still stops the air
       const m = id === 'aiu' ? (S.open.kl ? [] : ['the KLINKET at the top']) : [['v123', '123'], ['v58', 'the Exhaust Klinket 58'], ['vexA', 'the exhaust blower inlet valve'], ['vexB', 'the exhaust blower outlet valve']].filter(v => !S.open[v[0]]).map(v => v[1]);
@@ -937,7 +954,7 @@ function allOff() {
 
   pitReading = 0;
   blowerEnabled = interlocking = coolerWater = false;
-  interlockSelection.b1 = interlockSelection.b2 = false;
+  lockHide();
   for (const k in S.open) S.open[k] = false; for (const k in S.flap) S.flap[k] = false; for (const k in S.on) S.on[k] = false; for (const k in S.burn) S.burn[k] = false;
   for (const p of parts.values()) { if (p.wheel) p.wheelTarget = p.closedAngle; if (p.blade) p.bladeTarget = Math.PI / 2; }
 }
@@ -1097,7 +1114,6 @@ for (const [id, n, x, y] of PORTS) {
 const heater = newHeater();
 let burnerT = 0, heating = false, burnerState = 'Off';
 let mode = 0, blowerEnabled = false, coolerWater = false, interlocking = false;
-const interlockSelection = { b1: false, b2: false };
 function blowerOptions(id, label) {
   return `<div class="fan-options" id="${id}" role="group" aria-label="${label}" hidden>
     <button type="button" data-fan="b1">Blower 1</button>
@@ -1178,11 +1194,11 @@ function updateHeater(dt) {
 // Client, 26 Dec 2026: the cooler is switched in the side panel, under Blowers. ON: water runs through it and the burner
 // temperature falls; OFF: no water, the temperature rises.
 lockSwitch.onclick = () => {
-  interlocking = !interlocking;
-  if (!interlocking) interlockSelection.b1 = interlockSelection.b2 = false;
+  if (!interlocking && S.on.b1 && S.on.b2) { lockShow('Interlocking cannot switch ON', 'Both blowers are running. Stop one of them first.'); return; }
+  interlocking = !interlocking; lockHide();
   syncControls();
 };
-for (const b of lockOptions.children) b.onclick = () => { const id = b.dataset.fan; interlockSelection[id] = !interlockSelection[id]; syncControls(); };
+for (const b of lockOptions.children) b.onclick = () => { const id = b.dataset.fan; tapAt[id] = -Infinity; parts.get(id).button.click(); };   // the same blowers, held to one at a time
 coolerSwitch.onclick = () => { coolerWater = !coolerWater; syncControls();
   notify(coolerWater ? 'Cooler ON — water flows through it, the burner temperature comes down' : 'Cooler OFF — no water in it, the burner temperature goes up', true); };
 { const st = document.createElement('style'); st.textContent = `body.vent-m3 .vent-controls .interlock{display:none}body.vent-m3:not(.vent-compact) .vent-controls{top:auto;bottom:clamp(14px,2.4vh,calc(30px*var(--ui,1)));transform:none;gap:6px}body.vent-m3:not(.vent-compact) .vent-controls section{padding:3px 5px}.nametag.ext{display:none}body.vent-ext .nametag.ext{display:block}body.vent-ext:not(.vent-m3) .nametag.m3-only{display:none}
@@ -1202,10 +1218,11 @@ function syncControls() {
   lockSwitch.setAttribute('aria-checked', String(interlocking));
   lockSwitch.querySelector('span').textContent = interlocking ? 'ON' : 'OFF';
   lockOptions.hidden = !interlocking;
-  for (const b of lockOptions.children) b.setAttribute('aria-pressed', String(interlockSelection[b.dataset.fan]));
+  for (const b of lockOptions.children) b.setAttribute('aria-pressed', String(S.on[b.dataset.fan]));
   showFanOptions();
   fanOptions.hidden = !blowerEnabled;
   for (const b of fanOptions.children) b.setAttribute('aria-pressed', String(S.on[b.dataset.fan]));
+  for (const b of [...fanOptions.children, ...lockOptions.children]) b.classList.toggle('locked', interlocked(b.dataset.fan));
 }
 blowerSwitch.onclick = () => {
   blowerEnabled = !blowerEnabled;

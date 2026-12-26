@@ -1261,7 +1261,7 @@ function syncControls() {
   updatePitMeter(0);
   updateHeater(0);
   blowerSwitch.disabled = !S.running;
-  const blowersOn = mode === 4 ? S.on.aiu : blowerEnabled;
+  const blowersOn = mode === 4 ? S.on.std : blowerEnabled;
   blowerSwitch.setAttribute('aria-checked', String(blowersOn));
   blowerSwitch.querySelector('span').textContent = blowersOn ? 'ON' : 'OFF';
   coolerSwitch.disabled = !S.running;
@@ -1275,10 +1275,10 @@ function syncControls() {
   for (const b of fanOptions.children) b.setAttribute('aria-pressed', String(S.on[b.dataset.fan]));
 }
 blowerSwitch.onclick = () => {
-  if (mode === 4) {                                            // the document: Mode 4 starts the blower of the Air Induction Unit
-    tapAt.aiu = -Infinity; parts.get('aiu').button.click(); syncControls();
-    const shut = [['vin', '118'], ['v123', '123'], ['kl', 'the Klinket']].filter(v => !S.open[v[0]]).map(v => v[1]);
-    if (S.on.aiu && shut.length) lockShow('The blower is running', 'Open ' + shut.join(', ') + ' to let the air through.'); else lockHide();
+  if (mode === 4) {                                            // the switch runs Standard Blower 127 and says what still stops its air
+    tapAt.std = -Infinity; parts.get('std').button.click(); syncControls();
+    const shut = [['vin', '118'], ['v123', '123'], ['v58', 'the Exhaust Klinket 58'], ['v128', '128'], ['v125', '125']].filter(v => !S.open[v[0]]).map(v => v[1]);
+    if (S.on.std && shut.length) lockShow('Standard blower is running', 'Open ' + shut.join(', ') + ' to let the air through.'); else lockHide();
     return;
   }
   blowerEnabled = !blowerEnabled;
@@ -1385,7 +1385,7 @@ const MODE1 = [
 ];
 // Mode 3: the client's photo of 26 Dec 2026 ("mode3 should be like this") overrides the document's 128, 125 and 127 for this mode:
 // 118, 123 and 103 open with the mode, then Klinket 58, the exhaust blower's two valves, the Klinket, the Supply and the Exhaust blower.
-// Mode 4 (requirements document): 118, 123, the Klinket, then the blower of the Air Induction Unit. 126 is not used in either.
+// Mode 4: the client's photo of 26 Dec 2026 ("mode-4"): 118, 123, Klinket 58, 128, 125, then Standard Blower 127. 126 is not used in either.
 const MODE3 = [
   ['Open 118, 123 and 103 (done when the mode is chosen)', () => S.open.vin && S.open.v123 && (S.flap.a || S.flap.b), () => !S.open.vin ? ['vin'] : !S.open.v123 ? ['v123'] : ['fa', 'fb']],
   ['Open the Klinket 58', () => S.open.v58, ['v58']],
@@ -1393,10 +1393,13 @@ const MODE3 = [
   ['Open the Klinket', () => S.open.kl, ['kl']],
   ['Start the Supply Blower', () => S.on.aiu, ['aiu']], ['Start the Exhaust Blower', () => S.on.exb, ['exb']]
 ];
-const MODE4 = [['Open 118', () => S.open.vin, ['vin']], ['Open 123', () => S.open.v123, ['v123']], ['Open the Klinket', () => S.open.kl, ['kl']], ['Start the Air Induction Unit blower', () => S.on.aiu, ['aiu']]];
+const MODE4 = [
+  ['Open 118', () => S.open.vin, ['vin']], ['Open 123', () => S.open.v123, ['v123']], ['Open the Klinket 58', () => S.open.v58, ['v58']],
+  ['Open 128', () => S.open.v128, ['v128']], ['Open 125', () => S.open.v125, ['v125']], ['Start the Standard Blower 127', () => S.on.std, ['std']]
+];
 const MODES = {
-  3: { name: 'Supply & exhaust', title: 'Mode 3 · Ventilation of battery by supply and exhaust blower', steps: MODE3, note: 'In the tubes, 250 litres per minute. At the outlet, 50 litres per minute' },
-  4: { name: 'Standard blower', title: 'Mode 4 · Ventilation of battery by standard blower', steps: MODE4 },
+  3: { name: 'Supply & exhaust', title: 'Mode 3 · Ventilation of battery by supply and exhaust blower', steps: MODE3 },
+  4: { name: 'Standard blower', title: 'Mode 4 · Ventilation of battery by standard blower', steps: MODE4, note: 'In the tubes, 250 litres per minute. At the outlet, 50 litres per minute' },
   1: { name: 'Closed cycle', title: 'Mode 1 · Ventilation of battery (closed cycle)', steps: MODE1 },
   2: { name: 'Into compt', title: 'Mode 2 · Ventilation of battery into compartment', steps: [...MODE1, ['Open 118 — air from outside', () => S.open.vin, ['vin']]] },
   5: { name: 'Mixed Regime', title: 'Mode 5 · Ventilation of battery during urgent dive (Mixed Regime)', steps: [...MODE1, ['Open 134', () => S.open.v134, ['v134']], ['Start the galley blower', () => S.on.bg, ['bg']]] }
@@ -1464,7 +1467,7 @@ function checkStep(id, wasOn) {
   if (bad) warn('⚠ ' + bad);
   else if (!wasOn && !want.includes(id) && !st.slice(0, i).some(s => (typeof s[2] === 'function' ? s[2]() : s[2]).includes(id))) warn('⚠ Wrong step — next: ' + st[i][0]);
 }
-const USES = { 3: ['fa', 'fb', 'vin', 'v123', 'v58', 'vexA', 'vexB', 'kl'], 4: ['vin', 'v123'], 1: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122'], 2: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'vin'], 5: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'v134'] };
+const USES = { 3: ['fa', 'fb', 'vin', 'v123', 'v58', 'vexA', 'vexB', 'kl'], 4: ['vin', 'v123', 'v58', 'v128', 'v125'], 1: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122'], 2: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'vin'], 5: ['fa', 'fb', 'v109', 'v110', 'v114', 'v117', 'v122', 'v134'] };
 const modeBar = document.createElement('div'); modeBar.className = 'mode-bar'; modeBar.setAttribute('role', 'toolbar'); modeBar.setAttribute('aria-label', 'Ventilation mode');
 modeBar.innerHTML = '<div class="ml">VENTILATION<br>MODE</div><div class="seg">' + [[1, 'Closed cycle'], [2, 'Into compartment'], [3, 'Supply & exhaust'], [4, 'Standard blower'], [5, 'Mixed Regime']].map(([k, n]) => '<button type="button" data-m="' + k + '"' + (MODES[k] ? '' : ' class="soon"') + '><b>' + k + '</b><span>Mode ' + k + '<small>' + n + '</small></span></button>').join('') + '</div>';
 const MB_AT = { normal: [-40, 775], ext: [2085, 820] }, modeAnchor = pin(modeBar, ...MB_AT.normal);
@@ -1753,7 +1756,7 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
     b1: 'The blower draws the hydrogen-laden air out of the battery pit. Run only one blower.', b2: 'The blower draws the hydrogen-laden air out of the battery pit. Run only one blower.',
     v122: 'Valve 122 leads the pit air to the filter, which cleans it before the H2 burners burn off the hydrogen.',
     vin: 'Valve 118 lets fresh air in from outside.', v134: 'In an urgent dive, valve 134 and the galley blower take the battery air away quickly.', bg: 'The galley blower helps move the air during an urgent dive.',
-    std: 'The Standard Blower draws the air out of the battery pit and sends it overboard.', get aiu() { return mode === 3 ? 'The Supply Blower draws in fresh air and sends it through the cooler and the Klinket into the third compartment.' : 'The Air Induction Unit blower brings the air in for Mode 4.'; },
+    std: 'The Standard Blower draws the air out of the battery pit and sends it overboard.', aiu: 'The Supply Blower draws in fresh air and sends it through the cooler and the Klinket into the third compartment.', v128: 'Valve 128 leads the pit air to the Standard Blower.', v125: 'Valve 125 lets the air from the Standard Blower go overboard.',
     v123: 'Valve 123 lets the pit air out into the exhaust line.', v58: 'The Klinket 58 lets the pit air pass into the engine room line.', kl: 'The Klinket lets the fresh air from the blower pass into the compartment line.', exb: 'The Exhaust Blower draws the air out of the battery pit and sends it overboard.', vexA: 'This valve lets the pit air into the Exhaust Blower.', vexB: 'This valve lets the air from the Exhaust Blower go overboard.'
   };
   const BTN = new Map([...parts.values()].map(p => [p.button, p.id]));
@@ -1762,7 +1765,7 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
     circuit: 'Circuit 2 · Battery ventilation systems',
     get intro() {                                              // Modes 3 and 4 do not use the burners
       return mode === 3 ? 'This mode draws the air and its hydrogen out of the battery pit with the Exhaust Blower, while the Supply Blower sends in fresh air. Valves 118, 123 and 103 are already open.'
-        : mode === 4 ? 'This mode ventilates the battery pit with the blower of the Air Induction Unit. The H2 burners are not used in this mode.'
+        : mode === 4 ? 'This mode draws the air and its hydrogen out of the battery pit with the Standard Blower. The H2 burners are not used in this mode.'
         : 'This circuit draws the air out of the battery pit to remove the hydrogen the cells give off, and burns the hydrogen in the H2 burners.';
     },
     current() {

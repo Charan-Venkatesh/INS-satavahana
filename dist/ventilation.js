@@ -767,10 +767,10 @@ valve('v128', 40, V128_Y, true, 'Valve 128', 'right');
 valve('v125', -260, 430, true, 'Valve 125', 'left');
 valve('v124', -325, LOW, false, 'Valve 124', 'top');
 valve('v126', -160, LOW + 95, true, 'Valve 126', 'right');
-blower('exb', -110, TOP, 105, 'Exhaust Blower', tagged('ext', ([fx, fy, fh], [ax, ay, ah]) => {
+blower('exb', -110, TOP, 140, 'Exhaust Blower', tagged('ext', ([fx, fy, fh], [ax, ay, ah]) => {
   pipe('exb', 'vexB', 'exq', [[fx, fy, fh], [fx, OUT_Y, ah], [-205, OUT_Y]], 'dirty');
 }), true);
-blower('std', -60, SUC, 105, 'Standard Blower 127', tagged('ext', ([fx, fy, fh], [ax, ay, ah]) => {
+blower('std', -60, SUC, 140, 'Standard Blower 127', tagged('ext', ([fx, fy, fh], [ax, ay, ah]) => {
   pipe('std', 'T6', 'm3', [[fx, fy, fh], [fx, LOW, ah], [-160, LOW]], 'dirty');
 }), true);;
 plume(-322, 185, -1, -.18, outletFlow); arrow(-345, 185, 'l', 'dirty', outletFlow, 1); arrow(235, SUC, 'l', 'room', 'co2', 1);
@@ -939,7 +939,7 @@ function tap(id) {
     S.burn[p.key] = !S.burn[p.key];
     syncControls();
     const q = p.key === 'a' ? flows.qa : flows.qb;
-    if (S.burn[p.key] && q <= 0) { warn('⚠ ' + p.title + ' is ON but has no air — open 122 and its FLAP 103, and run a blower.'); return; }
+    if (S.burn[p.key] && q <= 0 && !S.on.b1 && !S.on.b2) { lockShow(p.title + ' is ON but not heating', 'No blower is running. Start a blower.'); warn('⚠ ' + p.title + ' is ON but has no air — open 122 and its FLAP 103, and run a blower.'); return; }
   }
   notify(p.title + ' · ' + stateWord(p), true);
   setTimeout(() => checkStep(id, wasOn), 0);
@@ -1154,12 +1154,13 @@ controls.innerHTML = `
   <section><button type="button" role="switch" data-switch="blowers" aria-controls="blower-options">Blowers<span></span></button>
     ${blowerOptions('blower-options', 'Blower controls')}
   </section>
+  <section class="burners" hidden><button type="button" role="switch" data-switch="burners">Burners<span></span></button></section>
   <section><button type="button" role="switch" data-switch="cooler">Cooler<span></span></button></section>
   <section class="interlock"><button type="button" role="switch" data-switch="interlock" aria-controls="interlock-options">Interlocking switch<span></span></button>
     ${blowerOptions('interlock-options', 'Interlocking selections')}
   </section>`;
 circuit.append(controls);
-const blowerSwitch = controls.querySelector('[role=switch]'), coolerSwitch = controls.querySelector('[data-switch=cooler]'), lockSwitch = controls.querySelector('[data-switch=interlock]'), [fanOptions, lockOptions] = controls.querySelectorAll('.fan-options');
+const blowerSwitch = controls.querySelector('[role=switch]'), burnerSwitch = controls.querySelector('[data-switch=burners]'), coolerSwitch = controls.querySelector('[data-switch=cooler]'), lockSwitch = controls.querySelector('[data-switch=interlock]'), [fanOptions, lockOptions] = controls.querySelectorAll('.fan-options');
 
 // Display-only simulation. Use the cell preview's nominal pressure per full-speed blower.
 const pitMeter = document.createElement('div');
@@ -1212,15 +1213,34 @@ const airLit = { a: false, b: false };
 function updateHeater(dt) {
   for (const [k, q] of [['a', flows.qa], ['b', flows.qb]]) { const air = S.running && q > 0; if (air && !airLit[k]) S.burn[k] = true; airLit[k] = air; }
   if (burnersHeld() && (S.burn.a || S.burn.b)) { S.burn.a = S.burn.b = false; if (S.running) lockShow('Burners switched OFF', 'Interlocking is ON and no blower is running.'); }
-  const armed = (S.burn.a && flows.qa > 0) || (S.burn.b && flows.qb > 0);
-  const wasCooling = heater.cooling, reading = stepHeater(heater, { running: S.running, air: flows.qa + flows.qb > 0 && pipes.some(p => (p.from === 'h1' || p.from === 'h2') && p.fill > 0), armed, water: coolerWater }, dt);
+  // Client, 26 Dec 2026: the blower alone decides. With blower 1 or 2 running a burner that is switched ON heats, even with a valve still shut.
+  const fan = S.on.b1 || S.on.b2, moving = flows.qa + flows.qb > 0;
+  const armed = (S.burn.a && (flows.qa > 0 || fan)) || (S.burn.b && (flows.qb > 0 || fan));
+  const wasCooling = heater.cooling, reading = stepHeater(heater, { running: S.running, air: moving ? pipes.some(p => (p.from === 'h1' || p.from === 'h2') && p.fill > 0) : fan && armed, armed, water: coolerWater }, dt);
   heating = reading.heating;
   if (reading.cutoff) notify('🔥 Burner reached 70 °C — switched OFF. Switch the Cooler ON to bring it down.', true);
   else if (wasCooling && !heater.cooling && armed) notify('🔥 Burner back at 40 °C — switched ON automatically', true);
-  burnerState = reading.state;
+  burnerState = reading.state; showBurnerSwitch();
   if (burnerT === reading.temperature) return;
   burnerT = reading.temperature;
 }
+// Client, 26 Dec 2026: a Burners switch in Modes 1, 2 and 5. It works both burners and follows the Interlocking switch.
+let burnerShown = '';
+function showBurnerSwitch() {
+  const on = burnerEnabled() && !heater.cooling, key = [mode, S.running, on].join();
+  if (key === burnerShown) return; burnerShown = key;
+  burnerSwitch.closest('section').hidden = ![1, 2, 5].includes(mode);
+  burnerSwitch.disabled = !S.running;
+  burnerSwitch.setAttribute('aria-checked', String(on));
+  burnerSwitch.querySelector('span').textContent = on ? 'ON' : 'OFF';
+}
+burnerSwitch.onclick = () => {
+  if (heater.cooling) { lockShow('Burners are cut off at 70 °C', coolerWater ? 'They switch ON again at 40 °C.' : 'Switch the Cooler ON. They switch ON again at 40 °C.'); return; }
+  if (burnersHeld()) { lockShow('Burners cannot switch ON', 'Interlocking is ON and no blower is running. Start a blower first.'); return; }
+  S.burn.a = S.burn.b = !burnerEnabled(); syncControls();
+  if (S.burn.a && !S.on.b1 && !S.on.b2) lockShow('Burners are ON but not heating', 'No blower is running. Start a blower.'); else lockHide();
+  notify('Burners · ' + (S.burn.a ? 'ON' : 'OFF'), true);
+};
 // Client, 26 Dec 2026: the cooler is switched in the side panel, under Blowers. ON: water runs through it and the burner
 // temperature falls; OFF: no water, the temperature rises.
 lockSwitch.onclick = () => {
@@ -1231,7 +1251,7 @@ lockSwitch.onclick = () => {
 for (const b of lockOptions.children) b.onclick = () => { const id = b.dataset.fan; tapAt[id] = -Infinity; parts.get(id).button.click(); };   // the same blowers, held to one at a time
 coolerSwitch.onclick = () => { coolerWater = !coolerWater; syncControls();
   notify(coolerWater ? 'Cooler ON — water flows through it, the burner temperature comes down' : 'Cooler OFF — no water in it, the burner temperature goes up', true); };
-{ const st = document.createElement('style'); st.textContent = `body.vent-m3 .vent-controls .interlock,body.vent-m4 .vent-controls section:not(:first-child){display:none}body:is(.vent-m3,.vent-m4):not(.vent-compact) .vent-controls{top:auto;bottom:clamp(14px,2.4vh,calc(30px*var(--ui,1)));transform:none;gap:6px}body.vent-m3:not(.vent-compact) .vent-controls section{padding:3px 5px}.nametag.ext{display:none}body.vent-ext .nametag.ext{display:block}body.vent-ext:not(.vent-m3) .nametag.m3-only{display:none}
+{ const st = document.createElement('style'); st.textContent = `body .vent-controls section[hidden],body.vent-m3 .vent-controls .interlock,body.vent-m4 .vent-controls section:not(:first-child){display:none}body:is(.vent-m3,.vent-m4):not(.vent-compact) .vent-controls{top:auto;bottom:clamp(14px,2.4vh,calc(30px*var(--ui,1)));transform:none;gap:6px}body.vent-m3:not(.vent-compact) .vent-controls section{padding:3px 5px}.nametag.ext{display:none}body.vent-ext .nametag.ext{display:block}body.vent-ext:not(.vent-m3) .nametag.m3-only{display:none}
 body.vent-ext.vent-compact .nametag.main,body.vent-ext.vent-compact .vinfo.main{display:none!important}`; document.head.append(st); }
 window.__pipes = () => pipes.map(p => [p.from, p.to, p.reached, +p.fill.toFixed(2)]);
 let simClock = 0;   // simulation clock (s); 1x, or the Training speed (demoSpeed)

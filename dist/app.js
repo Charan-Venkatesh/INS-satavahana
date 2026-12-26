@@ -1031,16 +1031,22 @@ addEventListener('pageshow',e=>{if(e.persisted)location.reload()});   // coming 
 // ---------------------------------------------------------------- Cherry, the trainer chat (Learning / Training)
 {
   const SIDE={port:'PORT',stbd:'STBD'},btn=id=>document.querySelector('#labels .part-button[data-part="'+id+'"]');
+  const SAY={                                                 // each step's words, shared by the steps and by ahead()
+    start:['Press Start to switch the agitation air supply on.','The branch shut-off valves are opened separately.'],
+    shutoff:S=>['Tap the '+S+' shut-off valve. Its wheel turns, and the auto reducer and filter come on with it.','The shut-off valve lets the air into the '+S+' branch. The auto reducer brings the 45 kg/cm² supply down to 0.45 kg/cm², and the filter cleans the air.'],
+    hand:S=>['Tap the '+S+' hand reducer, a few times, until it reads 0.13 to 0.16 kg/cm² and turns green.','The hand reducer sets the final agitation pressure. 0.13 to 0.16 kg/cm² gently bubbles the air through the cells without forcing out electrolyte.'],
+    done:'Both branches are agitating: air at 0.13 to 0.16 kg/cm² bubbles through the PORT and STBD cells. The PG gauges show the line pressure.'};
   initCoach({
     circuit:'Circuit 1 · Battery Agitation system',
     intro:'This circuit bubbles low-pressure air through the battery cells to mix the electrolyte, so the acid does not settle in layers.',
     current(){
-      if(!flowing)return{text:'Press Start to switch the agitation air supply on.',ids:['start'],done:false,why:'The branch shut-off valves are opened separately.'};
+      if(!flowing)return{text:SAY.start[0],ids:['start'],done:false,why:SAY.start[1]};
       for(const side of ['port','stbd']){const b=branches[side],S=SIDE[side];
-       if(!b.open)return{text:'Tap the '+S+' shut-off valve. Its wheel turns, and the auto reducer and filter come on with it.',ids:[side+'-shutoff'],done:false,why:'The shut-off valve lets the air into the '+S+' branch. The auto reducer brings the 45 kg/cm² supply down to 0.45 kg/cm², and the filter cleans the air.'};
-       if(!handInBand(side)&&b.value<HAND_LO)return{text:'Tap the '+S+' hand reducer, a few times, until it reads 0.13 to 0.16 kg/cm² and turns green.',ids:[side+'-hand'],done:false,why:'The hand reducer sets the final agitation pressure. 0.13 to 0.16 kg/cm² gently bubbles the air through the cells without forcing out electrolyte.'}}
-      return{text:'Both branches are agitating: air at 0.13 to 0.16 kg/cm² bubbles through the PORT and STBD cells. The PG gauges show the line pressure.',ids:[],done:true};
+       if(!b.open)return{text:SAY.shutoff(S)[0],ids:[side+'-shutoff'],done:false,why:SAY.shutoff(S)[1]};
+       if(!handInBand(side)&&b.value<HAND_LO)return{text:SAY.hand(S)[0],ids:[side+'-hand'],done:false,why:SAY.hand(S)[1]}}
+      return{text:SAY.done,ids:[],done:true};
     },
+    ahead(){return[...SAY.start,...Object.values(SIDE).flatMap(S=>[...SAY.shutoff(S),...SAY.hand(S)]),SAY.done,...this.explain.flatMap(e=>[e.text,e.why||''])]},   // everything Training will say
     wrong(){for(const side of ['port','stbd'])if(branches[side].value>HAND_HI+.001&&!handHold[side])return'The '+SIDE[side]+' hand reducer is above 0.16 kg/cm². Press Reset on its card and set it again to 0.13 to 0.16.';
       if(pitPressure>SAFETY_SET+1e-9)return'The pit pressure is above 0.2 kg/cm². The safety valves are taking in the extra air from the pit. Lower the pit pressure below 0.2.';
       for(const side of ['port','stbd']){const v=branches[side].value;if(v>0&&v<HAND_LO-.001&&!handHold[side])return'The '+SIDE[side]+' hand reducer reads only '+v.toFixed(2)+' kg/cm². That is below 0.13 to 0.16. Tap it again to raise it.'}   // client: too low is shown in red too

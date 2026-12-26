@@ -339,6 +339,10 @@ export function initCoach(A) {
     if (k === 'learn') startLearning(was === 'train'); else startTraining();
   }
 
+  // Client, 26 Dec 2026: choosing another ventilation mode starts a new session; the chat, voice and steps of the old one go
+  window.addEventListener('ins-new-session', () => {
+    if (!mode) return; const k = mode; stopTraining(true); clearTimeout(idleT); clearTimeout(pending); point(null); mode = ''; hush(); lastMode = ''; progress(null); prog.classList.remove('on'); setMode(k);
+  });
   // ---- learning: guide, then judge every tap
   let slips = 0, t0 = 0, idleT = 0, idleN = 0;
   function idle() {

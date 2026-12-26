@@ -237,13 +237,26 @@ export function initCoach(A) {
   const cleanText = text => text.replace(SYM, '').replace(/kg\/cm²/g, 'kilograms per square centimetre').replace(/°C/g, ' degrees').replace(/→/g, ' then ').replace(/ · /g, '. ');
   const sentences = t => t.split(/(?<=[.!?:])\s+|\n+/).map(x => x.trim()).filter(x => /[a-z0-9]/i.test(x));
   function clipSource(file) {
-    return embeddedVoice ? embeddedVoice.files[file] : VDIR + file + '?v=teacher3';
+    return embeddedVoice ? embeddedVoice.files[file] : VDIR + file + '?v=teacher4';
   }
+  // Client, 26 Dec 2026: "there is latency in voice". Each sentence is downloaded before it is needed and played from
+  // memory, so one follows the other without waiting for the network.
+  const ready = new Map();                                 // file -> promise of a playable address
+  function loadClip(file) {
+    if (embeddedVoice) return Promise.resolve(clipSource(file));
+    if (!ready.has(file)) ready.set(file, fetch(clipSource(file)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => URL.createObjectURL(b.type.startsWith('audio') ? b : new Blob([b], { type: 'audio/mp4' }))).catch(() => { ready.delete(file); return clipSource(file); }));
+    return ready.get(file);
+  }
+  const preload = (...texts) => clipsReady.then(() => { for (const t of texts) if (t) for (const l of sentences(cleanText(tidy(t)))) { const f = clips[norm(l)]; if (f) loadClip(f); } });
+  preload('Let me show you how this is done.');
+  const wake = () => preload('Let me show you how this is done.', A.intro, 'Watch the circuit as I go.', 'Let us begin.', ...LINES.lead, A.tour?.[0]?.say, A.tour?.[0]?.steps[0]?.text, A.tour?.[0]?.steps[0]?.why);
   function playClip(file, my) {
     return new Promise(res => {
       const a = audio = new Audio(); a.defaultPlaybackRate = a.playbackRate = voiceRate();
-      const play = () => {
-        a.src = clipSource(file);
+      const play = async () => {
+        const src = await Promise.race([loadClip(file), wait(3000).then(() => clipSource(file))]);   // very slow link: stream it instead of waiting
+        if (my !== talkId) return done(true);
+        a.src = src;
         a.play().catch(error => { if (error.name !== 'AbortError') done(false); });
       };
       const done = ok => {
@@ -273,6 +286,7 @@ export function initCoach(A) {
     await clipsReady;
     await wait(60);   // Chrome can drop speech that is started right after cancel()
     if (my !== talkId) return;
+    preload(...lines);
     talking = true; status();
     for (let i = 0; i < lines.length; i++) {
       if (my !== talkId || !voice) break;
@@ -282,7 +296,7 @@ export function initCoach(A) {
       // Client, 22 Dec 2026: only SHIVAI's recorded (Maya 2 Ahana) voice is used. A sentence without a clip is
       // shown and given a quiet reading pause; the browser's own computer voice is never used.
       if (!(f && await playClip(f, my) !== false)) await pace(Math.min(6000, 900 + lines[i].length * 55));
-      if (i < lines.length - 1) await pace(330);              // a breath between sentences, like a person
+      if (i < lines.length - 1) await pace(140);              // a breath between sentences, like a person
     }
     if (my === talkId) { onLine?.(lines.length); talking = false; status(); if (marks) { el.classList.remove('live'); liveEl = null; } }
   }
@@ -304,7 +318,7 @@ export function initCoach(A) {
   const setOpen = open => { if (!open) { point(null); clearTimeout(idleT); } box.classList.toggle('open', open); document.body.classList.toggle('cherry-open', open); showSpeed(); fitTop(); dispatchEvent(new Event('resize')); };
   // Client, 25 Dec 2026: SHIVAI first asks Learning or Training, every time it is opened; the chat opens for the one chosen.
   let lastMode = '';
-  bubble.onclick = () => { hush(); mode = ''; log.innerHTML = ''; box.classList.add('choosing'); setOpen(true); status(); };
+  bubble.onclick = () => { hush(); mode = ''; log.innerHTML = ''; box.classList.add('choosing'); setOpen(true); status(); wake(); };
   box.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { delete voiceChoice.train; box.classList.remove('choosing'); setMode(b.dataset.pick); });
   $('.ch-x').onclick = () => { stopTraining(true); hush(); mode = ''; setOpen(false); };
   box.querySelectorAll('.ch-modes button').forEach(b => b.onclick = () => setMode(b.dataset.k));
@@ -408,19 +422,19 @@ export function initCoach(A) {
         await say('ok', 'Running', s.text); if (cancelled()) return;
         for (const e of A.explain || []) {                    // after the procedure: what the trainee is looking at (e.g. the battery pit)
           while (paused && !cancelled()) await wait(200); if (cancelled()) return;
-          point(e.show || null); let did = false; await say('step', e.chip || 'Explained', e.text, e.why || '', i => { if (i >= 1 && !did && e.do) { did = true; e.do(); } }); if (cancelled()) return; if (!did && e.do) e.do(); await pace(400);
+          point(e.show || null); let did = false; await say('step', e.chip || 'Explained', e.text, e.why || '', i => { if (i >= 1 && !did && e.do) { did = true; e.do(); } }); if (cancelled()) return; if (!did && e.do) e.do(); await pace(200);
         }
         point(null); await say('ok', 'Complete', 'That is the complete procedure.', 'Now switch to Learning and try it yourself.'); break;
       }
       if (c.text === last) { if (++same > 10) { await say('bad', 'Stopped', 'I could not complete this step: ' + s.text); break; } }
       else {
         same = 0; last = c.text; progress(s);
-        let acted = false; const act = () => { if (acted || cancelled() || paused) return; acted = true; if (c.ids.length) A.perform(c.ids[0]); };
+        let acted = false, actedAt = 0; const act = () => { if (acted || cancelled() || paused) return; acted = true; actedAt = Date.now(); if (c.ids.length) A.perform(c.ids[0]); setTimeout(() => { if (cancelled()) return; const nx = A.current(); preload(stepOf(nx.text).text, nx.why); }, (A.settle || 0) + 100); };
         const lead = first ? 'Let us begin.' : pick('lead'); first = false; point(c.ids[0]);
         const nLead = sentences(cleanText(lead)).length;
         await say('step', badge(s), lead + ' ' + s.text, c.why || '', i => { if (i >= nLead + 1) act(); });   // done right after the instruction is said
         if (cancelled()) return; while (paused && !cancelled()) await wait(200); if (cancelled()) return;
-        act(); await tapPace(A.settle ? A.settle + 600 : 1000); if (cancelled()) return;
+        act(); await tapPace(Math.max(150, (A.settle ? A.settle + 600 : 1000) - (Date.now() - actedAt))); if (cancelled()) return;   // the part has mostly moved while the voice was explaining it
         continue;
       }
       if (!c.ids.length) { await tapPace(800); continue; }
@@ -440,13 +454,15 @@ export function initCoach(A) {
       for (const [ti, st] of sec.steps.entries()) {
         await hold(); if (cancelled()) return; n++;
         progress({ step: n, total }); point(st.show || st.ids?.[0] || null);
+        const nx = sec.steps[ti + 1] || A.tour[si + 1]?.steps[0]; preload(nx?.text, nx?.why, sec.steps[ti + 1] ? '' : A.tour[si + 1]?.say);
         const lead = ti === 0 ? 'Let us begin.' : pick('lead'), nLead = sentences(cleanText(lead)).length;
         let acted = false;
-        const act = async () => { if (acted || cancelled()) return; acted = true; for (const id of st.ids || []) { await hold(); if (cancelled()) return; point(id); A.perform(id); await tapPace(A.settle ? A.settle + 250 : 700); } };
+        const act = async () => { if (acted || cancelled()) return; acted = true; for (const id of st.ids || []) { await hold(); if (cancelled()) return; point(id); A.perform(id); await tapPace(st.ids.length > 4 ? 380 : A.settle ? A.settle + 250 : 700); }   // a long row of valves opens briskly, so the voice is not left waiting
+        };
         let doing = null;
         await say('step', 'Step ' + n + ' of ' + total, lead + ' ' + st.text, st.why || '', i => { if (i >= nLead + 1 && !doing) doing = act(); });
         if (cancelled()) return; await hold(); await (doing || act()); if (cancelled()) return;
-        await pace(500);
+        await pace(200);
       }
     }
     point(A.tourEnd?.show || null); progress(null, true);

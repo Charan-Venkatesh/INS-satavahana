@@ -831,6 +831,16 @@ for (const p of parts.values()) {
   const b = document.createElement('button'); b.className = 'part-button'; b.setAttribute('aria-label', p.title); b.dataset.part = p.id;
   b.addEventListener('click', () => tap(p.id)); labelsRoot.append(b); p.button = b;
 }
+// Touch areas are at least 44 px, so on a small screen neighbours overlap: a tap always works the one whose centre is nearest.
+circuit.addEventListener('click', e => {
+  const hit = e.isTrusted && e.detail && e.target.closest?.('.part-button, .vinfo'); if (!hit) return;
+  let best = hit, bd = Infinity;
+  for (const b of labelsRoot.querySelectorAll('.part-button, .vinfo')) {
+    const r = b.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2, d = Math.hypot(dx, dy);
+    if (r.width && Math.max(Math.abs(dx), Math.abs(dy)) <= Math.max(22, r.width / 2) && d < bd) { bd = d; best = b; }
+  }
+  if (best !== hit) { e.stopImmediatePropagation(); e.preventDefault(); best.click(); }
+}, true);
 // next-step guide: the water only moves while a pump runs, so the screen says what to do next until it does
 const guideEl = document.createElement('div'); guideEl.id = 'next-step'; guideEl.setAttribute('role', 'status'); circuit.append(guideEl);
 { const st = document.createElement('style'); st.textContent = '#next-step{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:19;max-width:92%;padding:12px 20px;border-radius:12px;background:#1f3a33ee;color:#fff;font:700 clamp(14px,1.1vw,calc(30px*var(--ui,1)))/1.35 system-ui;text-align:center;box-shadow:0 6px 24px #0005;pointer-events:none}#next-step.ok{background:#1f6f4aee}#next-step:empty{display:none}'; document.head.append(st); }
@@ -886,6 +896,7 @@ const TAG_SIDE = { v92: 'r', v91: 'r', v89: 'r', v98: 'd', v34: 'r', v36: 'r', v
 const numEls = [...parts.values()].filter(p => NUM(p.id)).map(p => { const e = document.createElement('div'); e.className = 'vnum' + (p.type === 'pump' ? ' pump' : ''); e.textContent = NUM(p.id); if (p.type !== 'pump') { e.style.pointerEvents = 'auto'; e.style.cursor = 'pointer'; e.addEventListener('click', () => p.button.click()); }   // tapping a valve's number works the same as tapping the valve
   labelsRoot.append(e); return { p, e }; });
 const runEls = ['p1', 'p2'].map(id => { const e = document.createElement('div'); e.className = 'vrun'; labelsRoot.append(e); return { p: parts.get(id), e }; });
+for (const { p, e } of [...numEls, ...runEls]) if (p.id === 'p2') e.style.marginLeft = 'calc(var(--num,13px)*-2.9)';   // left of the suction pipe, so valve 81 is in view and can be tapped
 { const st = document.createElement('style'); st.textContent = `.vnum{position:absolute;transform:translate(-50%,-50%);font:800 var(--num,13px)/1 Arial,sans-serif;color:#123a52;background:#ffffffee;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.45em;padding:.2em .42em .2em .36em;box-shadow:0 .15em .5em #12405e22;pointer-events:none;white-space:nowrap}
 .vnum.pump{font-size:calc(var(--num,13px)*1.15)}
 #labels .vnum:not(.pump){transform:translate(0,-100%)}

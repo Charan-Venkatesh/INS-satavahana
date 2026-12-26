@@ -257,13 +257,13 @@ function pipe(from, to, key, pts, air, { r = 13, curve = null } = {}) {
   pipes.push(p); return p;
 }
 function pipeUpdate(p, dt, q, color, px, now) {
-  const flowing = q > 1, target = p.fill > 0 ? (flowing ? 1 : .4) : 0;     // blocked air rests dimly against the closed part
+  const flowing = q > 1, filling = !flowing && p.fill > 0 && p.fill < 1, target = p.fill > 0 ? (flowing || filling ? 1 : .8) : 0;     // full strength while it travels; a little softer once it waits at a closed valve
   p.show += (target - p.show) * Math.min(1, dt * 4);
   const u = p.mat.uniforms; u.uAlpha.value = p.show; u.uReach.value = p.fill; u.uColor.value.copy(color);
-  u.uPhase.value += dt * (flowing ? .2 + 1 * Math.min(1.5, q / 600) : 0);
+  u.uPhase.value += dt * (flowing ? .2 + 1 * Math.min(1.5, q / 600) : filling ? .5 : .12);
   p.streams.visible = p.show > .01;
   const cu = p.coreMat.uniforms; cu.uAlpha.value = p.show; cu.uReach.value = p.fill; cu.uColor.value.copy(color); p.core.visible = p.streams.visible;   // the dark-blue flow, clear on large displays
-  cu.uPhase.value += dt * (flowing ? .5 + .9 * Math.min(1.5, q / 600) : 0);       // pulses travel with the flow; still when blocked
+  cu.uPhase.value += dt * (flowing ? .5 + .9 * Math.min(1.5, q / 600) : filling ? .8 : .15);       // pulses travel with the flow; still when blocked
   // bubbles ride the flow; where the air is blocked they drift slowly up to the closed part
   const b = p.bmat.uniforms; b.uAlpha.value = p.show; b.uScale.value = px; b.uColor.value.copy(color); p.bpts.visible = p.show > .01;
   if (flowing || p.fill > 0) {
@@ -811,6 +811,20 @@ function reach() {
     changed = false;
     for (const p of pipes) if (!p.reached && got.has(p.from) && passes(p.from)) { p.reached = true; changed = true; got.add(p.to); }
   }
+  // Client, 26 Dec 2026: the flow starts at the beginning when the first valve is opened and moves on as each next one
+  // opens. A pipe that only leads from an open end to a closed valve stays empty, so nothing shows in the middle.
+  const past = new Set(), shown = new Set(), part = n => n in S.open || n in S.on || n === 'fa' || n === 'fb' || n === 'fg';
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const p of pipes) {
+      if (!p.reached) continue;
+      if (!past.has(p) && (part(p.from) || pipes.some(q => q.to === p.from && past.has(q)))) { past.add(p); changed = true; }           // beyond an open valve
+      if (!shown.has(p) && (past.has(p) || part(p.to) && passes(p.to) || pipes.some(q => q.from === p.to && q.reached && !part(p.to) && shown.has(q) && !past.has(q)) || pipes.some(q => q.from === p.to && q.reached && part(q.to) && passes(q.to)))) { shown.add(p); changed = true; }   // or on the way to one
+    }
+  }
+  // the beginning is the battery pit: from the moment a mode is chosen its air rises to that mode's first pit valve
+  const first = !mode ? [] : mode === 3 || mode === 4 ? ['pitOut>J', 'J>v123'] : ['pitOut>J', 'J>H', 'H>v122'];
+  for (const p of pipes) if (!shown.has(p) && !first.includes(p.from + '>' + p.to)) p.reached = false;
 }
 
 // ---------------------------------------------------------------- DOM overlay: touch areas, readouts, banners
@@ -1569,7 +1583,6 @@ function frame(now) {
   const dirty = tmpC.copy(AIR.dirty), px = pxPerUnit * renderer.getPixelRatio();
   const airflowDt = dt * AIRFLOW_PLAYBACK_RATE;
   const airflowTime = simClock * 1000 * AIRFLOW_PLAYBACK_RATE;
-  for (const p of pipes) if (flowOf(p.key) <= 1) p.reached = false;   // client, 26 Dec 2026: a pipe stays empty until air really moves through it; no still air resting in the middle
   advanceFront(pipes, airSources(), airflowDt, FILL_SPEED);   // client, 25 Dec 2026: air travels pipe by pipe from where it enters, never starting in the middle
   for (const p of pipes) pipeUpdate(p, airflowDt, p.reached ? flowOf(p.key) : 0, p.air === 'dirty' ? dirty : AIR[p.air], px, airflowTime);
   const pulse = .55 + .35 * Math.sin(airflowTime / 260);

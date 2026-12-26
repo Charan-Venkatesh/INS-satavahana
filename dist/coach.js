@@ -244,24 +244,36 @@ export function initCoach(A) {
   const ready = new Map();                                 // file -> promise of a playable address
   // A download can get stuck for half a minute and leave SHIVAI silent. No answer after 1.2 s: ask again, on a new address so
   // the browser does not queue it behind the stuck one. The first complete copy is played.
-  function fetchClip(file) {
+  // Clips fetched ahead (calm) ask once; the retries start only when the sentence is about to be spoken.
+  const hurry = new Map();
+  function fetchClip(file, calm) {
     return new Promise((res, rej) => {
-      const stops = [], timers = []; let open = 0, got = false;
+      const stops = [], timers = [], last = 3; let open = 0, got = false;
       const ask = n => {
-        if (got) return; const c = new AbortController(); stops.push(c); open++;
+        if (got) return; if (n > 1 || n && calm && hurry.has(file)) stops[stops.length - (n > 1 ? 2 : 1)]?.abort();   // a stuck request is dropped, so it does not hold a connection
+        const c = new AbortController(); stops.push(c); open++;
         fetch(clipSource(file) + (n ? '&again=' + n : ''), { signal: c.signal }).then(r => { if (!r.ok) throw 0; return r.blob(); })
-          .then(b => { if (got) return; got = true; timers.forEach(clearTimeout); stops.forEach(x => x !== c && x.abort()); res(b); }, () => { if (!--open && !got && n === 3) rej(); });
+          .then(b => { if (got) return; got = true; hurry.delete(file); timers.forEach(clearTimeout); stops.forEach(x => x !== c && x.abort()); res(b); }, () => { open--; if (!open && !got && n === last) { hurry.delete(file); rej(); } });
       };
-      ask(0); [1200, 2800, 6000].forEach((t, i) => timers.push(setTimeout(ask, t, i + 1)));
+      const t0 = Date.now(), rush = () => { hurry.delete(file); timers.splice(0).forEach(clearTimeout); [1200, 2800, 6000].forEach((t, i) => timers.push(setTimeout(ask, Math.max(i * 1500, t - (Date.now() - t0)), i + 1))); };
+      ask(0); if (calm) { hurry.set(file, rush); [4500, 9000, 15000].forEach((t, i) => timers.push(setTimeout(ask, t, i + 1))); } else rush();
     });
   }
-  function loadClip(file) {
+  function loadClip(file, calm) {
+    if (!calm) hurry.get(file)?.();
     if (embeddedVoice) return Promise.resolve(clipSource(file));
-    if (!ready.has(file)) ready.set(file, fetchClip(file).then(b => URL.createObjectURL(b.type.startsWith('audio') ? b : new Blob([b], { type: 'audio/mp4' }))).catch(() => { ready.delete(file); return clipSource(file); }));
+    if (!ready.has(file)) ready.set(file, fetchClip(file, calm).then(b => URL.createObjectURL(b.type.startsWith('audio') ? b : new Blob([b], { type: 'audio/mp4' }))).catch(() => { ready.delete(file); return clipSource(file); }));
     return ready.get(file);
   }
   const preload = (...texts) => clipsReady.then(() => { for (const t of texts) if (t) for (const l of sentences(cleanText(tidy(t)))) { const f = clips[norm(l)]; if (f) loadClip(f); } });
   preload('Let me show you how this is done.');
+  // Training: every sentence of the procedure is fetched from the start, in order, three at a time, so a slow moment is not heard as a silence
+  async function fetchAhead(stop) {
+    if (!A.ahead || embeddedVoice) return; await clipsReady;
+    const files = [...new Set([A.intro, 'Watch the circuit as I go.', 'Let us begin.', ...LINES.lead, ...A.ahead(), 'That is the complete procedure.', 'Now switch to Learning and try it yourself.'].filter(Boolean).flatMap(t => sentences(cleanText(tidy(t))).map(l => clips[norm(l)])).filter(Boolean))];
+    let i = 0; const lane = async () => { while (i < files.length && !stop()) await loadClip(files[i++], true); };
+    lane(); lane(); lane();
+  }
   const wake = () => preload('Let me show you how this is done.', A.intro, 'Watch the circuit as I go.', 'Let us begin.', ...LINES.lead, A.tour?.[0]?.say, A.tour?.[0]?.steps[0]?.text, A.tour?.[0]?.steps[0]?.why);
   function playClip(file, my) {
     return new Promise(res => {
@@ -425,6 +437,7 @@ export function initCoach(A) {
     if (running) return; running = true; paused = false; const my = ++runId; setQuick();
     const cancelled = () => my !== runId;
     if (A.prepare) await A.prepare(); if (cancelled()) return;
+    fetchAhead(cancelled);
     await say('intro', 'Training mode', 'Let me show you how this is done.', (A.intro ? A.intro + '\n' : '') + 'Watch the circuit as I go.'); if (cancelled()) return;
     if (A.tour) { await runTour(my, cancelled); if (!cancelled()) { running = false; setQuick(); } return; }
     let first = true;

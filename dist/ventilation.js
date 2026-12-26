@@ -1776,6 +1776,10 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   //
       const ids = want(st[i]), k = ids[0];
       return { text: 'Mode ' + mode + ' · Step ' + (i + 1) + ' of ' + st.length + ' · ' + st[i][0], ids, done: false, why: WHY[k] || WHY[{ fb: 'fa' }[k]] || '' };
     },
+    ahead() {                                                 // everything Training will say in this mode
+      const m = MODES[mode]; if (!m) return [];
+      return [...m.steps.flatMap(s => { const k = want(s)[0]; return [s[0], WHY[k] || WHY[{ fb: 'fa' }[k]] || '']; }), m.title.split(' · ')[1] + ' is complete.' + (m.note ? ' ' + m.note + '.' : '')];
+    },
     wrong: () => wrongProcess(),
     // client: say WHY a tap is not the next step (e.g. 122 comes after 114 and 117), without telling the next step
     whyNot(id) {

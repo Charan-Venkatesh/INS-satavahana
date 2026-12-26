@@ -17,7 +17,14 @@ import {modePicker} from './mode-picker.js';
 import {initCoach, demoSpeed} from './coach.js';
 
 const host = document.querySelector('#viewport'), labelsRoot = document.querySelector('#labels'), circuit = document.querySelector('#circuit');
-const P = (x, y, h = 0) => new T.Vector3(x - 1000, h, y - 786);
+// The drawing is spread sideways to suit the screen it opens on (wide touchscreen: more), so the circuit fills the
+// width instead of leaving empty strips. Symbols keep their true shape; only the distances between them grow.
+const XS = (() => {
+  const w = host.clientWidth, h = host.clientHeight; if (!w || !h || w <= 740) return 1;
+  const normal = (w * .8 - 64) / h / 1.47, engine = (w - 64) / h / 1.49;
+  return Math.max(1, Math.min(1.3, .35 * normal + .65 * engine));
+})();
+const P = (x, y, h = 0) => new T.Vector3((x - 1000) * XS, h, y - 786);
 const PIPE_Y = 24, SIM_SPEED = 60;                       // 1 s on screen = 1 simulated minute for the pit hydrogen
 const AIRFLOW_PLAYBACK_RATE = 0.35;
 const FILL_SPEED = 520;                                  // plan units / s at which released air fills a pipe up to the next closed part
@@ -103,8 +110,8 @@ void main(){vec2 q=(vP-uCenter)/uHalf;float t=uTime,r=length(q*vec2(.85,1.));
   };
 })();
 {
-  const pit = new T.Mesh(new T.PlaneGeometry(1780, 370), mat.pit); pit.rotation.x = -Math.PI / 2; pit.position.copy(P(1000, 1340, -20)); scene.add(pit);
-  const edge = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(1780, 370)), new T.LineBasicMaterial({ color: '#1b4a8a' })); edge.rotation.x = -Math.PI / 2; edge.position.copy(P(1000, 1340, -19)); scene.add(edge);
+  const pit = new T.Mesh(new T.PlaneGeometry(1780 * XS, 370), mat.pit); pit.rotation.x = -Math.PI / 2; pit.position.copy(P(1000, 1340, -20)); scene.add(pit);
+  const edge = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(1780 * XS, 370)), new T.LineBasicMaterial({ color: '#1b4a8a' })); edge.rotation.x = -Math.PI / 2; edge.position.copy(P(1000, 1340, -19)); scene.add(edge);
   const dash = new T.Line(new T.BufferGeometry().setFromPoints([P(90, 1150, -18), P(1890, 1150, -18)]), new T.LineDashedMaterial({ color: '#7d94a0', dashSize: 16, gapSize: 12 })); dash.computeLineDistances(); scene.add(dash);
 }
 const batteries = [];
@@ -116,7 +123,7 @@ for (const x of [460, 545, 630, 715, 1265, 1350, 1435, 1520]) {                /
   b.group.position.copy(P(x, 1400, 30)).sub(mid); scene.add(b.group); b.group.updateMatrixWorld(true);
   const n = b.group.localToWorld(b.nipple.clone()); batteries.push({ b, sc, x, nip: n, up: new T.Vector3(0, 1, 0).applyQuaternion(q) });   // vent nipple on the lid
 }
-const haze = [588, 1392].map(x => { const s = sprite(glowTex, '#e0a21c', 1, 0); s.material.blending = T.NormalBlending; s.scale.set(520, 150, 1); s.position.copy(P(x, 1330, 80)); scene.add(s); return s; });
+const haze = [588, 1392].map(x => { const s = sprite(glowTex, '#e0a21c', 1, 0); s.material.blending = T.NormalBlending; s.scale.set(520 * XS, 150, 1); s.position.copy(P(x, 1330, 80)); scene.add(s); return s; });
 
 // ---------------------------------------------------------------- pipe network
 // Each pipe runs from one node to the next in the direction air moves. Nodes are the valves, flaps, blowers, junctions,
@@ -179,7 +186,7 @@ const fittedJunctions = new Set();
 function junction(name, at, r) { if (fittedJunctions.has(name)) return; fittedJunctions.add(name); const g = new T.SphereGeometry(r, 32, 20); depthTwin(g, at); const m = new T.Mesh(g, mat.glass); m.position.copy(at); m.renderOrder = 6; scene.add(m); const sh = new T.Mesh(g, shineMat); sh.position.copy(at); sh.renderOrder = 7; scene.add(sh); }
 // shorten a plan polyline at either end so it stops at the face of the part it enters
 function trimEnds(pts, a, b) {
-  const q = pts.map(p => p.slice()), mv = (i, j, d) => { const [x0, y0] = q[i], [x1, y1] = q[j], L = Math.hypot(x1 - x0, y1 - y0); if (!d || !L) return; const t = Math.min(d, L - 1) / L; q[i][0] = x0 + (x1 - x0) * t; q[i][1] = y0 + (y1 - y0) * t; };
+  const q = pts.map(p => p.slice()), mv = (i, j, d) => { const [x0, y0] = q[i], [x1, y1] = q[j], L = Math.hypot((x1 - x0) * XS, y1 - y0); if (!d || !L) return; const t = Math.min(d, L - 1) / L; q[i][0] = x0 + (x1 - x0) * t; q[i][1] = y0 + (y1 - y0) * t; };
   mv(0, 1, a); mv(q.length - 1, q.length - 2, b); return q;
 }
 const chevronShape = new T.Shape([new T.Vector2(-9, -11), new T.Vector2(3, 0), new T.Vector2(-9, 11), new T.Vector2(-3, 0)]);
@@ -299,7 +306,7 @@ function plume(x, y, dx, dy, key, intake = false, idle = intake) {   // idle: an
   plumes.push({ vapour, o: P(x, y, PIPE_Y + 6), d: new T.Vector3(dx, 0, dy).normalize(), key, pos, al, sz, geo, mat: m, pts, parts, level: 0, intake, idle });
 }
 function plumeUpdate(pl, dt, q) {
-  const tgt = q > 1 ? Math.min(1, .75 + q / 700) : pl.idle && extGroup.visible ? .7 : 0;   // intake: always gently drawing while shown
+  const tgt = q > 1 ? Math.min(1, .75 + q / 700) : 0;   // nothing is drawn in until the air really moves
   pl.level += (tgt - pl.level) * Math.min(1, dt * 2);
   pl.mat.uniforms.uScale.value = pxPerUnit * renderer.getPixelRatio(); pl.pts.visible = pl.level > .01;
   if (!pl.pts.visible) return;
@@ -430,7 +437,7 @@ function blower(id, x, y, width, title, connect, mirror = false) {
     g.updateMatrixWorld(true); const e = turn.localToWorld(eye.clone()).sub(g.position); if (mirror) e.x = -e.x; turn.position.sub(e); turn.updateMatrixWorld(true);   // eye on (x, y) at pipe height
     const f = turn.localToWorld(flangeC.clone()), axis = new T.Vector3(0, 1, 0).applyQuaternion(PICTURE);
     p.rotor = model.getObjectByName('Rotor');
-    const plan = v => [v.x + 1000, v.z + 786, v.y];
+    const plan = v => [v.x / XS + 1000, v.z + 786, v.y];
     const top = new T.Box3().setFromObject(turn).max.y + 14;           // suction runs over the motor, then drops into the eye
     connect(plan(f), plan(f.clone().addScaledVector(axis, 28)), top);
     layout();
@@ -533,9 +540,9 @@ function dial(x, y, kind = 'arrow') {
 const MAN_Y = 1288, left = batteries.filter(c => c.x < 1000).sort((a, b) => b.x - a.x), right = batteries.filter(c => c.x > 1000).sort((a, b) => b.x - a.x);
 // each cell joins its manifold with a clear hose to the vent nipple, as the batteries do on screen 1
 // as on screen 1, each cell's hose leaves its tee beside the cell and curves down onto the vent nipple
-const teeX = c => c.nip.x + 1000 - 46;
+const teeX = c => c.nip.x / XS + 1000 - 46;
 const hose = c => {
-  const N = c.nip, nx = N.x + 1000, ny = N.z + 786, tx = teeX(c), h = PIPE_Y;
+  const N = c.nip, nx = N.x / XS + 1000, ny = N.z + 786, tx = teeX(c), h = PIPE_Y;
   return [P(tx, MAN_Y, h), P(tx - 3, MAN_Y + 26, h + 18), P(tx + 6, ny - 8, h + 26), P(nx - 20, ny + 2, N.y + 20), P(nx - 7, ny, N.y + 7), N.clone()];
 };
 // Client: the batteries in the pit are NOT connected to the circuit. Pit air is drawn from an open intake in the pit
@@ -636,7 +643,7 @@ function coolerLook(on) {
 }
 const FILTER_IDLE = new T.Color('#8e9ca3'), filterCol = FILTER_IDLE.clone();
 { // 101 · H₂ sensor, as drawn ( -ᑕ‖—| ): short tail, a cup open to the right, a double bar, then the line into the pipe
-  const g = new T.Group(); g.position.copy(P(0, 890, SYM_Y)); scene.add(g);
+  const g = new T.Group(); g.position.copy(P(372, 890, SYM_Y)); g.position.x -= 372; scene.add(g);
   symLine(g, 318, 0, 328, 0, 3.5);                                   // tail
   symLine(g, 330, -11, 330, 11, 3.5); symLine(g, 330, -11, 342, -11, 3.5); symLine(g, 330, 11, 342, 11, 3.5);   // ᑕ
   symLine(g, 347, -13, 347, 13, 3.5); symLine(g, 352, -13, 352, 13, 3.5);                                      // ‖
@@ -719,7 +726,7 @@ blower('aiu', AIU_X, AIU_Y, 122, 'Air Induction Unit blower', tagged('ext', ([fx
   arrow(AIU_X - 55, AIU_Y, 'r', 'room', 'aiuQ', 1); arrows[arrows.length - 1].glide = true;   // air drawn in from outside (glides into the inlet)
 }));
 symText('M/R', -440, DUCT_Y + 44, 17); symText('E/R', 120, DUCT_Y - 40, 17); symText('E/R', 1880, DUCT_Y + 44, 17);
-symText('ENGINE ROOM', -205, 1100, 18); symText('AIR INDUCTION UNIT', AIU_X - 106, AIU_Y - 73, 15); symText('COOLER 806 4C', CLR_X - 120, CLR_Y, 15);
+symText('ENGINE ROOM', 85, 1100, 18); symText('AIR INDUCTION UNIT', AIU_X - 106, AIU_Y - 73, 15); symText('COOLER 806 4C', CLR_X - 120, CLR_Y, 15);
 plume(AIU_X + 12, AIU_Y, -1, 0, 'aiuQ', true, false);   // client: draws air only while the AIU blower runs                                    // mouth on the inlet face (eye at x -150)                                    // client: air being drawn into the AIU blower (Mode 4)
 TAG = null; symText('BATTERY PIT', 1000, 1180, 18); symText('III rd COMPARTMENT', 1000, 1500, 14);
 
@@ -915,7 +922,8 @@ function allOff() {
   for (const pl of plumes) pl.level = 0;
 
   pitReading = 0;
-  blowerEnabled = false; coolerWater = false;
+  blowerEnabled = interlocking = coolerWater = false;
+  interlockSelection.b1 = interlockSelection.b2 = false;
   for (const k in S.open) S.open[k] = false; for (const k in S.flap) S.flap[k] = false; for (const k in S.on) S.on[k] = false; for (const k in S.burn) S.burn[k] = false;
   for (const p of parts.values()) { if (p.wheel) p.wheelTarget = p.closedAngle; if (p.blade) p.bladeTarget = Math.PI / 2; }
 }
@@ -938,9 +946,7 @@ showRunState();
 .vent-pressure svg{display:block;width:8em;margin:.1em auto -.7em}
 .vent-pressure output{font:bold 1.85em/1 Arial;font-variant-numeric:tabular-nums}
 .vent-pressure small{font-size:1em;margin-left:.2em;font-weight:700}
-.btemp{transform:translate(-50%,-50%);font-size:clamp(6px,calc(var(--k,1)*13px),calc(26px*var(--ui,1)));width:15em;padding:.7em .9em .8em;text-align:center}
-.btemp h3,.modes h3{margin:0 0 .35em;font-size:.8em;letter-spacing:.14em;color:#3c6680}
-.btemp .tv{font:700 2em/1.1 Arial;color:#2f7fd0;transition:color .3s}.btemp .tv small{font-size:.45em;margin-left:.15em}
+.modes h3{margin:0 0 .35em;font-size:.8em;letter-spacing:.14em;color:#3c6680}
 #circuit{container-type:inline-size}
 body.vent-compact .zoom-ctl{bottom:136px;right:10px}
 @media(max-height:490px){body.vent-compact .zoom-ctl{flex-direction:row;align-items:center;bottom:126px;gap:3px}
@@ -1028,15 +1034,14 @@ body.vent-compact .zoom-ctl{bottom:136px;right:10px}
 @keyframes badPulse{0%,100%{box-shadow:0 0 0 .2em #e2574c33}50%{box-shadow:0 0 0 .55em #e2574c22,0 0 1.6em #e2574c55}}
 @keyframes stepIn{from{opacity:0;translate:-.8em 0}to{opacity:1;translate:0 0}}
 @keyframes startPulse{0%,100%{box-shadow:0 0 0 0 #245b4a66}50%{box-shadow:0 0 0 10px #245b4a00}}
-.vcard{animation:fadeUp .7s cubic-bezier(.2,.8,.2,1) both}.btemp{animation-delay:.15s}.modes{animation-delay:.3s}
-.btemp .tv span{display:inline-block}.btemp .tv span.pop{animation:pop .3s ease-out}
+.vcard{animation:fadeUp .7s cubic-bezier(.2,.8,.2,1) both}.modes{animation-delay:.3s}
 .modes li.now{animation:stepIn .45s cubic-bezier(.2,.8,.2,1)}
 .modes:has(.msg.ok){animation:okGlow 2.2s ease-in-out infinite}.modes:has(.msg.bad){animation:badPulse 1.2s ease-in-out infinite}
 .port-no{animation:fadeUp .6s cubic-bezier(.2,.8,.2,1) both}
-.btemp button,.vinfo span{transition:transform .12s,background .2s}.btemp button:active,.vinfo:active span{transform:scale(.92)}
+.vinfo span{transition:transform .12s,background .2s}.vinfo:active span{transform:scale(.92)}
 #start[aria-pressed="false"]{animation:startPulse 2.2s ease-out infinite}
 @media(prefers-reduced-motion:reduce){.vcard,.port-no,.modes li.now,.modes,#start{animation:none!important}}
-@media(max-width:700px){.modes{display:none}.btemp{font-size:7px;width:9em;padding:.4em;margin-left:-6px}}`;
+@media(max-width:700px){.modes{display:none}}`;
   document.head.append(st);
 }
 const anchored = [];                                    // HTML pinned to plan points (repositioned in layout)
@@ -1044,7 +1049,7 @@ function pin(el, x, y) { labelsRoot.append(el); const a = { el, x, y }; anchored
 // client: name every main part on the drawing (white name tags, as on circuits 1 and 3)
 { const st = document.createElement('style'); st.textContent = `.nametag{position:absolute;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;font:700 clamp(8px,calc(var(--k,1)*17px),calc(24px*var(--ui,1)))/1.15 Arial,sans-serif;color:#123a52;background:#ffffffee;border:1px solid #cfdde7;border-left:.28em solid #1f7fbf;border-radius:.55em;padding:.25em .6em .3em;box-shadow:0 .25em .7em #12405e22;z-index:3}`; document.head.append(st);
   for (const [t, x, y, c] of [['Blower 1', 1300, 505], ['Blower 2', 1300, 750], ['Galley blower', 650, 955], ['H₂ burner 1', 660, 372], ['H₂ burner 2', 670, 518], ['Cooler', 898, 438], ['Filter', 318, 760],
-    ['Supply blower', 285, 192, 'ext m3-only'], ['Exhaust blower', -110, TOP + 78, 'ext'], ['Standard blower 127', -90, SUC + 84, 'ext']]) {
+    ['Supply blower', 272, 192, 'ext m3-only'], ['Exhaust blower', -110, TOP + 78, 'ext'], ['Standard blower 127', -90, SUC + 84, 'ext']]) {
     const e = document.createElement('div'); e.className = 'nametag' + (c ? ' ' + c : ' main'); e.textContent = t; pin(e, x, y); } }
 
 // ---- every valve port number on the drawing
@@ -1077,7 +1082,8 @@ for (const [id, n, x, y] of PORTS) {
 // Circuit 2 side controls share the drawing's blower and burner state.
 const heater = newHeater();
 let burnerT = 0, heating = false, burnerState = 'Off';
-let mode = 0, blowerEnabled = false, coolerWater = false;
+let mode = 0, blowerEnabled = false, coolerWater = false, interlocking = false;
+const interlockSelection = { b1: false, b2: false };
 function blowerOptions(id, label) {
   return `<div class="fan-options" id="${id}" role="group" aria-label="${label}" hidden>
     <button type="button" data-fan="b1">Blower 1</button>
@@ -1103,14 +1109,12 @@ controls.innerHTML = `
   <section><button type="button" role="switch" data-switch="blowers" aria-controls="blower-options">Blowers<span></span></button>
     ${blowerOptions('blower-options', 'Blower controls')}
   </section>
-  <section><button type="button" role="switch" data-switch="cooler">Cooler<span></span></button></section>`;
+  <section><button type="button" role="switch" data-switch="cooler">Cooler<span></span></button></section>
+  <section class="interlock"><button type="button" role="switch" data-switch="interlock" aria-controls="interlock-options">Interlocking switch<span></span></button>
+    ${blowerOptions('interlock-options', 'Interlocking selections')}
+  </section>`;
 circuit.append(controls);
-const blowerSwitch = controls.querySelector('[role=switch]'), coolerSwitch = controls.querySelector('[data-switch=cooler]'), fanOptions = controls.querySelector('.fan-options');
-const temperatureCard = document.createElement('div');
-temperatureCard.className = 'vcard btemp';
-temperatureCard.innerHTML = '<h3>BURNER TEMPERATURE</h3><div class="tv"><span>0</span><small>°C</small></div>';
-const digits = temperatureCard.querySelector('.tv span');
-pin(temperatureCard, 1230, 890);
+const blowerSwitch = controls.querySelector('[role=switch]'), coolerSwitch = controls.querySelector('[data-switch=cooler]'), lockSwitch = controls.querySelector('[data-switch=interlock]'), [fanOptions, lockOptions] = controls.querySelectorAll('.fan-options');
 
 // Display-only simulation. Use the cell preview's nominal pressure per full-speed blower.
 const pitMeter = document.createElement('div');
@@ -1156,15 +1160,18 @@ function updateHeater(dt) {
   burnerState = reading.state;
   if (burnerT === reading.temperature) return;
   burnerT = reading.temperature;
-  digits.textContent = burnerT;
-  const color = burnerT < 40 ? '#1766a5' : '#b35709';
-  digits.parentElement.style.color = color;
 }
 // Client, 26 Dec 2026: the cooler is switched in the side panel, under Blowers. ON: water runs through it and the burner
 // temperature falls; OFF: no water, the temperature rises.
+lockSwitch.onclick = () => {
+  interlocking = !interlocking;
+  if (!interlocking) interlockSelection.b1 = interlockSelection.b2 = false;
+  syncControls();
+};
+for (const b of lockOptions.children) b.onclick = () => { const id = b.dataset.fan; interlockSelection[id] = !interlockSelection[id]; syncControls(); };
 coolerSwitch.onclick = () => { coolerWater = !coolerWater; syncControls();
   notify(coolerWater ? 'Cooler ON — water flows through it, the burner temperature comes down' : 'Cooler OFF — no water in it, the burner temperature goes up', true); };
-{ const st = document.createElement('style'); st.textContent = `body.vent-ext:not(.vent-m3) .btemp{display:none}.nametag.ext{display:none}body.vent-ext .nametag.ext{display:block}body.vent-ext:not(.vent-m3) .nametag.m3-only{display:none}
+{ const st = document.createElement('style'); st.textContent = `body.vent-m3 .vent-controls .interlock{display:none}body.vent-m3:not(.vent-compact) .vent-controls{top:auto;bottom:clamp(14px,2.4vh,calc(30px*var(--ui,1)));transform:none;gap:6px}body.vent-m3:not(.vent-compact) .vent-controls section{padding:3px 5px}.nametag.ext{display:none}body.vent-ext .nametag.ext{display:block}body.vent-ext:not(.vent-m3) .nametag.m3-only{display:none}
 body.vent-ext.vent-compact .nametag.main,body.vent-ext.vent-compact .vinfo.main{display:none!important}`; document.head.append(st); }
 window.__pipes = () => pipes.map(p => [p.from, p.to, p.reached, +p.fill.toFixed(2)]);
 let simClock = 0;   // simulation clock (s); 1x, or the Training speed (demoSpeed)
@@ -1177,6 +1184,11 @@ function syncControls() {
   coolerSwitch.disabled = !S.running;
   coolerSwitch.setAttribute('aria-checked', String(coolerWater));
   coolerSwitch.querySelector('span').textContent = coolerWater ? 'ON' : 'OFF';
+  lockSwitch.disabled = !S.running;
+  lockSwitch.setAttribute('aria-checked', String(interlocking));
+  lockSwitch.querySelector('span').textContent = interlocking ? 'ON' : 'OFF';
+  lockOptions.hidden = !interlocking;
+  for (const b of lockOptions.children) b.setAttribute('aria-pressed', String(interlockSelection[b.dataset.fan]));
   showFanOptions();
   fanOptions.hidden = !blowerEnabled;
   for (const b of fanOptions.children) b.setAttribute('aria-pressed', String(S.on[b.dataset.fan]));
@@ -1411,26 +1423,31 @@ setInterval(() => { drawModes(); drawModeBar(); }, 250); drawModes(); drawModeBa
 const v3 = new T.Vector3();
 function screenPoint(x, y, h = PIPE_Y) { v3.copy(P(x, y, h)).project(camera); return [(v3.x + 1) / 2 * host.clientWidth, (1 - v3.y) / 2 * host.clientHeight]; }
 let pxPerUnit = 1, fitPad = { l: 0, r: 0, t: 0, b: 0 };
+// Room kept clear beside the drawing: the switches on the left (the engine-room view has a free corner for them under the
+// engine room, so nothing is kept there) and the zoom buttons on the right.
+const leftStrip = () => circuit.clientWidth > 740 && !extOn && !controls.hidden ? controls.offsetWidth + controls.offsetLeft + 10 : 0;
+const rightStrip = () => { const z = document.querySelector('.zoom-ctl'); if (circuit.clientWidth <= 740 || !z) return 0; const c = circuit.getBoundingClientRect(), b = z.getBoundingClientRect(); let keep = b.width && b.left > c.left && b.left < c.right ? c.right - b.left + 6 : 0;
+  const y = extOn && document.querySelector('#cherry-bubble')?.getBoundingClientRect(); if (y && y.width && y.bottom > c.top + 8) keep = Math.max(keep, c.right - y.left);   // SHIVAI's button, when it has no room in the header
+  return keep; };
 function layout() {
   const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
   if (renderer.getPixelRatio() !== sharpRatio()) renderer.setPixelRatio(sharpRatio());
   renderer.setSize(w, h);
-  let [PW, PH, cx, cz] = extOn ? [2340, 1600, 795 - 1000, 735 - 786] : [1940, 1340, 990 - 1000, 895 - 786];
+  let [PW, PH, cx, cz] = extOn ? [2400 * XS, 1650, (725 - 1000) * XS, 722 - 786] : [1910 * XS, 1300, (950 - 1000) * XS, 897 - 786];
   document.body.classList.toggle('vent-compact', circuit.clientWidth <= 740);
-  const margin = controls.offsetWidth + controls.offsetLeft + 10;
-  const left = circuit.clientWidth > 740 ? margin : 0;
-  const aspect = (w - left) / h;
-  PW += 90 + fitPad.l + fitPad.r; PH += 110 + fitPad.t + fitPad.b; cx += (fitPad.r - fitPad.l) / 2; cz += (fitPad.b - fitPad.t) / 2;   // room for labels that stick out past the drawing
+  const left = leftStrip(), right = rightStrip();
+  const aspect = (w - left - right) / h;
+  PW += fitPad.l + fitPad.r; PH += fitPad.t + fitPad.b; cx += (fitPad.r - fitPad.l) / 2; cz += (fitPad.b - fitPad.t) / 2;   // room for labels that stick out past the drawing
   let hw, hh; if (aspect > PW / PH) { hh = PH / 2; hw = hh * aspect; } else { hw = PW / 2; hh = hw / aspect; }
   // Reserve a left strip for the switches without moving the touch targets off the model.
-  const reserve = left * hh / h;
-  hw += reserve;
-  cx -= reserve;
+  const reserve = left * hh / h, reserveR = right * hh / h;
+  hw += reserve + reserveR;
+  cx += reserveR - reserve;
   const hw0 = hw, hh0 = hh; hw /= Z.z; hh /= Z.z; Z.px = Math.max(-hw0 * (1 - 1 / Z.z), Math.min(hw0 * (1 - 1 / Z.z), Z.px)); Z.py = Math.max(-hh0 * (1 - 1 / Z.z), Math.min(hh0 * (1 - 1 / Z.z), Z.py));   // zoom / pan
   Object.assign(camera, { left: cx + Z.px - hw, right: cx + Z.px + hw, top: -(cz + Z.py) + hh, bottom: -(cz + Z.py) - hh }); camera.updateProjectionMatrix(); backdrop.fit();
   pxPerUnit = h / (2 * hh);
   // Keep full-width targets but split their shared edge halfway between 117 and 118.
-  const shift = Math.max(0, (44 - (parts.get('vin').x - parts.get('v117').x) * pxPerUnit) / 2);
+  const shift = Math.max(0, (44 - (parts.get('vin').x - parts.get('v117').x) * XS * pxPerUnit) / 2);
   for (const p of parts.values()) {
     const [x, sy] = screenPoint(p.x, p.y), s = Math.max(44, p.size * pxPerUnit);
     const sx = x + (p.id === 'v117' ? -shift : p.id === 'vin' ? shift : 0);
@@ -1444,13 +1461,23 @@ function layout() {
     const dx = a.x - p.x, dy = a.y - p.y, r = p.size / 2 + 16, horiz = Math.abs(dx) >= Math.abs(dy);
     const corner = Math.min(Math.abs(dx), Math.abs(dy)) > .6 * Math.max(Math.abs(dx), Math.abs(dy)), sgx = Math.sign(dx || 1), sgy = Math.sign(dy || 1);
     if (corner) {                                          // diagonal: tag's near corner tucked off the valve's corner, clear of both pipe runs
-      const [sx, sy] = screenPoint(p.x + sgx * (p.size * .35 + 10), p.y + sgy * (p.size / 2 + 10), 80);
+      const [sx, sy] = screenPoint(p.x + sgx * (p.size * .35 + 10) / XS, p.y + sgy * (p.size / 2 + 10), 80);
       Object.assign(a.el.style, { left: sx + 'px', top: sy + 'px', transform: 'translate(' + (sgx > 0 ? '0' : '-100%') + ',' + (sgy > 0 ? '0' : '-100%') + ')' }); continue;
     }
-    const [sx, sy] = horiz ? screenPoint(p.x + sgx * r, p.y, 80) : screenPoint(p.x, p.y + sgy * r, 80);
+    const [sx, sy] = horiz ? screenPoint(p.x + sgx * r / XS, p.y, 80) : screenPoint(p.x, p.y + sgy * r, 80);
     Object.assign(a.el.style, { left: sx + 'px', top: sy + 'px', transform: horiz ? (dx >= 0 ? 'translate(0,-50%)' : 'translate(-100%,-50%)') : (dy >= 0 ? 'translate(-50%,0)' : 'translate(-50%,-100%)') });
   }
   circuit.style.setProperty('--k', String(pxPerUnit));
+  placeCoach();
+}
+// SHIVAI's button sits in the free part of the header, so it no longer covers the E/R valve at the end of the top line.
+function placeCoach() {
+  const b = document.querySelector('#cherry-bubble'), m = document.querySelector('.mode-select')?.getBoundingClientRect();
+  if (!b || !m) return;
+  const left = Math.max(0, ...[...document.querySelectorAll('header a, header button, header img, .header-title')].map(e => e.getBoundingClientRect()).filter(r => r.width && r.left < m.left - 60).map(r => r.right));
+  const ui = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1, need = 142 * ui + 28;
+  const fits = innerWidth > 740 && m.width && m.left - left >= need;
+  b.style.right = fits ? innerWidth - m.left + 14 + 'px' : ''; b.style.top = fits ? m.top + m.height / 2 - 26 * ui + 'px' : '';
 }
 setExt(false);                                            // start in the normal view (needs the layout helpers above)
 // widen the view just enough that every label and tag stays inside the screen (only at the normal, un-zoomed view)
@@ -1463,7 +1490,7 @@ function fitToLabels2() {
     const c = circuit.getBoundingClientRect(), o = { l: 0, r: 0, t: 0, b: 0 }, M = 14;
     for (const e of circuit.querySelectorAll('#labels > *')) {
       if (e.offsetParent === null) continue; const r = e.getBoundingClientRect(); if (!r.width) continue;
-      o.l = Math.max(o.l, c.left + M + (circuit.clientWidth > 740 ? controls.offsetLeft + controls.offsetWidth : 0) - r.left); o.r = Math.max(o.r, r.right - (c.right - M)); o.t = Math.max(o.t, c.top + M - r.top); o.b = Math.max(o.b, r.bottom - (c.bottom - M));
+      o.l = Math.max(o.l, c.left + M + leftStrip() - r.left); o.r = Math.max(o.r, r.right - (c.right - M - rightStrip())); o.t = Math.max(o.t, c.top + M - r.top); o.b = Math.max(o.b, r.bottom - (c.bottom - M));
     }
     if (o.l + o.r + o.t + o.b < 1) break;
     const k = 1 / pxPerUnit; for (const s of 'lrtb') fitPad[s] += o[s] * k * 1.05; layout();
@@ -1489,8 +1516,8 @@ function declutter() {
     placed.push({ l: base.l + dx, r: base.r + dx, t: base.t + dy, b: base.b + dy });
   }
   // i buttons that still sit under a port number are nudged clear of it (and of the name tags)
-  const fixed = [...circuit.querySelectorAll('#labels > .port-no, #labels > .vcard:not(.btemp), .vent-controls')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => box(e.getBoundingClientRect()));
-  const infos = [...circuit.querySelectorAll('#labels > .vinfo, #labels > .btemp')].filter(e => e.offsetParent);
+  const fixed = [...circuit.querySelectorAll('#labels > .port-no, #labels > .vcard, .vent-controls')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => box(e.getBoundingClientRect()));
+  const infos = [...circuit.querySelectorAll('#labels > .vinfo')].filter(e => e.offsetParent);
   for (const t of infos) {
     const ox = +t.dataset.dx || 0, oy = +t.dataset.dy || 0, r0 = t.getBoundingClientRect(); if (!r0.width) continue;
     const base = { l: r0.left - ox, r: r0.right - ox, t: r0.top - oy, b: r0.bottom - oy };
@@ -1507,7 +1534,7 @@ setInterval(() => { if (!document.hidden) declutter(); }, 400);
 let lastDeclutter = 0;
 new ResizeObserver(fitToLabels).observe(host);
 window.visualViewport?.addEventListener('resize', fitToLabels);
-layout(); requestAnimationFrame(fitToLabels); setTimeout(fitToLabels, 1500);
+layout(); requestAnimationFrame(fitToLabels); setTimeout(fitToLabels, 1500); new ResizeObserver(placeCoach).observe(modeSel);
 Z = attachZoom(renderer.domElement, { worldPerPx: () => 1 / pxPerUnit, apply: layout });   // client: zoom + pan
 
 // ---------------------------------------------------------------- loop
@@ -1542,6 +1569,7 @@ function frame(now) {
   const dirty = tmpC.copy(AIR.dirty), px = pxPerUnit * renderer.getPixelRatio();
   const airflowDt = dt * AIRFLOW_PLAYBACK_RATE;
   const airflowTime = simClock * 1000 * AIRFLOW_PLAYBACK_RATE;
+  for (const p of pipes) if (flowOf(p.key) <= 1) p.reached = false;   // client, 26 Dec 2026: a pipe stays empty until air really moves through it; no still air resting in the middle
   advanceFront(pipes, airSources(), airflowDt, FILL_SPEED);   // client, 25 Dec 2026: air travels pipe by pipe from where it enters, never starting in the middle
   for (const p of pipes) pipeUpdate(p, airflowDt, p.reached ? flowOf(p.key) : 0, p.air === 'dirty' ? dirty : AIR[p.air], px, airflowTime);
   const pulse = .55 + .35 * Math.sin(airflowTime / 260);
